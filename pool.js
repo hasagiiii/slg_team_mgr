@@ -1184,7 +1184,7 @@ collectionTabs.id='collectionTabs';
 const mineTitle=$('mine').querySelector('.title');
 mineTitle.querySelector('h2').textContent='配队列表';
 mineTitle.after(Object.assign(document.createElement('div'),{id:'peakTools'}),collectionTabs);
-mineTitle.insertAdjacentHTML('beforeend','<div id="mineActions" class="poolTabs"><button type="button" id="exportMine" title="下载全部个人游戏数据、配将历史和本机演练设置（JSON）">导出我的数据</button></div>');
+mineTitle.insertAdjacentHTML('beforeend','<div id="mineActions" class="poolTabs"><button type="button" id="importMine" title="从「导出我的数据」生成的 JSON 文件恢复当前账号">导入我的数据</button><button type="button" id="exportMine" title="下载全部个人游戏数据、配将历史和本机演练设置（JSON）">导出我的数据</button></div>');
 function playerSummary(pool){
  const heroName=id=>id==null?null:byHero.get(+id)?.name??`武将 #${id}`;
  const research=pool.research;
@@ -1245,6 +1245,85 @@ async function exportMine(){
 }
 $('exportMine').onclick=exportMine;
 setupTacticSearch($('peakTools'));
+const importInput=Object.assign(document.createElement('input'),{type:'file',accept:'.json,application/json',hidden:true});
+document.body.append(importInput);
+document.body.insertAdjacentHTML('beforeend',`<dialog id="importDialog" aria-labelledby="importTitle">
+ <div class="top"><h3 id="importTitle">导入我的数据</h3><button type="button" id="importCancel">取消</button></div>
+ <div class="importBody"><p class="importSummary" id="importSummary"></p><div class="importStats" id="importStats"></div>
+  <p class="importWarning" id="importWarning"></p><p id="importMsg" role="alert"></p>
+  <small>备份须由本页面「导出我的数据」生成。若文件来自较旧版本，可能因资料格式变化而无法导入。</small></div>
+ <div class="importActions"><button type="button" class="primary" id="importConfirm">覆盖并导入</button></div></dialog>`);
+let pendingImport=null,importing=false,browserBackup=null;
+function applyBrowserBackup(browser,account){
+ let skipped=[];
+ if(!browser||typeof browser!=='object'||Array.isArray(browser))return '';
+ for(const [storage,slot,key,label] of [[window.localStorage,'drill','dianjiang.drill.1.'+account,'演练设置'],[window.sessionStorage,'comparison','dianjiang.compare.v1.'+account,'对比副本']]){
+  if(!Object.hasOwn(browser,slot)||browser[slot]==null)continue;
+  const value=browser[slot];
+  if(typeof value!=='object'||Array.isArray(value)){skipped.push(label);continue}
+  try{storage.setItem(key,JSON.stringify(value))}catch{skipped.push(label)}
+ }
+ return skipped.length?`本机${skipped.join('、')}未恢复`:'' ;
+}
+$('importMine').onclick=()=>{if(!permitted()||importing)return;browserBackup=null;importInput.value='';importInput.click()};
+importInput.onchange=async()=>{
+ const file=importInput.files?.[0];importInput.value='';if(!file)return;
+ try{
+  if(file.size>32*1024*1024)throw Error('备份文件不能超过 32 MB。');
+  let data;
+  try{data=JSON.parse(await file.text())}catch{throw Error('备份文件不是有效的 JSON，请重新导出后再试。')}
+  if(!data||typeof data!=='object'||Array.isArray(data)||data.format!=='dianjiang.player'||data.schemaVersion!==1||
+    !data.personalPool||typeof data.personalPool!=='object'||Array.isArray(data.personalPool)||
+    !Array.isArray(data.personalPool.teams)||!Array.isArray(data.savedRoster)||!Array.isArray(data.plans))throw Error('不是受支持的点将台个人数据备份，请选择「导出我的数据」生成的 JSON 文件。');
+  const p=data.personalPool,heroCount=p.heroes&&typeof p.heroes==='object'&&!Array.isArray(p.heroes)?Object.keys(p.heroes).length:0;
+  const itemCount=p.items&&typeof p.items==='object'&&!Array.isArray(p.items)?Object.keys(p.items).length:0;
+  const gearCount=p.kitLibrary&&typeof p.kitLibrary==='object'&&!Array.isArray(p.kitLibrary)?Object.keys(p.kitLibrary).length:0;
+  const activeTeams=p.teams.filter(t=>t&&Array.isArray(t.members)&&t.members.some(Boolean)).length;
+  const date=Date.parse(data.exportedAt);
+  const when=Number.isFinite(date)?new Date(date).toLocaleString('zh-CN'):'时间未记录';
+  pendingImport=data;browserBackup=data.browser;
+  $('importSummary').innerHTML=`将恢复 <strong>${esc(file.name)}</strong> 中的个人数据。<small>备份时间：${esc(when)}</small>`;
+  $('importStats').innerHTML=[['武将',heroCount],['宝物',itemCount],['已配置队伍',activeTeams],['战具 / 坐骑',gearCount],['配将历史',data.plans.length]].map(([label,n])=>`<div><b>${n}</b><small>${label}</small></div>`).join('');
+  const hasBrowser=browserBackup&&(typeof browserBackup==='object')&&!Array.isArray(browserBackup)&&[browserBackup.drill,browserBackup.comparison].some(v=>v&&typeof v==='object'&&!Array.isArray(v));
+  $('importWarning').textContent=`将覆盖当前账号「${playerName}」已有的武将池、宝物、配队、装备、默契、科技和配将历史。此操作无法撤销。账号密码及系统设置不受影响。${hasBrowser?'备份中的本机演练设置和对比副本也会恢复。':''}`;
+  $('importMsg').textContent='';$('importConfirm').disabled=$('importCancel').disabled=false;$('importConfirm').textContent='覆盖并导入';
+  $('importDialog').showModal();
+ }catch(err){notice(err.message||'无法读取备份文件，请重试。',true)}
+};
+$('importCancel').onclick=()=>{if(!importing)$('importDialog').close()};
+$('importDialog').oncancel=e=>{if(importing)e.preventDefault()};
+$('importDialog').onclose=()=>{if(!importing&&!$('importDialog').open){pendingImport=null;browserBackup=null}};
+$('importConfirm').onclick=async()=>{
+ if(importing||!pendingImport||!permitted())return;
+ importing=true;
+ const backup=pendingImport,browser=browserBackup,target=playerName;
+ $('importConfirm').disabled=$('importCancel').disabled=$('importMine').disabled=$('exportMine').disabled=true;
+ $('importConfirm').textContent='正在导入…';$('importMsg').textContent='正在校验并导入备份，请稍候…';
+ try{
+  let pending;
+  do{pending=writeQueue;await pending}while(pending!==writeQueue);
+  if(target!==playerName)throw Error('账号已切换，请刷新后重试。');
+  let res,result={};
+  try{res=await fetch('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({account:target,replace:true,backup})});result=await res.json().catch(()=>({}))}
+  catch{throw Error('无法连接本地服务，导入未完成，请检查服务后重试。')}
+  if(!res.ok)throw Error(result.message||(res.status===401?'登录已过期，请重新登录后重试。':res.status===409?'账号已切换，请刷新后重试。':'导入失败，请检查备份文件和本地服务。'));
+  let warning='';
+  try{warning=applyBrowserBackup(browser,target)}catch{warning='本机演练设置未恢复'}
+  const message=warning?`游戏数据已恢复，但${warning}。`:'备份导入成功，个人数据已恢复。';
+  importing=false;pendingImport=null;$('importDialog').close();
+  try{sessionStorage.setItem('dianjiang.afterImport.v1',JSON.stringify({account:target,message}));sessionStorage.setItem('showMine','yes')}catch{}
+  location.reload();
+ }catch(err){
+  importing=false;$('importMsg').textContent=err.message||'导入失败，请重试。';
+  $('importConfirm').disabled=$('importCancel').disabled=$('importMine').disabled=$('exportMine').disabled=false;
+  $('importConfirm').textContent='覆盖并导入';
+ }
+};
+try{
+ const savedNotice=JSON.parse(sessionStorage.getItem('dianjiang.afterImport.v1')||'null');
+ sessionStorage.removeItem('dianjiang.afterImport.v1');
+ if(savedNotice?.account===playerName&&typeof savedNotice.message==='string')notice(savedNotice.message);
+ }catch{}
 collectionTabs.after($('mine').querySelector('.boxHelp'));
 // The three formation badges summarize the current roster, not the AI recommendation.
 const bonusLabels={camp:'阵营',arm:'兵系',bond:'将缘'};

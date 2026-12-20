@@ -13,6 +13,7 @@ sys.path.insert(0,str(PRIVATE/'python'))
 import psycopg
 from psycopg.types.json import Jsonb
 import team_ai
+import player_backup
 import hero_kit
 import guard_catalog
 import squad_gear
@@ -277,6 +278,28 @@ def export_player(db,player):
         'plans':[{'id':i,'title':title,'created':created.isoformat(),'body':body}
                  for i,title,created,body in plans],
     }
+
+def import_player(db,uid,data):
+    from player_backup import require
+    pool=player_backup.check_file(data)
+    avatar=data['avatarId']
+    require(avatar is None or type(avatar) is int and avatar in avatar_options(db),'备份中的头像当前不可用。')
+    base={};allowed={}
+    for i,name,h in db.execute("SELECT id,name,body FROM heroes WHERE body->>'isUnlock'='true'"):
+        base[str(i)]=(h['byQuality'][0]['quality'],name)
+        allowed[str(i)]=set(h['exclusive']+h['common'])
+    limits={str(i):n for i,n in db.execute('SELECT id,jsonb_array_length(levels) FROM treasure_levels')}
+    player_backup.check_collection(pool,base,limits,allowed,ARMY['treasureRules']['items'])
+    require(sorted(data['savedRoster'])==sorted(base[i][1] for i in pool['heroes']),'备份中的武将名单与武将池不一致。')
+    levels=pool['heroes'].copy()
+    assign_levels(pool)
+    require(levels==pool['heroes'],'备份中的武将等级与队伍不一致。')
+    # A benched hero may legitimately retain points allocated before leaving a team.
+    validate_training(pool,base,pool['training'])
+    check_equipment(pool,base)
+    player_backup.check_history(db,data['plans'],pool['teamNotes'],base,limits)
+    player_backup.replace_player(db,uid,data)
+    return {'imported':True}
 
 def validate_training(pool,base,previous):
     from mail_config import Problem
@@ -608,11 +631,13 @@ class Web(BaseHTTPRequestHandler):
             except mail.Problem as exc:return self.reply(encode({'message':str(exc)}),code=400)
             except (ValueError,KeyError,TypeError,AttributeError,IndexError):return self.reply(encode({'message':'无法解析图片或识别结果，请检查图片和模型的识图能力。'}),code=400)
         ai_paths=('/api/team-ai','/api/team-consult','/api/test-ai','/api/ai-models')
-        if self.headers.get('Host')!=HOST or self.headers.get('Origin')!=ORIGIN or self.path not in ('/api/roster','/api/pool','/api/export','/api/register','/api/login','/api/logout','/api/avatar','/api/settings','/api/send-code','/api/reveal-ai-key','/api/plans',*ai_paths) or self.headers.get_content_type()!='application/json':return self.send_error(403)
+        if self.headers.get('Host')!=HOST or self.headers.get('Origin')!=ORIGIN or self.path not in ('/api/roster','/api/pool','/api/export','/api/import','/api/register','/api/login','/api/logout','/api/avatar','/api/settings','/api/send-code','/api/reveal-ai-key','/api/plans',*ai_paths) or self.headers.get_content_type()!='application/json':return self.send_error(403)
         try:
             consulting=self.path=='/api/team-consult'
             n=int(self.headers.get('Content-Length','0'))
-            if not 0<n<=(49152 if consulting else 16384):raise ValueError()
+            if self.path=='/api/import':
+                if not 0<n<=48*1024*1024:raise mail.Problem('备份为空或文件过大。')
+            elif not 0<n<=(49152 if consulting else 16384):raise ValueError()
             data=json.loads(self.rfile.read(n))
             if not isinstance(data,dict):raise ValueError()
             if self.path in ai_paths:
@@ -652,6 +677,9 @@ class Web(BaseHTTPRequestHandler):
                     if not mail.admin(db,who):return self.reply(encode({'message':'仅管理员可查看密钥。'}),code=403)
                     return self.reply(encode({'key':team_ai.stored_key(db,protect)}),cache='private, no-store')
                 if self.path=='/api/export':result=export_player(db,who)
+                elif self.path=='/api/import':
+                    if data.get('replace') is not True:raise mail.Problem('请确认覆盖当前账号的游戏数据。')
+                    with team_ai.one_request(who[0]):result=import_player(db,who[0],data.get('backup'))
                 elif self.path=='/api/plans':
                     if data.get('action') in ('apply','preview'):result=apply_squad(db,who[0],data)
                     else:result=team_ai.manage(db,who[0],data)
@@ -682,7 +710,12 @@ class Web(BaseHTTPRequestHandler):
                     result=[ids[i] for i in pool['heroes'] if i in candidates]
             return self.reply(encode(result))
         except mail.Problem as exc:return self.reply(encode({'message':str(exc)}),code=400)
-        except (ValueError,KeyError,TypeError):return self.reply(encode({'message':'请求内容有误。'}),code=400)
+        except (ValueError,KeyError,TypeError,IndexError,AttributeError,RecursionError,OverflowError):
+            message='备份格式或数据有误，请选择完整的导出文件。' if self.path=='/api/import' else '请求内容有误。'
+            return self.reply(encode({'message':message}),code=400)
+        except psycopg.Error:
+            if self.path!='/api/import':raise
+            return self.reply(encode({'message':'数据库未能完成导入，请检查服务后重试。'}),code=500)
 
 def verify():
     def fetch(path):

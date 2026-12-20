@@ -522,3 +522,14 @@ body .treasureStars select:not([multiple]){width:57px;background:#fff5dc;color:#
 #consultPanel button:disabled,.deckActions button:disabled{opacity:.48;cursor:not-allowed}
 @media(max-width:540px){#consultPanel:not([hidden]){inset:auto 6px 6px;width:auto;height:min(580px,calc(100dvh - 12px))}#consultForm{padding:10px}#consultPresets button{font-size:12px}#consultInput{font-size:16px}}
 @media(max-height:480px){.consultHead{padding:5px 10px}#consultForm{padding:6px 10px}.consultEntry{margin:5px 0}#consultInput{height:40px}}
+#importDialog{width:min(540px,94vw)}
+.importBody{padding:16px 20px;line-height:1.7}
+.importSummary{margin-bottom:12px}.importSummary small{display:block;margin-top:2px}
+.importStats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin:12px 0}
+.importStats div{background:#f2f4ed;border:1px solid var(--line);border-radius:8px;padding:7px 8px;text-align:center;min-width:0}
+.importStats b{display:block;font-size:18px;color:var(--accent);line-height:1.3}
+.importStats small{font-size:12px}
+.importWarning{background:#fff3df;border-left:3px solid #b17a3c;padding:9px 11px;border-radius:4px;color:#75441d;margin:12px 0;font-size:14px}
+#importMsg{min-height:22px;color:#a1452b;margin:8px 0;overflow-wrap:anywhere}
+.importActions{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--line)}
+@media(max-width:560px){#importDialog .importBody{padding:13px}.importStats{grid-template-columns:repeat(3,minmax(0,1fr))}#importDialog .importActions{padding:10px 13px}}
