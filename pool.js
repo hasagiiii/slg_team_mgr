@@ -151,6 +151,11 @@ function saveChanges(kind,changes){
  });
  return true;
 }
+function personalItemPreview(t){
+ const current=poolState.items[t.id];
+ const mine=current&&armyRules.treasureRules.starBonuses?.[t.id]?personalTreasureLevel(t.id,current):null;
+ return mine?{...t,...mine,level:current,category:`${t.category} · 我的 ${mine.stars} 星`}:t;
+}
 function itemChoice(t){
  const current=poolState.items[t.id];
  return `<div class="choiceWrap">${entry(t,true)}<button data-item="${t.id}" class="itemChoice" aria-pressed="${!!current}">${current?`已加入 · ${current} 级　移除`:'＋ 加入我的'}</button></div>`;
@@ -262,7 +267,18 @@ function treasureQuality(id){return poolState.treasureQuality?.[id]??Number(army
 function personalTreasureLevel(id,level){
  const q=poolState.treasureQuality?.[id],rules=armyRules.treasureRules;
  const promoted=q===4?rules.orangeLevels?.[id]:q===3?rules.purpleLevels?.[id]:null;
- return (promoted||treasureLevels[id])?.[level-1];
+ const base=(promoted||treasureLevels[id])?.[level-1],rule=rules.starBonuses?.[id];
+ if(!base||!rule)return base;
+ // stepParameter 是该星级的累计加成。只修改个人副本，不污染守军或图鉴基础值。
+ const stars=poolState.treasureStars?.['i'+id]??0;
+ if(rule.chanceByStar){
+  const bonus=rule.chanceByStar[stars]??0;
+  return {...base,stars,effect:base.effect.replace(/([\d.]+)%几率/,(_,n)=>`${Math.round((Number(n)+bonus)*10)/10}%几率`)};
+ }
+ const bonus=rule.pointsByStar[stars]??0;
+ const effect=base.effect.replace(/(\d+(?:\.\d+)?)点/g,(full,n,offset,text)=>
+  text.slice(0,offset).endsWith(rule.attribute)?`${Math.round((Number(n)+bonus)*10)/10}点`:full);
+ return {...base,stars,effect};
 }
 function qualityField(t){
  if(!armyRules.treasureRules.orangeLevels?.[t.id])return '';
@@ -303,8 +319,12 @@ function changeTreasureStars(field){
   const value=poolState.treasureStars?.[key]||0;
   for(const el of document.querySelectorAll(`select[data-treasure-stars="${key}"]`))el.value=Math.min(value,el.options.length-1);
   if($('trainingBox').open)$('trainingGear').innerHTML=gearSlots(editor.h.id);
+  if($('wearDialog').open){
+   const choices=$('wearChoices'),top=choices.scrollTop;
+   renderWear();choices.scrollTop=top;
+  }
  }
- sync();writeQueue.then(sync);
+ sync();writeQueue.then(()=>{if((poolState.treasureStars?.[key]??0)!==n)sync()});
 }
 function treasureLevelField(t){
  return `<span class="wearLevel">${levelField(false,poolState.items[t.id],t.name,t.id)}</span>`;
@@ -1164,6 +1184,66 @@ collectionTabs.id='collectionTabs';
 const mineTitle=$('mine').querySelector('.title');
 mineTitle.querySelector('h2').textContent='配队列表';
 mineTitle.after(Object.assign(document.createElement('div'),{id:'peakTools'}),collectionTabs);
+mineTitle.insertAdjacentHTML('beforeend','<div id="mineActions" class="poolTabs"><button type="button" id="exportMine" title="下载全部个人游戏数据、配将历史和本机演练设置（JSON）">导出我的数据</button></div>');
+function playerSummary(pool){
+ const heroName=id=>id==null?null:byHero.get(+id)?.name??`武将 #${id}`;
+ const research=pool.research;
+ const tech=rules=>Object.fromEntries(Object.entries(rules).map(([id,r])=>[r.tech||r.name,research[id]??0]));
+ const teams=pool.teams.map((t,i)=>({
+  队号:i+1,等级:t.level,兵种:armyRules.troops[t.troop]?.name??null,阵型:armyRules.shapes[t.shape||15501]?.name??null,
+  武将:t.members.map(heroName),阵位:t.positions??[0,1,2],阵石:t.stones??{},
+  默契:t.members.map(id=>id==null?null:pool.tacit[i]?.[id]??0)
+ }));
+ const roster=Object.entries(pool.heroes).map(([id,level])=>{
+  const hero=byHero.get(+id),build=pool.training[id]??{},quality=hero?.byQuality.find(q=>q.quality===build.tier)??hero?.byQuality[0];
+  return {编号:+id,姓名:heroName(id),等级:level,品质:quality?.grade??build.tier,星级:build.stars??0,
+   加点:Object.fromEntries(['武力','智力','统率','先攻'].map((name,i)=>[name,build.points?.[i]??0])),
+   专属宝物:hero?.mainSkill.name,专属宝物等级:build.innateLevel??10,
+   自由宝物:(pool.equipment[id]??[]).map(n=>byItem.get(n)?.name??n),战法:(pool.tacticSlots[id]??[]).map(n=>byTactic.get(n)?.name??n)};
+ });
+ const items=Object.entries(pool.items).map(([id,level])=>({编号:+id,名称:byItem.get(+id)?.name,等级:level,
+  品质:kitGrades[pool.treasureQuality[id]]||byItem.get(+id)?.grade,星级:pool.treasureStars['i'+id]??0}));
+ const gear={战具:[],坐骑:[]};
+ for(const [key,{piece,owner}] of Object.entries(pool.kitLibrary)){
+  const entry=heroGear.items[piece.id],kind=kitKinds[entry?.kind]||'其他装备';
+  (gear[kind]??=[]).push({实例编号:key,名称:entry?.name??piece.id,品质:kitGrades[entry?.quality],佩戴武将:heroName(owner),
+   属性:Object.fromEntries(Object.entries(piece.stats).map(([k,n])=>[k,n/100])),词条:piece.skills.map(s=>heroGear.skills[s]?.name??s)});
+ }
+ return {配队:teams,建筑:Object.fromEntries(totemCamps.map(c=>[c+'图腾',research['totem'+c]??0])),
+  属性科技:tech(armyRules.statTech),兵系科技:tech(armyRules.arms),武将:roster,宝物:items,...gear};
+}
+async function exportMine(){
+ const button=$('exportMine');if(button.disabled||!permitted())return;
+ button.disabled=true;button.textContent='正在导出…';
+ try{
+  // 等待本页排队的更改落库，读取同一时刻的全量数据，不受当前搜索、筛选或勾选影响。
+  let pending;
+  do{pending=writeQueue;await pending}while(pending!==writeQueue);
+  const res=await fetch('/api/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({account:playerName})});
+  if(!res.ok){
+   notice(res.status===401?'登录已过期，请重新登录后导出。':res.status===409?'账号已切换，请刷新后重新导出。':'导出失败，请检查本地服务后重试。',true);return;
+  }
+  const {avatarId,savedRoster,personalPool,plans}=await res.json();
+  const warnings=[];
+  function readLocal(storage,key,label){
+   try{return JSON.parse(window[storage].getItem(key+playerName)??'null')}
+   catch{warnings.push(label+'读取失败');return null}
+  }
+  const browser={drill:readLocal('localStorage','dianjiang.drill.1.','演练设置'),comparison:readLocal('sessionStorage','dianjiang.compare.v1.','对比副本')};
+  const exportedAt=new Date().toISOString();
+  const data={format:'dianjiang.player',schemaVersion:1,exportedAt,catalogVersion:version,
+   明细:playerSummary(personalPool),avatarId,savedRoster,personalPool,plans,browser,warnings};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  try{
+   a.download=`点将台-我的数据-${exportedAt.replace(/[:.]/g,'-')}.json`;
+   document.body.append(a);a.click();
+  }finally{a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+  notice(warnings.length?`已导出账号数据，但${warnings.join('、')}。`:`已开始下载：${data.明细.武将.length} 名武将、${data.明细.宝物.length} 件宝物、${plans.length} 份配将方案等。`,!!warnings.length);
+ }catch{notice('导出失败，请检查本地服务，刷新后重试。',true)}
+ finally{button.disabled=false;button.textContent='导出我的数据'}
+}
+$('exportMine').onclick=exportMine;
 setupTacticSearch($('peakTools'));
 collectionTabs.after($('mine').querySelector('.boxHelp'));
 // The three formation badges summarize the current roster, not the AI recommendation.

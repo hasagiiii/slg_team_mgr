@@ -35,6 +35,7 @@ ARMY['teamBonus']=json.loads((ASSETS/'team-bonus'/'rules.json').read_bytes())
 ARMY['treasureRules']=json.loads((ASSETS/'treasure-recommendations.json').read_bytes())
 ARMY['treasureRules']['orangeLevels']=team_ai.TREASURE_ORANGE
 ARMY['treasureRules']['purpleLevels']=team_ai.TREASURE_PURPLE
+ARMY['treasureRules']['starBonuses']=team_ai.TREASURE_STAR_BONUSES
 TROOP_DATA=json.loads((ASSETS/'troops'/'index.json').read_bytes())['rows']
 TROOP_IMAGES={}
 for sid,row in TROOP_DATA.items():
@@ -262,6 +263,20 @@ def personal(db,uid,lock=False):
     pool['kitLibrary']=library or {}
     assign_levels(pool)
     return pool,ids
+
+def export_player(db,player):
+    # Only gameplay data for the authenticated player. Never serialize the account row.
+    uid,_,avatar=player
+    pool,heroes=personal(db,uid)
+    plans=db.execute('''SELECT id,title,created,body FROM squad_plans
+                        WHERE player=%s ORDER BY id DESC''',(uid,))
+    return {
+        'avatarId':avatar,
+        'savedRoster':[heroes[i] for i in pool['heroes']],
+        'personalPool':pool,
+        'plans':[{'id':i,'title':title,'created':created.isoformat(),'body':body}
+                 for i,title,created,body in plans],
+    }
 
 def validate_training(pool,base,previous):
     from mail_config import Problem
@@ -589,7 +604,7 @@ class Web(BaseHTTPRequestHandler):
                 return self.reply(encode(result))
             except mail.Problem as exc:return self.reply(encode({'message':str(exc)}),code=400)
             except (ValueError,KeyError,TypeError,AttributeError,IndexError):return self.reply(encode({'message':'无法解析图片或识别结果，请检查图片和模型的识图能力。'}),code=400)
-        if self.headers.get('Host')!=HOST or self.headers.get('Origin')!=ORIGIN or self.path not in ('/api/roster','/api/pool','/api/register','/api/login','/api/logout','/api/avatar','/api/settings','/api/send-code','/api/team-ai','/api/test-ai','/api/ai-models','/api/reveal-ai-key','/api/plans') or self.headers.get_content_type()!='application/json':return self.send_error(403)
+        if self.headers.get('Host')!=HOST or self.headers.get('Origin')!=ORIGIN or self.path not in ('/api/roster','/api/pool','/api/export','/api/register','/api/login','/api/logout','/api/avatar','/api/settings','/api/send-code','/api/team-ai','/api/test-ai','/api/ai-models','/api/reveal-ai-key','/api/plans') or self.headers.get_content_type()!='application/json':return self.send_error(403)
         try:
             n=int(self.headers.get('Content-Length','0'))
             if not 0<n<=16384:raise ValueError()
@@ -622,13 +637,16 @@ class Web(BaseHTTPRequestHandler):
                 with connect() as db:status,result,token=sign_in(db,self,data)
                 return self.reply(encode(result),code=status,token=token)
             with connect() as db:
+                if self.path=='/api/export':
+                    db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
                 who=current(db,self)
                 if not who:return self.reply(encode({'message':'请先登录'}),code=401)
                 if data.get('account')!=who[1]:return self.reply(encode({'message':'账号已切换，请刷新页面'}),code=409)
                 if self.path=='/api/reveal-ai-key':
                     if not mail.admin(db,who):return self.reply(encode({'message':'仅管理员可查看密钥。'}),code=403)
                     return self.reply(encode({'key':team_ai.stored_key(db,protect)}),cache='private, no-store')
-                if self.path=='/api/plans':
+                if self.path=='/api/export':result=export_player(db,who)
+                elif self.path=='/api/plans':
                     if data.get('action') in ('apply','preview'):result=apply_squad(db,who[0],data)
                     else:result=team_ai.manage(db,who[0],data)
                 elif self.path in ('/api/settings','/api/test-mail'):

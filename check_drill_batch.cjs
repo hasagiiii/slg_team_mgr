@@ -22,7 +22,7 @@ assert.ok(totStart>=0&&totEnd>totStart);vm.runInNewContext(poolCode.slice(totSta
 const code=fs.readFileSync('drill.js','utf8');
 new vm.Script(code);
 const end=code.lastIndexOf('})();');assert.ok(end>0);
-vm.runInNewContext(code.slice(0,end)+`globalThis.test={state,battle,report,batchSeeds,regularSides,comparisonMatches,relayMatch,runRelay,set(c){comparison=c},getRows:()=>captured};const captured=[];const renderBatch=batchSummary;batchSummary=(m,rows)=>{captured.push(structuredClone(rows));return renderBatch(m,rows)};`+code.slice(end),ctx);
+vm.runInNewContext(code.slice(0,end)+`globalThis.test={state,battle,report,batchSeeds,regularSides,comparisonMatches,relayMatch,runRelay,relayWing,setBattle(fn){battle=fn},set(c){comparison=c},getRows:()=>captured};const captured=[];const renderBatch=batchSummary;batchSummary=(m,rows)=>{captured.push(structuredClone(rows));return renderBatch(m,rows)};`+code.slice(end),ctx);
 const {state,batchSeeds,getRows}=ctx.test;
 async function main(){
  ctx.window.showDrill();
@@ -39,13 +39,117 @@ async function main(){
   const expected=[3,0,4,1,5,2].flatMap(i=>ids[i].map(id=>[i>=3?'敌':'我',ctx.byTactic.get(id).name]));
   const lines=Array.from(event.lines).filter(x=>x.includes('战法'));
   assert.deepEqual(lines.map(x=>[x[0],x.match(/战法【(.*?)】/)[1]]),expected);
-  assert.equal(lines.filter(x=>x.includes('触发战法')).length,2);
-  assert(event.lines.indexOf(lines.at(-1))<event.lines.findIndex(x=>x.includes('触发【hit】')));
-  assert.equal(r.all[4].tacticCount,0);assert.equal(r.all[0].tacticCount,1+r.events.slice(1).filter(x=>x.lines.some(l=>l.includes('触发战法【投鞭断流】'))).length);
+  assert.equal(lines.filter(x=>x.includes('触发战法')).length,3);
+  assert(event.lines.indexOf(lines.at(-1))<event.lines.findIndex(x=>x.includes('使用自带宝物【hit】')));
+  assert.equal(r.all[4].tacticCount,0);assert.equal(r.all[0].tacticCount,2+r.events.slice(1).filter(x=>x.lines.some(l=>l.includes('触发战法【投鞭断流】'))).length);
   const passive=ctx.test.report(r,77).split('<section data-phase="0">')[1].split('</section>')[0];
   assert.deepEqual([...passive.matchAll(/data-report-tactic="\d+">【(.*?)】/g)].map(m=>m[1]),expected.map(x=>x[1]));
   assert(passive.lastIndexOf('troopReady')<passive.indexOf('data-report-tactic='));
   console.log('PASS: interleaved initiative, slot order, no fake triggers, tactics before treasures');
+ }
+ {
+  const cao=JSON.parse(fs.readFileSync('apk-1.0.7.0/heroes.json','utf8')).heroes.find(h=>h.id===10001);
+  function cloak(side,stats,tactics,level=10,frontCount=1){
+   const sides=ctx.test.regularSides(),team=sides[side];
+   for(const [i,u] of sides.flat().entries()){
+    u.id=8000+i;u.hp=u.max=50000;u.skills=[];u.guard=u.out=0;u.tactics=[];
+   }
+   team.forEach((u,i)=>{u.front=i<frontCount;u.stats[3]=[100,162.6,220][i];u.name=['张辽','曹操','夏侯渊'][i]});
+   team[0].guard=.04;team[0].out=.02;team[1].out=.04;team[2].out=.075;
+   const lv=cao.byQuality[0].skillLevels[level-1];
+   const innate={name:cao.mainSkill.name,level,desc:lv.description,params:lv.parameters,type:'指挥',chance:100};
+   Object.assign(team[1],{id:cao.id,stats:[...stats],skills:[innate],tactics});
+   const r=ctx.test.battle(sides,12345),e=r.events[0],start=e.lines.findIndex(s=>s.includes('使用自带宝物【青衿氅】'));
+   assert.ok(start>=e.treasureStart);assert.equal(team[1].actions[0].count,1);
+   const lines=Array.from(e.lines.slice(start+1)),order=Array.from(e.initiative.filter(x=>x.side===side),x=>(side?'敌·':'我·')+x.name);
+   assert.deepEqual(lines.map(s=>s.split(' ')[0]),[...Array.from({length:frontCount},()=>order.flatMap(n=>[n,n])).flat(),...Array.from({length:3-frontCount},()=>order).flat()]);
+   assert.ok(sides[1-side].every(v=>!v.out&&!v.physGuard&&!v.magicGuard));
+   const html=ctx.test.report(r,12345);assert.ok(html.includes('data-report-treasure="青衿氅"'));
+   assert.equal(innate.desc,lv.description);
+   return {lines,team,tip:e.treasures[start].desc};
+  }
+  const stats=[211.7,312.8,277.5,162.6];
+  const player=cloak(0,stats,[12001]);
+  assert.ok(player.tip.includes('智力 312.8，横槊赋诗 +20%'));
+  assert.equal(player.lines.filter(s=>s.includes('免伤增加9.9%')).length,6);
+  assert.equal(player.lines.filter(s=>s.includes('增伤增加14.8%')).length,6);
+  assert.ok(player.lines.includes('我·张辽 的武力免伤增加9.9%（13.9%）。'));
+  assert.ok(player.lines.includes('我·张辽 的智力免伤增加9.9%（13.9%）。'));
+  assert.ok(player.lines.includes('我·曹操 的增伤增加14.8%（33.6%）。'));
+  const npc=cloak(1,[281.6,324.5,336.6,141.6],[]);
+  assert.ok(npc.tip.includes('统率 336.6'));assert.equal(npc.lines.filter(s=>s.includes('免伤增加8.6%')).length,6);
+  assert.ok(npc.lines.includes('敌·夏侯渊 的增伤增加12.9%（20.4%）。'));
+  assert.ok(npc.lines.includes('敌·夏侯渊 的增伤增加12.9%（33.3%）。'));
+  assert.ok(npc.lines.includes('敌·曹操 的增伤增加12.9%（29.8%）。'));
+  assert.ok(npc.lines.includes('敌·张辽 的增伤增加12.9%（27.8%）。'));
+  const plain=cloak(0,stats,[],10,2);
+  assert.equal(plain.lines.filter(s=>s.includes('免伤增加8.2%')).length,12);
+  assert.equal(plain.lines.filter(s=>s.includes('增伤增加12.4%')).length,3);
+  assert.ok(Math.abs(plain.team[0].physGuard-.164)<1e-9&&Math.abs(plain.team[0].magicGuard-.164)<1e-9);
+  const low=cloak(0,[150,130,110,120],[],1,3);
+  assert.ok(low.tip.includes('外推'));assert.ok(low.lines.every(s=>s.includes('免伤增加3%')));
+  assert.ok(cloak(0,[324.7,290,110,100],[]).tip.includes('线性估算：武力 324.7'));
+  console.log('PASS: 青衿氅 312.8 + 横槊赋诗 = 9.9/14.8, 336.6 = 8.6/12.9, layered initiative order and split defenses');
+ }
+ {
+  // 守军的战法必须实际修改我方，而不是只列在敌方携带清单中。
+  const npc=(name,j,ids)=>({name,id:9000+j,npcId:8000+j,slot:j+1,stats:[120,120,120,350-j*50],hp:9500,level:45,innate:0,items:[],tactics:ids.map(id=>({id}))});
+  state.npc={name:'守军',shape:15503,troop:1000,units:[npc('夏侯渊',0,[14536]),npc('张辽',1,[14503,14020,14512]),npc('曹操',2,[14535,14049,14536])]};
+  const sides=ctx.test.regularSides();delete state.npc;
+  sides[0].forEach((u,i)=>{
+   u.name=['张梁','张宝','张角'][i];u.id=8000+i;u.skills=[];
+   u.stats=[i===0?250:100,i===2?260:120,i===1?270:110,100+i];u.out=i===2?.04:0;
+  });
+  const result=ctx.test.battle(structuredClone(sides),12345),e=result.events[0];
+  const [liang,bao,jiao,xiahou,liao,cao]=result.all;
+  assert.ok(Math.abs(jiao.out-.01)<1e-9);assert.equal(bao.out,0);assert.equal(liang.out,-.015);
+  assert.ok(e.lines.includes('我·张角 的增伤减少1.5%（2.5%）。'));
+  assert.ok(e.lines.includes('我·张角 的增伤减少1.5%（1%）。'));
+  assert.ok(e.lines.includes('我·张梁 的增伤减少1.5%（-1.5%）。'));
+  assert.ok(e.lines.includes('敌·张辽 的暴击伤害增加4.5%（4.5%）。'));
+  assert.deepEqual([xiahou.out,liao.out,cao.out],[0,.02,0]);
+  const hit=result.all.filter(u=>u.physGuard===-.065);assert.equal(hit.length,1);
+  assert.equal(hit[0].side,0);assert.equal(hit[0].magicGuard,-.065);
+  assert.deepEqual(ctx.test.battle(structuredClone(sides),12345).events[0].lines,e.lines);
+  const html=ctx.test.report(result,12345).split('<section data-phase="0">')[1].split('</section>')[0];
+  const rows=html.match(/<div class="combatLine foe"><span>.*?<\/span><\/div>/gs);
+  assert.equal(rows.filter(s=>s.includes('形圆不败')&&s.includes('<span class="combatEffect"><b class="ally">我·张角</b>')).length,2);
+  const guardRow=rows.find(s=>s.includes('以战养战'));
+  for(const stat of ['武力','智力'])assert.ok(guardRow.includes(`我·${hit[0].name}</b> 的${stat}免伤减少<mark>6.5%</mark>（<mark>-6.5%</mark>）`));
+  sides[1].forEach(u=>u.tactics=[]);sides[0][0].tactics=[14537,14058,14052];
+  sides[1][1].stats[2]=350;
+  const mirrored=ctx.test.battle(structuredClone(sides),12345).all.slice(3);
+  assert.equal(mirrored[1].physGuard,-.03);assert.equal(mirrored[2].magicGuard,-.08);
+  assert.equal(mirrored.filter(u=>u.out===-.02).length,2);
+  console.log('PASS: NPC debuffs, 4% -> 2.5% -> 1%, both damage types, side colors, mirrored targets');
+ }
+ {
+  // 同种子对照第一击，区分免伤的两种伤害通道，防止只改显示或双重扣减。
+  function firstHit(tactics,mental,defender=[]){
+   const duel=ctx.test.regularSides().map(team=>team.slice(0,1));
+   const [[a],[b]]=duel;
+   for(const u of [a,b]){u.id=8000;u.skills=[];u.hp=u.max=50000;u.guard=u.out=0;u.stats[3]=u.side?100:200;u.y=u.side?2:1;u.arm=4}
+   a.tactics=tactics;b.tactics=defender;
+   if(mental){a.disarm=b.disarm=1;a.skills=[{type:'主动',chance:100,name:'试算',desc:'1次智力攻击（伤害率100%）'}]}
+   const r=ctx.test.battle(duel,767);
+   return Number(r.events[1].lines.find(l=>l.startsWith('我·')&&l.includes('−')).match(/−(\d+)/)[1]);
+  }
+  for(const mental of [false,true]){
+   const baseline=firstHit([],mental);
+   assert.ok(Math.abs(firstHit([],mental,[14536])-baseline*.985)<=1);
+   assert.ok(Math.abs(firstHit([14537],mental)-baseline*1.03)<=1);
+   // 两个随机战法在单目标时消耗相同的随机数，奇正之变只影响对手输出。
+   assert.ok(Math.abs(firstHit([14049],mental)-firstHit([14052],mental)*1.065)<=1);
+   assert.ok(Math.abs(firstHit([],mental,[14525])-baseline*(mental?1:.96))<=1);
+  }
+  const sides=ctx.test.regularSides();sides[1][0].tactics=[12012,13304];
+  sides.flat().forEach(u=>{u.id=8000;u.hp=u.max=50000;u.skills=[];u.out=0});
+  const r=ctx.test.battle(sides,91);
+  assert.equal(r.events[1].lines.filter(l=>l.includes('增伤减少18%')).length,3);
+  assert.equal(r.events[2].lines.filter(l=>l.includes('增伤临时效果结束（0%）')).length,3);
+  assert.equal(r.events[1].lines.filter(l=>l.includes('统率减少5（')).length,3);
+  assert.equal(r.events[1].lines.filter(l=>l.includes('统率增加15（')).length,1);
+  console.log('PASS: measured physical and mental damage, expiring debuff and transfer of command');
  }
  {
   const sides=ctx.test.regularSides(),speeds=[250,150,50,300,200,100];
@@ -156,8 +260,87 @@ async function main(){
    assert.ok(Math.abs(sides[0][0].basicBoost-rate)<1e-8);assert.equal(sides[1][0].basicBoost,.1);
   }
   console.log('PASS: heavy lance base rates, blue, purple and orange, no leak to enemy');
+  ctx.armyRules.treasureRules.starBonuses=JSON.parse(fs.readFileSync('apk-1.0.7.0/treasure-star-bonuses.json','utf8'));
+  ctx.byItem.set(11301,{id:11301,name:'太平要术',grade:'橙',type:'指挥'});
+  ctx.poolState.items[11301]=10;ctx.gearPair=id=>id===team.members[0]?[11301,0]:[0,0];state.enemy.builds[0].items[0]=11301;
+  const base=ctx.treasureLevels[11301];
+  for(const [stars,bonus] of [0,1.2,2.4,3.6,4.8,6].entries()){
+   ctx.poolState.treasureStars={i11301:stars};
+   for(const [index,points] of [2.6,2.8,3.2,3.4,3.6,4,4.2,4.4,4.8,5].entries()){
+    const lv=ctx.personalTreasureLevel(11301,index+1);
+    assert.ok(lv.effect.includes(`智力和统率增加${Math.round((points+bonus)*10)/10}点`));
+    assert.equal(lv.chance,100);assert.equal(lv.effect.split('点，')[1],base[index].effect.split('点，')[1]);
+   }
+  }
+  ctx.poolState.treasureStars.i11301=2;
+  const armies=ctx.test.regularSides(),before=armies.flat().map(u=>u.stats.slice());
+  const result=ctx.test.battle(armies,12345),opening=result.events[0];
+  result.all.forEach((u,i)=>{
+   for(const k of [1,2])assert.ok(Math.abs(u.stats[k]-before[i][k]-(u.side?5:7.4))<1e-8);
+  });
+  assert.equal(opening.lines.filter(s=>s.startsWith('我·')&&s.includes('增加7.4（')).length,6);
+  assert.match(ctx.test.report(result,12345),/data-report-treasure="太平要术" data-effect="10 级 · 2 星 · 指挥 · 发动概率 100%\n我方全体部队智力和统率增加7.4点/);
+  assert.match(base[9].effect,/增加5点/);delete ctx.poolState.treasureStars.i11301;
+  assert.equal(ctx.personalTreasureLevel(11301,10).effect,base[9].effect);
+  console.log('PASS: 太平要术 60 level/star combinations, 2-star +7.4 team stats, report tooltip and unstarred enemy +5');
+  ctx.byItem.set(11017,{id:11017,name:'奇策集',grade:'橙',type:'被动'});
+  for(const [stars,chance] of [75,78.8,82.6,86.2,90,93.8].entries()){
+   ctx.poolState.treasureStars.i11017=stars;
+   const s=ctx.personalTreasureLevel(11017,10);
+   assert.ok(s.effect.includes(`${chance}%几率`));assert.ok(s.effect.includes('40%承疗减少'));
+  }
+  delete ctx.poolState.treasureStars.i11017;
   ctx.gearPair=oldPair;state.enemy.builds[0].items[0]=0;
   console.log('PASS: orange skill +13.4 initiative, controlled-only hit, enemy uses base quality');
+ }
+ {
+  const heroes=JSON.parse(fs.readFileSync('apk-1.0.7.0/heroes.json','utf8')).heroes;
+  const trio=[10305,10312,10301];
+  for(const id of trio)ctx.byHero.set(id,heroes.find(h=>h.id===id));
+  const book=(id,name)=>({id,name,level:10,type:ctx.byItem.get(id).type,desc:ctx.personalTreasureLevel(id,10).effect,chance:100});
+  function chain(seed,{count=1,full=true,success=true,reverse=false,side=0}={}){
+   const sides=ctx.test.regularSides();sides[1-side]=sides[1-side].slice(0,count);
+   const home=sides[side],foes=sides[1-side];
+   for(const u of sides.flat()){u.skills=[];u.hp=u.max=50000;u.id=8000;u.tactics=[];u.arm=4;u.y=u.side?2:1}
+   home.forEach((u,i)=>{u.id=trio[i];u.name=ctx.byHero.get(u.id).name;u.stats=[160,239.6,197.8,400-i*50]});
+   if(!full)home[2].id=8001;
+   const bao=home[0],banner=ctx.byHero.get(10305),qice=book(11017,'奇策集');
+   if(!success)qice.desc=qice.desc.replace('75%几率','0%几率');
+   bao.skills=[{name:banner.mainSkill.name,type:'被动',level:10,desc:banner.byQuality[0].skillLevels[9].description},qice,book(11301,'太平要术')];
+   home[1].tactics=[12312];
+   foes.forEach((u,i)=>{u.name=['张辽','夏侯渊','曹操'][i];u.stats=[314.6,282.7,332.2,155.1-i*10];u.dodge=1;u.shield=99999});
+   foes[0].tactics=[14512];if(reverse)foes[0].stats[3]=500;
+   const r=ctx.test.battle(sides,seed),e=r.events[1];
+   return {r,e,bao,foes,lines:Array.from(e.lines.slice(0,e.lines.findIndex(s=>s.startsWith('行动 1'))))};
+  }
+  const run=chain(17),{lines,r,bao,foes}=run;
+  assert.equal(lines[0],'我·张宝 触发【太平要术】。');
+  assert.deepEqual(lines.slice(1,5),['敌·张辽 的先攻减少25（130.1）。','敌·张辽 的统率减少25（307.2）。','敌·张辽 的武力减少25（289.6）。','敌·张辽 的智力减少25（257.7）。']);
+  assert.ok(lines.includes('敌·张辽 的统率减少60（247.2）。'));
+  assert.ok(lines.includes('敌·张辽 的先攻增加60（190.1）。'));
+  assert.equal(lines.filter(s=>s.includes('【奇策集】触发成功')).length,1);
+  assert.equal(lines.filter(s=>s.includes('挂载失败（已满层）')).length,4);
+  assert.ok(lines.includes('敌·张辽 的先攻减少25（140.1）。'));
+  assert.ok(lines.some(s=>s.includes('【中毒】效果失效（被替换）')));
+  assert.ok(lines.findIndex(s=>s.includes('祈禳之术'))>lines.findIndex(s=>s.includes('已满层')));
+  assert.ok(lines.findIndex(s=>s.includes('九地之变'))>lines.findIndex(s=>s.includes('祈禳之术')));
+  assert.equal(r.events[1].initiative.at(-1).speed,155.1);assert.equal(r.events[2].initiative.at(-1).speed,140.1);
+  assert.deepEqual(foes[0].stats,[314.6,282.7,332.2,155.1]);assert.equal(foes[0].healingTaken,0);
+  assert.equal(bao.normal,0);assert.ok(bao.damage>0);assert.equal(bao.damage,bao.actions[2].damage);
+  assert.equal(bao.actions[1].count,1);assert.equal(bao.actions[2].count,1);
+  assert.deepEqual(Array.from(r.events.slice(1,5),e=>e.lines.filter(s=>s.includes('【中毒】持续伤害')).length),[1,1,1,0]);
+  assert.ok(ctx.test.report(r,17).includes('data-report-treasure="奇策集"'));
+  assert.deepEqual(chain(17).lines,lines);
+  const mixed=chain(19,{full:false});
+  assert.equal(mixed.lines.filter(s=>s.includes('触发失败')).length,1);
+  assert.equal(mixed.lines.filter(s=>s.includes('先攻减少50（')).length,1);
+  assert.ok(chain(19,{reverse:true}).lines[0].includes('九地之变'));
+  const mirrored=chain(19,{count:3,side:1,success:false});
+  assert.equal(mirrored.lines.filter(s=>s.includes('触发失败')).length,2);
+  assert.equal(mirrored.lines.filter(s=>s.includes('施加【妖术】')).length,2);
+  assert.ok(mirrored.lines[0].includes('敌·张宝'));
+  for(const id of trio)ctx.byHero.delete(id);
+  console.log('PASS: per-actor start, Taiping chain, yellow turban stacks, replacement, expiry, shield bypass and mirrored targets');
  }
  function totemHit(camp,level){
   ctx.poolState.research={'totem吴':level};
@@ -173,6 +356,36 @@ async function main(){
  assert.ok(Math.abs(boosted.attacks[1]-baseline.attacks[1]*.92)<2);
  assert.match(boosted.html,/【吴图腾】10 级/);assert.match(other.html,/对方无吴阵营武将/);
  ctx.poolState.research={};console.log('PASS: targeted totem attack and defense, no unrelated bonus');
+ {
+  const guards=JSON.parse(fs.readFileSync('apk-1.0.7.0/npc-guards.json','utf8'));
+  const npc=guards.units[502102],seal=npc.items.find(t=>t.id===11410);
+  ctx.byItem.set(seal.id,{id:seal.id,name:seal.name,type:'指挥'});
+  state.npc={name:'守军',shape:15503,troop:1000,units:[{...npc,slot:1,items:[seal]}]};
+  const sides=ctx.test.regularSides();delete state.npc;
+  sides[0].pop();const [[front,back],[cao]]=sides;
+  cao.stats[2]=336.6;cao.tactics=[];cao.hp=cao.max=50000;cao.y=2;cao.x=0;
+  for(const u of [front,back]){u.id=8000;u.skills=[];u.hp=u.max=50000;u.x=0;u.y=1;u.arm=4}
+  front.name='孙权';front.front=true;front.stats[2]=324.8;
+  back.name='黄盖';back.front=false;back.stats[0]=221.5;back.stats[1]=100;
+  back.skills=[{name:'测试治疗',type:'主动',desc:'恢复率50%',chance:100}];
+  const r=ctx.test.battle(structuredClone(sides),12345),opening=r.events[0];
+  const offset=opening.lines.indexOf('敌·曹操 使用宝物【郎将印】。');assert.ok(offset>=opening.treasureStart);
+  assert.deepEqual(Array.from(opening.lines.slice(offset+1,offset+5)),[
+   '我·孙权 的统率减少25（299.8）。','我·孙权 的承疗减少35.9%（-35.9%）。',
+   '我·黄盖 的武力减少25（196.5）。','我·黄盖 的施疗减少35.9%（-35.9%）。']);
+  assert.equal(r.all[0].stats[2],299.8);assert.equal(r.all[1].stats[0],196.5);
+  assert.equal(r.all[2].actions[1].count,1);
+  assert.ok(r.events[1].lines.includes(`我·黄盖 · 宝物1·测试治疗 → 我·孙权 恢复 ${Math.round(140*.641*.641)}`));
+  const row=ctx.test.report(r,12345).match(/<div class="combatLine foe"><span>.*?<\/span><\/div>/gs).find(s=>s.includes('data-report-treasure="郎将印"'));
+  assert.equal(row.match(/class="combatEffect"/g).length,4);assert.ok(row.includes('十一地曹操战报实测'));
+  const lower=structuredClone(sides);lower[0].pop();const skill=lower[1][0].skills[1];
+  skill.level=1;skill.desc=ctx.treasureLevels[11410][0].effect;
+  const low=ctx.test.battle(lower,12345);
+  assert.equal(low.all[0].stats[2],312.2);assert.equal(low.all[0].healingTaken,-.126);assert.equal(low.all[0].healingGiven,0);
+  const mirror=structuredClone(sides);mirror[0][1].skills.push(mirror[1][0].skills.pop());mirror[1][0].front=false;
+  const enemy=ctx.test.battle(mirror,12345).all[2];assert.equal(enemy.healingGiven,-.25);assert.equal(enemy.healingTaken,0);
+  console.log('PASS: officer seal front/back stats, 35.9% observed healing modifiers, tooltip, levels and missing rows');
+ }
  {
   const hero=JSON.parse(fs.readFileSync('apk-1.0.7.0/heroes.json','utf8')).heroes.find(h=>h.id===10217);
   const guard=JSON.parse(fs.readFileSync('apk-1.0.7.0/npc-guards.json','utf8')).units[500013];
@@ -247,7 +460,11 @@ async function main(){
  assert.ok(fx[1].some(u=>u.crits>0));assert.equal(fx[1][0].actions[1].count,1);assert.ok(fx[1][0].actions[1].heals>0);
  const fxHtml=ctx.test.report(fight,12345);assert.match(fxHtml,/data-phase-jump="1"/);assert.match(fxHtml,/combatLine ally/);assert.match(fxHtml,/combatLine foe/);
  assert.equal(fxHtml.match(/data-report-treasure="镇军印"/g).length,3);
- assert.ok(lines.lastIndexOf('触发战法')<lines.indexOf('触发【镇军印】'));
+ const expectedStarts=fight.events[1].initiative.flatMap(p=>{
+  const unit=fight.all.find(u=>u.name===p.name&&u.side===p.side);
+  return [...unit.tactics.map(id=>ctx.byTactic.get(id).name),...unit.skills.filter(s=>s?.id===11014).map(s=>s.name)];
+ });
+ assert.deepEqual([...lines.split('行动 1')[0].matchAll(/触发(?:战法)?【(.*?)】/g)].map(m=>m[1]),Array.from(expectedStarts));
  assert.match(fxHtml,/触发<button [^>]*>【镇军印】<\/button>。<span class="combatEffect">[^]*?免伤增加<mark>20%<\/mark>（<mark>20%<\/mark>）/);
  assert.ok(fxHtml.includes('触发【烈虎披风】'));
  console.log('PASS: round triggers, crit hits, seal healing, casualty cost and timeline');
@@ -349,10 +566,33 @@ async function main(){
  Object.assign(state.relay,{ally:1,limit:2,death:30});state.hp=50000;
  $('relayAdd').onclick();$('relayAdd').onclick();$('relayAdd').onclick();
  const match=ctx.test.relayMatch();assert.equal(match.teams[0].length,2);assert.equal(match.teams[1].length,3);
+ {
+  // 固定截图中第一场的结果，第二场走真实战斗，检查实际进战兵力而非仅检查显示。
+  const fixture=structuredClone(match),survivors=[5781,6771,6955];
+  for(const u of fixture.teams[1][0])u.hp=u.max=9500;
+  const {battle,setBattle,runRelay,relayWing}=ctx.test;
+  setBattle((sides,seed)=>{
+   if(seed!==12345)return battle(sides,seed);
+   sides[0].forEach(u=>u.hp=0);
+   sides[1].forEach((u,i)=>{u.hp=survivors[i];u.morale={name:'战意高昂',n:100}});
+   return {all:sides.flat(),outcome:'我方战败'};
+  });
+  try{
+   const [a,b]=runRelay(fixture,12345).logs;
+   const x=a.losses[1];assert.deepEqual([x.start,x.hp,x.wounded,x.dead],[28500,19507,6294,2699]);
+   assert.equal(b.result.events[0].left[1],25801);assert.equal(b.restored[1],6294);
+   assert.deepEqual(Array.from(b.result.all.filter(u=>u.side),u=>u.max),[8384,8681,8736]);
+   assert.ok(relayWing(a,1).includes('19507/28500'));
+   assert.ok(relayWing(a,1).includes('死兵 2699'));assert.ok(relayWing(b,1).includes('/25801</b>'));
+   console.log('PASS: 28500 - 2699 dead = 19507 survivors + 6294 wounded = 25801 next battle');
+  }finally{setBattle(battle)}
+ }
  const replay=ctx.test.runRelay(match,12345);assert.equal(replay.outcome,'超时平局');assert.equal(replay.count,2);
  for(let i=0;i<2;i++){
   const a=replay.logs[0].losses[i];assert.ok(a.wounded>0&&a.dead>0);
-  assert.equal(replay.logs[1].restored[i],a.wounded);assert.equal(replay.logs[1].result.events[0].left[i],150000-a.dead);
+  assert.equal(replay.logs[1].result.events[0].left[i],a.start-a.dead);
+  assert.equal(replay.logs[1].restored[i],a.wounded);
+  assert.equal(replay.loss[i],150000-replay.logs[1].losses[i].hp);
  }
   for(const winningSide of [0,1])for(const death of [0,30,100]){
    const duel=structuredClone(match),other=1-winningSide;duel.death=death;
@@ -364,14 +604,12 @@ async function main(){
    const ready=champions.map(u=>u.hp);
    for(const [k,log] of run.logs.entries()){
     assert.equal(log.loser,other);assert.equal(log.index[winningSide],0);
-    assert.equal(log.restored[other],0);
     assert.equal(log.result.events[0].left[other],duel.teams[other][k].reduce((n,u)=>n+u.hp,0));
     const loss=log.losses[winningSide];assert.ok(loss.hp<loss.start);
     assert.equal(loss.start,loss.hp+loss.wounded+loss.dead);
-    assert.equal(loss.ready,loss.start-loss.dead);
     if(k){
      const prev=run.logs[k-1].losses[winningSide];
-     assert.equal(log.result.events[0].left[winningSide],prev.start-prev.dead);
+     assert.equal(log.result.events[0].left[winningSide],prev.hp+prev.wounded);
      assert.equal(log.restored[winningSide],prev.wounded);
     }
     log.result.all.filter(u=>u.side===winningSide).forEach((u,i)=>{
@@ -391,19 +629,22 @@ async function main(){
    assert.equal(a.loser,1);assert.equal(a.result.all[0].hp,0);
    const returned=b.result.all.find(u=>!u.side&&u.j===first.j);
    assert.equal(returned?.max??0,100-death);
-   assert.equal(b.result.events[0].left[0],100100-a.losses[0].dead);
+   assert.equal(b.result.events[0].left[0],a.losses[0].start-a.losses[0].dead);
   }
-  console.log('PASS: home and away winners carry entry minus deaths, fresh reserves, defeated units, 0/30/100% mortality');
-  const exercise=ctx.test.runRelay({...match,mode:'exercise',death:0},12345);assert.equal(exercise.logs[3].reason.includes('溃败'),true);
+  console.log('PASS: both winners recover wounded, fresh reserves, defeated units, 0/30/100% mortality');
+  const savedMorale=state.morale;state.morale={[state.ally]:0,foe:0};
+  state.relay.mode='exercise';state.relay.death=0;state.seed=12345;$('drillSeed').oninput();
+  const exercise=ctx.test.runRelay(ctx.test.relayMatch(),state.seed);assert.equal(exercise.logs[3].reason.includes('溃败'),true);
   assert.equal(exercise.logs[3].loser,0);assert.equal(exercise.logs[3].number,4);
   assert.equal(exercise.logs[3].result.outcome,'八回合平局');assert.equal(exercise.logs[4].result.all.filter(u=>!u.side).length,1);
-  state.relay.mode='exercise';state.relay.death=0;$('fightNow').onclick();
+  $('fightNow').onclick();
   const history=$('drillReport').innerHTML;
   assert.ok(history.includes('八回合平局（判定前）')&&history.includes('军演判我方溃败'));
   assert.ok(!history.includes('出战顺序')&&history.includes('relayOutcome loss')&&history.includes('relayOutcome draw'));
   assert.ok(history.indexOf('第 4 场')<history.indexOf('第 1 场'));
-  assert.ok(history.includes('下场入场 150000 − 0 = 150000'));
-  state.relay.mode='timeout';state.relay.death=30;$('drillSeed').oninput();
+  assert.ok(!history.includes('下场入场')&&history.includes('含恢复伤兵'));
+  assert.ok(history.includes(`${exercise.logs[0].losses[0].hp}/150000</b>`));
+  state.morale=savedMorale;state.relay.mode='timeout';state.relay.death=30;$('drillSeed').oninput();
  const weak=structuredClone(match);for(const squad of weak.teams[1])for(const u of squad)u.hp=u.max=1;
   const win=ctx.test.runRelay(weak,12345);assert.equal(win.count,3);assert.equal(win.outcome,'我方胜利');assert.equal(win.loss[1],9);
   weak.teams[1][1][0].id=10217;
@@ -419,7 +660,7 @@ async function main(){
  state.seed=firstRelaySeed;$('drillSeed').oninput();$('fightNow').onclick();assert.equal($('drillReport').innerHTML,firstRelayReport);
  await $('fightBatch').onclick();assert.equal(getRows().pop().length,100);
  ctx.poolState.teams.pop();Object.assign(state.relay,{ally:-1,enemies:[]});state.hp=5000;
- console.log('PASS: 2 vs 3, wounded/dead carry, timeouts, reserve advance and relay batch');
+ console.log('PASS: 2 vs 3, wounded recovery, timeouts, reserve advance and relay batch');
  $('drillSeed').oninput();$('fightNow').onclick();const firstNormalSeed=state.seed;
  $('fightNow').onclick();assert.notEqual(state.seed,firstNormalSeed);assert.ok($('drillReport').innerHTML.includes(`种子 ${state.seed}`));
  $('drillSeed').oninput();state.seed=firstNormalSeed;

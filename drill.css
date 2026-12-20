@@ -77,12 +77,13 @@
 .relaySideHead>span:last-child{overflow:hidden;text-overflow:ellipsis;color:#d0c9b9}
 .relayArmy{display:inline-flex;align-items:center;gap:4px}.relayArm{width:20px;height:20px;object-fit:contain}
 .relayWingBody{display:block;padding:8px 4% 12px;max-width:740px;margin-inline:auto}
-.relayNumbers{justify-content:space-between;color:#615749;font-size:14px;line-height:1.6}
-.relayNumbers b{font-size:17px;color:var(--ink-side)}
-.relayCarry{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;margin-top:7px;font-size:13px;line-height:1.5;color:#615749}
-.relayCarry b{color:var(--ink-side);font-weight:600}
-.relayWing.foe .relayCarry{flex-direction:row-reverse}
-.relayMeter{display:flex;overflow:hidden;height:8px;border-radius:2px;background:#37393b;margin:2px 0 9px}
+.relayNumbers{color:#272624;font-size:16px;line-height:1.6;white-space:nowrap}
+.relayNumbers b{margin-right:auto;font-size:17px;font-weight:500}
+.relayWing.foe .relayNumbers b{margin-right:0;margin-left:auto}
+.relayMorale{display:inline-flex;align-items:center;gap:.4em}
+.relayMorale:before{content:'⚔︎';font-size:1.25em;line-height:1}
+.relayWing.ally .relayMorale{flex-direction:row-reverse}
+.relayMeter{display:flex;overflow:hidden;height:11px;background:#111;margin:2px 0 9px}
 .relayMeter>span:first-child{background:var(--live)}.relayMeter>span+span{background:var(--hurt)}
 .relayUnits{display:flex;justify-content:center;gap:2%}.relayUnit{width:32%;display:block;min-width:0;text-align:center}
 .relayPortrait{display:block;position:relative;overflow:hidden;border-radius:5px 5px 0 0;aspect-ratio:1.55;isolation:isolate;background:#49443c}

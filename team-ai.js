@@ -2,8 +2,7 @@
 (() => {
  const btn=document.createElement('button');btn.id='teamAI';btn.textContent='AI 配将';btn.className='primary';
  const plansBtn=document.createElement('button');plansBtn.id='myPlans';plansBtn.textContent='我的配将 · 历史';
- const actions=document.createElement('div');actions.className='poolTabs';actions.append(plansBtn,btn);
- $('mine').querySelector('.title').append(actions);
+ $('mineActions').append(plansBtn,btn);
  document.body.insertAdjacentHTML('beforeend',`<dialog id="teamWindow" aria-labelledby="teamTitle">
   <div class="top"><h3 id="teamTitle">AI 配将</h3><button id="teamClose">关闭</button></div>
   <form id="teamRequest"><div class="teamFilters">

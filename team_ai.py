@@ -16,6 +16,20 @@ ARMY=json.loads((Path(__file__).resolve().parent/'apk-1.0.7.0'/'army-rules.json'
 TREASURE_ORANGE=json.loads((Path(__file__).resolve().parent/'apk-1.0.7.0'/'treasure-orange.json').read_bytes())
 TREASURE_PURPLE=json.loads((Path(__file__).resolve().parent/'apk-1.0.7.0'/'treasure-purple.json').read_bytes())
 TREASURE_UPGRADES={3:TREASURE_PURPLE,4:TREASURE_ORANGE}
+TREASURE_STAR_BONUSES=json.loads((Path(__file__).resolve().parent/'apk-1.0.7.0'/'treasure-star-bonuses.json').read_bytes())
+
+def treasure_effect(key,stars,effect):
+    rule=TREASURE_STAR_BONUSES.get(key)
+    if not rule or not stars:return effect
+    if 'chanceByStar' in rule:
+        if not 0<stars<len(rule['chanceByStar']):return effect
+        bonus=rule['chanceByStar'][stars]
+        return re.sub(r'([\d.]+)%几率',lambda m:f'{float(m[1])+bonus:g}%几率',effect,count=1)
+    if not 0<stars<len(rule['pointsByStar']):return effect
+    prefix=rule['attribute']
+    bonus=rule['pointsByStar'][stars]
+    return re.sub(re.escape(prefix)+r'(\d+(?:\.\d+)?)点',
+                  lambda m:f'{prefix}{float(m[1])+bonus:g}点',effect,count=1)
 
 
 ARMY_EYES=json.loads((Path(__file__).resolve().parent/'apk-1.0.7.0'/'formation-icons'/'icons.json').read_bytes())
@@ -358,7 +372,8 @@ def prepare(db,pool,data,test=False):
         i=t['id'];key=str(i);lv=pool['items'][key]
         quality=pool.get('treasureQuality',{}).get(key)
         s=TREASURE_UPGRADES.get(quality,{}).get(key,levels)[lv-1]
-        items[i]={'id':i,'宝物':t['name'],'品质':{3:'紫',4:'橙'}.get(quality,t.get('grade')),'星级':pool.get('treasureStars',{}).get('i'+key,0),'等级':lv,'类型':t['type'],'概率%':s['chance'],'效果':s['effect']}
+        stars=pool.get('treasureStars',{}).get('i'+key,0)
+        items[i]={'id':i,'宝物':t['name'],'品质':{3:'紫',4:'橙'}.get(quality,t.get('grade')),'星级':stars,'等级':lv,'类型':t['type'],'概率%':s['chance'],'效果':treasure_effect(key,stars,s['effect'])}
     pool_ids={t for h in heroes.values() for t in h['可选战法']}
     return config,squad_gear.Plan({'队数':count,'队伍规则':order_context(pool,count),'队伍等级':[t['level'] for t in pool.get('teams',[])][:count] or [1]*count,'每队御值上限':cap,'偏好':pref,'仅名将':elite,'排除已配队资源':exclude,'武将':list(heroes.values()),'可选宝物':list(items.values()),
                    '战法表':{k:tactics[k] for k in pool_ids},'对手示例可选姓名':list(opponents.values())},pool)

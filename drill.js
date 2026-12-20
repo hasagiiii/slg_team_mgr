@@ -13,12 +13,13 @@
  <section class="duelRules relayBox"><b>多队接战</b> · 我方最多 2 队，敌方最多 3 队。点击队号分别配置，按编号依次出战。
  <div class="relaySettings"><label>连续平局处理 <select id="relayRule"><option value="timeout">超时平局（试算）</option><option value="exercise">军演 · 连平 4 场我方溃败</option><option value="balance">连平 5 场比剩余兵力（参考天锋赛）</option></select></label>
  <label id="relayLimitLabel">超时场数 <input id="relayLimit" type="number" min="1" max="10" value="5"></label><label>死兵率（试算） <input type="number" id="relayDeath" min="0" max="100" value="30"> %</label></div>
- <p>每场最多 8 回合。平局原队再战，败方退场，胜方迎战下一队。继续出战时伤兵全部恢复，下场入场兵力 = 本场入场兵力 − 本场死兵。死兵按每将当场兵损和死兵率估算。</p></section>
+ <p>每场最多 8 回合。平局原队再战，败方退场，胜方迎战下一队。续战前伤兵全部恢复，下场入场兵力 = 本场入场兵力 − 本场死兵。死兵按每将当场兵损和死兵率估算。</p></section>
  <p id="drillMessage" role="status"></p><details class="duelRules"><summary>模拟范围与计算说明</summary>
  <p>依据安装包内的战斗说明：先攻排序，普通攻击优先就近前排；每轮前三次移动或普攻，第四次按宝物槽序判定主动技能。八回合仍有双方存活即平局。</p>
- <p>战意按出战时的数值计算，连战期间保持不变。80～100 点不影响伤害和治疗，40～79 点降低 25%，0～39 点降低 50%。战意只影响本队造成的伤害和施加的治疗，不影响场间伤兵恢复。</p>
+ <p>每回合先锁定出手顺序，再逐将处理回合开始的战法、宝物和连带状态。太平要术随机选 2～3 名目标，人数按等概率试算。奇策集按每个目标每回合首次受负面效果判定，承疗减少按宝物基础值试算。持续伤害按回合末结算。</p>
+ <p>战意按出战时的数值计算，连战期间保持不变。80～100 点不影响伤害和治疗，40～79 点降低 25%，0～39 点降低 50%。战意只影响本队造成的伤害和施加的治疗。</p>
  <p>模拟参数：双方同起始兵力，可分别修改；近战射程 1 格，弓系 3 格。伤害按兵力、攻防属性比、伤害率与阵位增免伤估算，兵种克制系数为试算值。先攻差超过 40 时高者必先手，差值在 40 以内的概率为本地估算。治疗最多回复本次演练中已损兵力。</p>
- <p>读取我方等级、星阶、已分配点数、装备固定属性和已生效科技。自带宝物读取个人配置，未设置时按满级预览。敌方使用所选品质及加点。仅部分战法、宝物及兵种特性参与结算。暴击基础增伤 50%；受属性影响的比例按说明基础值试算，未计阵石、战具坐骑技能、地形和复杂联动。</p></details>
+ <p>读取我方等级、星阶、已分配点数、装备固定属性和已生效科技。自带宝物读取个人配置，未设置时按满级预览。敌方使用所选品质及加点。仅部分战法、宝物及兵种特性参与结算。暴击基础增伤 50%；青衿氅按两份战报估算最高属性修正，横槊赋诗另加 20%。其余属性修正默认按说明基础值试算，未计阵石、战具坐骑技能、地形和复杂联动。</p></details>
  <div id="drillReport"></div></section>`);
  const dbKey='dianjiang.drill.1.'+playerName;
  const presets=[['桃园结义',[10101,10102,10103],1000,15503],['魏国谋略',[10001,10002,10003],3000,15502],['江东弓兵',[10202,10201,10205],4000,15503],['群雄骑兵',[10311,10319,10320],2000,15502]];
@@ -142,7 +143,7 @@
  function free(id,level,personal=false){
   const t=byItem.get(id),lv=personal?personalTreasureLevel(id,level):treasureLevels[id]?.[level-1];
   if(!t||!lv)return null;
-  return {id,level,name:personal?personalItemName(t):t.name,type:t.type,desc:lv.effect,chance:lv.chance,params:[]};
+  return {id,level,stars:lv.stars,name:personal?personalItemName(t):t.name,type:t.type,desc:lv.effect,chance:lv.chance,params:[]};
  }
  const pct=(s,k)=>Number(s.match(new RegExp(k+'(?:增加|提高|减少|降低)?([0-9.]+)%'))?.[1]||0)/100;
  const statNames=['武力','智力','统率','先攻'];
@@ -332,6 +333,20 @@
   if(!advantage)return '双方兵种互不克制。';
   return advantage>0?`对${armName[v.arm]}队伍形成克制。`:`受到${armName[v.arm]}队伍克制。`;
  }
+ // 两份满级青衿氅战报。合并两种显示值以减小一位小数的舍入误差，先剔除横槊赋诗。
+ const cloakSamples=[
+  {stat:312.8,boost:true,scale:(9.9+14.8)/((6+9)*1.2)},
+  {stat:336.6,boost:false,scale:(8.6+12.9)/(6+9)}
+ ];
+ function cloakEstimate(highest,boost,level){
+  const [low,high]=cloakSamples;
+  const fraction=(highest-low.stat)/(high.stat-low.stat);
+  // 未知官方公式；区间外延用相同斜率，倍率最低取基础值，明确标注外推。
+  const scale=Math.max(1,low.scale+fraction*(high.scale-low.scale));
+  const matched=level===10&&cloakSamples.some(s=>s.stat===highest&&s.boost===boost);
+  const basis=matched?'战报样本':fraction<0||fraction>1?'超出样本区间，线性外推':'按两份战报线性估算';
+  return {scale:scale*(boost?1.2:1),basis};
+ }
  function battle(sides,seed){
   const all=sides.flat(),events=[],uncertain=new Set();let round=0,randomState=seed;
   for(const u of all){
@@ -345,13 +360,16 @@
    u.recovered=u.evaded=u.resisted=0;
    u.morale=moraleRule(u.opening?.morale);
    u.crit=u.physCrit=u.magicCrit=u.critBonus=u.crits=u.tacticCount=0;
+   u.physGuard=u.magicGuard=u.healingGiven=u.healingTaken=0;
    u.tactics??=[];u.temporary=[];
+   u.banner=u.id===10305&&u.skills[0]?.name==='太平幡';
+   u.stratagem=u.skills.findIndex(s=>s?.id===11017);
    u.inflicted={silence:0,disarm:0};u.suffered={silence:0,disarm:0};
   }
   // One activation can cause several hits or heals. Keep the same source for all of them.
-  function activate(u,index){
+  function activate(u,index,verb='触发',treasure=u.skills[index]){
    const action=u.actions[index];action.count++;
-   if(index<3)log(`${label(u)} 触发【${action.name}】。`,u.skills[index]);
+   if(index<3)log(`${label(u)} ${verb}【${action.name}】。`,treasure);
    return action;
   }
   function control(u,v,key){u.inflicted[key]++;v.suffered[key]++;v[key]=round+1}
@@ -364,20 +382,28 @@
    event.lines.push(text);
   };
   // 子行与来源连续写入；即使目标在对面，也归到施加者的同一组。
-  function logEffect(text){
+  function logEffect(text,treasure){
    const event=events.at(-1);
    (event.effectLines??={})[event.lines.length]=true;
-   event.lines.push(text);
+   log(text,treasure);
   }
   const record=()=>{events.at(-1).left=sides.map(a=>a.reduce((s,u)=>s+u.hp,0));events.at(-1).hp=all.map(u=>u.hp)};
   const fmt=n=>Number(n.toFixed(2));
   const percent=n=>fmt(n*100)+'%';
-  const effectNames={crit:'暴击率',physCrit:'武力暴击率',magicCrit:'智力暴击率',critBonus:'暴击伤害',guard:'免伤',out:'增伤',combo:'连击率',dodge:'闪避率',basicBoost:'普攻系数',activeBoost:'主动宝物增伤'};
+  const effectNames={crit:'暴击率',physCrit:'武力暴击率',magicCrit:'智力暴击率',critBonus:'暴击伤害',guard:'免伤',physGuard:'武力免伤',magicGuard:'智力免伤',out:'增伤',combo:'连击率',dodge:'闪避率',basicBoost:'普攻系数',activeBoost:'主动宝物增伤',healingGiven:'施疗',healingTaken:'承疗'};
+  const guardValue=(u,mental)=>u.guard+(mental?u.magicGuard:u.physGuard);
+  function effectValue(u,key){
+   if(key==='physGuard'||key==='magicGuard')return guardValue(u,key==='magicGuard');
+   return u[key]+(key==='basicBoost'?1:0);
+  }
   function gain(u,key,amount,until=0){
    if(!amount)return;
+   if(key==='guard'){
+    gain(u,'physGuard',amount,until);gain(u,'magicGuard',amount,until);return;
+   }
    u[key]=(u[key]||0)+amount;
    if(until)u.temporary.push({key,amount,until});
-   const total=u[key]+(key==='critBonus'?.5:key==='basicBoost'?1:0);
+   const total=effectValue(u,key);
    logEffect(`${label(u)} 的${effectNames[key]}${amount>0?'增加':'减少'}${percent(Math.abs(amount))}（${percent(total)}）${until?'，持续至第 '+until+' 回合结束':''}。`);
   }
   function changeStat(u,index,amount){
@@ -386,7 +412,22 @@
    u.stats[index]=fmt(u.stats[index]+delta);
    logEffect(`${label(u)} 的${statNames[index]}${delta>0?'增加':'减少'}${Math.abs(delta)}（${u.stats[index]}）。`);
   }
-  const rateKeys={增伤:'out',免伤:'guard',暴击:'crit',暴击伤害:'critBonus',连击:'combo',闪避:'dodge',普攻系数:'basicBoost'};
+  const rateKeys={增伤:'out',免伤:'guard',武力免伤:'physGuard',智力免伤:'magicGuard',暴击:'crit',暴击伤害:'critBonus',连击:'combo',闪避:'dodge',普攻系数:'basicBoost',施疗:'healingGiven',承疗:'healingTaken'};
+  // 只匹配直接施加的战前条款。选人使用该战法生效时的属性，同值取队位靠前者。
+  function openingDebuff(u,t){
+   const m=t.effect?.match(/^(?:(武力|智力|统率|先攻)最(高|低)的|随机(两个)?)敌方部队(增伤|免伤)减少(\d+(?:\.\d+)?)%。$/);
+   if(!m)return false;
+   const [,stat,rank,two,kind,value]=m,foes=opponents(u);
+   if(!foes.length)return false;
+   let targets;
+   if(stat){
+    const index=statNames.indexOf(stat),direction=rank==='高'?-1:1;
+    targets=foes.sort((a,b)=>direction*(a.stats[index]-b.stats[index])||a.j-b.j).slice(0,1);
+   }else targets=sample(foes,two?2:1);
+   tactic(u,t.name);
+   for(const v of openingOrder)if(targets.includes(v))gain(v,rateKeys[kind],-Number(value)/100);
+   return true;
+  }
   // 只读取开头明确的常驻属性条款，不把后续回合、命中或概率条件当成战前加成。
   function openingBonus(u,text,trigger){
    if(!text)return false;
@@ -402,7 +443,7 @@
     const m=clause.match(/^(我方全体部队|我方部队|友方部队|两个队友|自身)?的?(.+?)(增加|提高|减少|降低)(\d+(?:\.\d+)?)(点|%)(?:（受[^）]+影响）)?$/);
     if(!m)break;
     const [,scope,names,verb,value,unit]=m,amount=Number(value)*(/减少|降低/.test(verb)?-1:1);
-    const targets=!scope||scope==='自身'?[u]:alive(u.side).filter(v=>scope.startsWith('我方')||v!==u);
+    const targets=!scope||scope==='自身'?[u]:openingOrder.filter(v=>v.side===u.side&&(scope.startsWith('我方')||v!==u));
     const indices=names.split(/[、和]/).map(name=>statNames.indexOf(name));
     const key=rateKeys[names];
     if(!targets.length||(key?unit!=='%':indices.includes(-1)))break;
@@ -417,6 +458,87 @@
   const param=(s,i,base)=>s?.params?.[i]!=null?parseFloat(s.params[i])/100:base;
   const roundCrit={14507:[0,'physCrit',.09,'二虎竞食'],14508:[0,'magicCrit',.09,'六韬三略'],14509:[0,'crit',.075,'十面埋伏'],14510:[1,'physCrit',.075,'一呼百应'],14511:[1,'magicCrit',.075,'七擒七纵'],14512:[1,'crit',.06,'九地之变']};
   function tactic(u,name){u.tacticCount++;log(`${label(u)} 触发战法【${name}】。`)}
+  // APK 100008、100080–83、100100、101039。每场独立，避免把来源引用带入接战副本。
+  const statuses=new Map(all.map(v=>[v,{dots:new Map(),erosion:[],sorcery:null}]));
+  const yellow=sides.map(team=>team.length===3&&team.every(v=>byHero.get(v.id)?.tags?.includes('黄巾')));
+  const dotTypes=['灼烧','中毒','溃逃','伤损'];
+  const erosionOrder=[3,2,0,1];
+  const checked=new Map(); // 奇策集：每个施加者对每名目标每回合只判定一次，失败也消耗机会。
+  function erode(u,v,until){
+   const layers=statuses.get(v).erosion,full=yellow[u.side],cap=full?3:1;
+   const amount=5*(u.skills[0].level||10)*(full?0.5:1);
+   if(layers.length<cap){
+    layers.push({until,amount});
+    for(const i of erosionOrder)changeStat(v,i,-amount);
+   }else for(const i of erosionOrder)logEffect(`${label(v)} 的${statNames[i]}减少挂载失败（已满层）。`);
+   logEffect(`${label(u)} 触发妖蚀效果（${layers.length}/${cap} 层）。`);
+  }
+  function tryStratagem(u,v){
+   const i=u.stratagem;if(i<0)return;
+   if(!checked.has(u))checked.set(u,new Set());
+   const seen=checked.get(u);if(seen.has(v))return;
+   seen.add(v);
+   const s=u.skills[i],chance=Number(s.desc.match(/([\d.]+)%几率/)?.[1]??75);
+   const tip={...s,desc:s.desc+'\n承疗减少按基础值试算，未计智力修正。'};
+   if(rand()*100>=chance){logEffect(`${label(u)} 的【${s.name}】对${label(v)}触发失败。`,tip);return}
+   const src=u.actions[i];src.count++;
+   logEffect(`${label(u)} 的【${s.name}】触发成功。`,tip);
+   applyNegative(u,v,'承疗减少',1,src,pct(s.desc,'承疗'));
+   applyNegative(u,v,dotTypes[Math.floor(rand()*dotTypes.length)],1,src);
+  }
+  function applyNegative(u,v,kind,duration,source,amount=0){
+   if(!v?.hp||!u.hp)return;
+   const state=statuses.get(v),until=round+duration-1+Number(u.banner);
+   if(u.banner)erode(u,v,until);
+   if(kind==='承疗减少')gain(v,'healingTaken',-amount,until);
+   else if(kind==='增伤减少')gain(v,'out',-amount,until);
+   else if(kind==='免伤减少')gain(v,'guard',-amount,until);
+   else if(kind==='妖术'){
+    logEffect(`${label(u)} 为${label(v)}施加【妖术】效果，持续至第 ${until} 回合结束。`);
+    if(state.sorcery){
+     state.sorcery.until=Math.max(state.sorcery.until,until);
+     logEffect(`${label(v)} 的【妖术】已存在，不重复转移属性。`);
+    }else{
+     const high=v.stats.indexOf(Math.max(...v.stats)),low=v.stats.lastIndexOf(Math.min(...v.stats));
+     state.sorcery={high,low,until};
+     changeStat(v,high,-60);changeStat(v,low,60);
+    }
+   }else{
+    logEffect(`${label(u)} 为${label(v)}施加【${kind}】效果，持续至第 ${until} 回合结束。`);
+    const old=state.dots.get(kind);
+    if(old){
+     logEffect(`${label(v)} 来自${label(old.u)}的【${kind}】效果失效（被替换）。`);
+     state.dots.delete(kind);
+    }
+    state.dots.set(kind,{u,source,until});
+   }
+   tryStratagem(u,v);
+  }
+  function tickDamage(v){
+   const state=statuses.get(v);
+   for(const [kind,{u,source,until}] of state.dots){
+    if(v.hp&&u.hp){
+     const mental=kind==='灼烧'||kind==='中毒';
+     const rate=.65*(u.tactics.includes(13305)?2.2:1);
+     hit(u,v,rate,mental,source,false,kind);
+    }
+    if(until===round){state.dots.delete(kind);if(v.hp)log(`${label(v)} 的【${kind}】效果结束。`)}
+   }
+  }
+  function expireStatuses(v){
+   const state=statuses.get(v);
+   if(state.sorcery?.until===round){
+    const {high,low}=state.sorcery;state.sorcery=null;
+    log(`${label(v)} 的【妖术】效果结束。`);changeStat(v,high,60);changeStat(v,low,-60);
+   }
+   const expired=state.erosion.filter(layer=>layer.until===round);
+   if(expired.length){
+    state.erosion=state.erosion.filter(layer=>layer.until>round);
+    log(`${label(v)} 的【妖蚀】到期，剩余 ${state.erosion.length} 层。`);
+    const restored=expired.reduce((n,layer)=>n+layer.amount,0);
+    for(const i of erosionOrder)changeStat(v,i,restored);
+   }
+  }
   const seals=[];
   function startTactics(u){
    if(!u.hp)return;
@@ -424,6 +546,25 @@
    for(const id of u.tactics){
     const bonus=roundCrit[id];
     if(bonus&&round%2===bonus[0]){tactic(u,bonus[3]);gain(u,bonus[1],bonus[2],round)}
+    if(id===12305&&round%2===0){
+     const [v]=sample(foes.filter(x=>!statuses.get(x).sorcery),1);
+     if(v){tactic(u,'驱雷役电');applyNegative(u,v,'妖术',1,null)}
+    }
+    if(id===12312){
+     const count=all.filter(x=>x.hp&&statuses.get(x).sorcery).length;
+     if(count){tactic(u,'祈禳之术');gain(u,'guard',count*.08,round)}
+    }
+    if(round===1&&id===12012){
+     tactic(u,'积谷强兵');for(const v of foes)applyNegative(u,v,'增伤减少',2,null,.18);
+    }
+    if(round===1&&id===13304){
+     const [target]=sample(team.filter(v=>v.front),1);
+     if(target){
+      tactic(u,'郿坞献计');
+      for(const v of foes)changeStat(v,2,-5);
+      changeStat(target,2,5*foes.length);
+     }
+    }
     if(id===12202){
      tactic(u,'投鞭断流');const a=total(team),b=total(foes);
      logEffect(`${label(u)} 本方总兵力低于对方判断${a<b?'成功，效果翻倍':'失败'}（${a} 对 ${b}）。`);
@@ -431,30 +572,42 @@
     }
     if(id===12210){
      tactic(u,'陆拔山岳');
-     for(const v of foes)if(v.burnUntil>=round)gain(v,'guard',-.26,round);
+     for(const v of foes)if(statuses.get(v).dots.size)applyNegative(u,v,'免伤减少',1,null,.26);
      const cost=Math.round(u.hp*.06);u.hp-=cost;u.received+=cost;
      logEffect(`${label(u)} 损失兵力${cost}（${u.hp}）。`);
     }
    }
   }
-  function startTreasures(u){
-   if(!u.hp)return;
+  function startTreasures(u,list){
+   if(!u.hp||round!==1)return;
    u.skills.forEach((s,i)=>{
+    if(s?.id===11301){
+     // 战前的常驻加成已计发动，首回合只触发第二段，不再加一次四维。
+     log(`${label(u)} 触发【${s.name}】。`,s);
+     const selected=sample(opponents(u),rand()<.5?2:3);
+     for(const v of list)if(selected.includes(v)){
+      applyNegative(u,v,'妖术',2,u.actions[i]);
+      applyNegative(u,v,'中毒',2,u.actions[i]);
+     }
+     return;
+    }
     if(s?.id!==11014)return;
     const src=activate(u,i),[guard,penalty,rate]=Array.from(s.desc.matchAll(/([\d.]+)%/g),m=>+m[1]/100);
     for(const v of alive(u.side)){gain(v,'guard',guard,2);gain(v,'out',-penalty,2)}
     seals.push({u,src,rate,treasure:s});
    });
   }
-  function endEffects(){
+  function endEffects(list){
    if(round===2)for(const {u,src,rate,treasure} of seals)if(u.hp){
     log(`${label(u)}【${treasure.name}】回合结束治疗生效。`,treasure);
     for(const v of alive(u.side))heal(u,v,rate,src,2);
    }
-   for(const v of all){
+   for(const v of list)tickDamage(v);
+   for(const v of list){
+    expireStatuses(v);
     for(const {key,amount,until} of v.temporary)if(until===round){
      v[key]-=amount;
-     if(v.hp)log(`${label(v)} 的${effectNames[key]}临时效果结束（${percent(v[key])}）。`);
+     if(v.hp)log(`${label(v)} 的${effectNames[key]}临时效果结束（${percent(effectValue(v,key))}）。`);
     }
     v.temporary=v.temporary.filter(x=>x.until>round);
    }
@@ -486,34 +639,36 @@
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const nearest=u=>alive(1-u.side).sort((a,b)=>Number(b.front)-Number(a.front)||distance(u,a)-distance(u,b))[0];
   const opponents=u=>alive(1-u.side);
-  function remove(u,v,n,source){
-   if(!v?.hp||!u.hp)return 0;
+  function remove(u,v,n,source,dot=''){
+   if(!v?.hp||!u.hp||(u.banner&&!dot))return 0;
    const attackLevel=u.opening?.totems?.[v.camp]||0,defenseLevel=v.opening?.totems?.[u.camp]||0;
    const damage=Math.round(n*u.morale.scale*(1+attackLevel*.012)*(1-defenseLevel*.008));
-   const shield=Math.min(v.shield,damage);v.shield-=shield;
+   const shield=dot?0:Math.min(v.shield,damage);v.shield-=shield;
    const loss=Math.min(v.hp,Math.max(0,damage-shield));v.hp-=loss;u.damage+=loss;v.received+=loss;
    source.damage+=loss;v.blocked+=shield;
-   log(`${label(u)} · ${source.title} → ${label(v)} −${loss}${shield?'（盾甲吸收 '+shield+'）':''}${v.hp?'':'，击溃'}`);return loss;
+   log(`${label(u)} · ${source.title}${dot?'【'+dot+'】持续伤害':''} → ${label(v)} −${loss}${shield?'（盾甲吸收 '+shield+'）':''}${v.hp?'':'，击溃'}`);return loss;
   }
-  function hit(u,v,rate,mental,source,basic=false){
-   if(!v?.hp||!u.hp)return;
-   if(!basic&&v.resist){v.resist--;v.resisted++;log(`${label(v)} 抵御了${source.title}`);return}
-   if(rand()<v.dodge){v.evaded++;log(`${label(v)} 闪避了${source.title}`);return}
+  function hit(u,v,rate,mental,source,basic=false,dot=''){
+   if(!v?.hp||!u.hp||(u.banner&&!dot))return;
+   if(!dot&&!basic&&v.resist){v.resist--;v.resisted++;log(`${label(v)} 抵御了${source.title}`);return}
+   if(!dot&&rand()<v.dodge){v.evaded++;log(`${label(v)} 闪避了${source.title}`);return}
    const attack=u.stats[mental?1:0],def=mental?v.stats[1]*.8+v.stats[2]*.2:v.stats[2];
    const advantage=troopAdvantage(u,v);
    const counter=advantage===1?1.12:advantage===-1?0.88:1;
-   const ratio=Math.min(2,Math.max(.3,(attack+60)/(def+60)));
+   const ratio=Math.min(2,Math.max(.3,(Math.max(0,attack)+60)/(Math.max(0,def)+60)));
    const critChance=u.crit+(mental?u.magicCrit:u.physCrit),critical=critChance>0&&rand()<critChance;
    const extra=critical?.5+u.critBonus:0;
    if(critical){u.crits++;log(`${label(u)} 触发${mental?'智力':'武力'}暴击，增伤增加${percent(extra)}。`)}
    const slowGuard=v.slowGuard&&speed(u)<speed(v)?v.slowGuard:0;
-   const activeBoost=u.activeBoost&&u.skills[u.actions.indexOf(source)]?.type==='主动'?u.activeBoost:0;
-   const n=(85+Math.sqrt(u.hp)*3.1+attack*.62)*rate*ratio*counter*(1+u.out+extra+activeBoost)*Math.max(.18,1-v.guard)*(1-slowGuard)*(.95+rand()*.1);
-   const dealt=remove(u,v,n,source);if(basic)u.normal+=dealt;
+   const activeBoost=!dot&&u.activeBoost&&u.skills[u.actions.indexOf(source)]?.type==='主动'?u.activeBoost:0;
+   const n=(85+Math.sqrt(u.hp)*3.1+attack*.62)*rate*ratio*counter*Math.max(0,1+u.out+extra+activeBoost)*Math.max(.18,1-guardValue(v,mental))*(1-slowGuard)*(.95+rand()*.1);
+   const dealt=remove(u,v,n,source,dot);if(basic)u.normal+=dealt;
    if(critical&&dealt)for(const x of alive(u.side))if(x.id===10203&&rand()<.45)heal(x,x,param(x.skills[0],2,.8),x.actions[0],2);
   }
   function heal(u,v,rate,source,stat=1){
-   if(!v.hp||!u.hp)return;const n=Math.min(v.max-v.hp,Math.round(rate*(110+u.stats[stat]*1.7)*u.morale.scale));
+   if(!v.hp||!u.hp)return;
+   const scale=u.morale.scale*Math.max(0,1+u.healingGiven)*Math.max(0,1+v.healingTaken);
+   const n=Math.min(v.max-v.hp,Math.round(rate*(110+Math.max(0,u.stats[stat])*1.7)*scale));
    if(n){u.heals+=n;source.heals+=n;v.recovered+=n;v.hp+=n;log(`${label(u)} · ${source.title} → ${label(v)} 恢复 ${n}`)}
   }
   const weakest=i=>alive(i).sort((a,b)=>a.hp/a.max-b.hp/b.max)[0];
@@ -538,8 +693,8 @@
     }
    if(u.id===10210&&!index){
     for(const v of opponents(u)){
-     gain(v,'out',-param(s,0,.076),round+1);
-     if(!(v.burnUntil>=round)){v.burnUntil=round+1;logEffect(`${label(v)} 陷入灼烧状态，持续 2 回合（仅标记）。`)}
+     applyNegative(u,v,'增伤减少',2,source,param(s,0,.076));
+     applyNegative(u,v,'灼烧',2,source);
     }
    }
    if(u.id===10202&&!index){for(const x of alive(u.side)){x.resist=2;x.resistUntil=round+1}logEffect(`${label(u)} · 全队各获 2 层抵御`);return}
@@ -559,13 +714,41 @@
     for(let j=0;j<n;j++)for(const v of (detail.includes('独立判断')?sample(opponents(u),count):chosen)){
      hit(u,v,+strike[3]/100,mental,source);
      if(!v.hp)continue;
-     if(u.id===10002&&!index&&rand()<.4){control(u,v,'silence');control(u,v,'disarm');log(`${label(v)} 陷入失策和怯战`)}
-     if(u.id===10214&&!index){control(u,v,'silence');log(`${label(v)} 陷入失策`)}
-     if(u.id===10016&&!index&&rand()<.65){control(u,v,'disarm');log(`${label(v)} 陷入怯战`)}
+      if(u.id===10002&&!index&&rand()<.4){control(u,v,'silence');control(u,v,'disarm');log(`${label(v)} 陷入失策和怯战`);tryStratagem(u,v)}
+      if(u.id===10214&&!index){control(u,v,'silence');log(`${label(v)} 陷入失策`);tryStratagem(u,v)}
+      if(u.id===10016&&!index&&rand()<.65){control(u,v,'disarm');log(`${label(v)} 陷入怯战`);tryStratagem(u,v)}
     }
    }
    if(restore){const group=detail.includes('自身伤兵')?[u]:/我方全体|全体友方/.test(detail)?alive(u.side):[weakest(u.side)];for(const v of group)heal(u,v,+restore[1]/100,source)}
    if(active&&index&&u.id===10201&&opponents(u).length){const flute=activate(u,0);for(const v of sample(opponents(u),2))hit(u,v,1.46,true,flute)}
+  }
+  function applyCloak(u,innate){
+   const team=openingOrder.filter(v=>v.side===u.side);
+   const highest=Math.max(...u.stats),boost=u.tactics.includes(12001);
+   const {scale,basis}=cloakEstimate(highest,boost,innate.level);
+   const scaled=base=>Math.round(base*scale*1000)/1000;
+   const guard=scaled(param(innate,0,.06)),out=scaled(param(innate,1,.09));
+   const front=team.filter(v=>v.front).length,back=team.length-front;
+   const note=`${basis}：${statNames[u.stats.indexOf(highest)]} ${highest}${boost?'，横槊赋诗 +20%':''}。\n前排 ${front} 支，每支双免伤 +${percent(guard)}；后排 ${back} 支，每支增伤 +${percent(out)}。`;
+   activate(u,0,'使用自带宝物',{...innate,desc:innate.desc+'\n'+note});
+   // 每个阵位独立施加一层，层内沿用战前出手顺序，不再抽先攻。
+   for(let i=0;i<front;i++)for(const v of team)gain(v,'guard',guard);
+   for(let i=0;i<back;i++)for(const v of team)gain(v,'out',out);
+  }
+  function officerSeal(u,s,index){
+   const text=s.desc.replace(/[（(][^）)]*[）)]/g,'');
+   const frontLoss=Number(text.match(/统率减少([\d.]+)点/)?.[1]);
+   const backLoss=Number(text.match(/武力减少([\d.]+)点/)?.[1]);
+   const taken=pct(text,'承疗'),given=pct(text,'施疗');
+   if(!frontLoss||!backLoss||!taken||!given){log(`${label(u)} 携带宝物【${s.name}】。`,s);return}
+   // 仅采用已知战报的观测点，不将一次观测外推到其他统率或等级。
+   const observed=(u.npcId===502102&&u.stats[2]===336.6&&s.level===10) ? 0.359 : null;
+   const note=observed?`本场：承疗、施疗各减少 ${percent(observed)}（十一地曹操战报实测）。`:'本场按基础比例试算，未计统率修正。';
+   activate(u,index,'使用宝物',{...s,desc:s.desc+'\n'+note});
+   const foes=opponents(u);
+   const [front]=sample(foes.filter(v=>v.front),1),[back]=sample(foes.filter(v=>!v.front),1);
+   if(front){changeStat(front,2,-frontLoss);gain(front,'healingTaken',-(observed??taken))}
+   if(back){changeStat(back,0,-backLoss);gain(back,'healingGiven',-(observed??given))}
   }
   events.push({title:'战前',lines:[]});
   events[0].attributes=[];
@@ -579,31 +762,39 @@
    for(const id of new Set(u.tactics)){
     const t=byTactic.get(id);if(!t?.name)continue;
     const trigger=()=>tactic(u,t.name);
-    if(id===13002){
+    if(id===12001&&u.id===10001&&u.skills[0]){
+     trigger();logEffect(`${label(u)} 的自带宝物属性加成提高20%。`);
+    }else if(id===13002){
      trigger();gain(u,'activeBoost',pct(t.effect,'伤害'));changeStat(u,2,-20);changeStat(u,3,-20);
     }else if(id===14046){
      trigger();u.slowGuard=pct(t.effect,'伤害');
      logEffect(`${label(u)} 获得效果：受到先攻低于自身武将的伤害降低${percent(u.slowGuard)}。`);
-    }else if(!openingBonus(u,t.effect,trigger))log(`${label(u)} 携带战法【${t.name}】。`);
+    }else if(!openingDebuff(u,t)&&!openingBonus(u,t.effect,trigger))log(`${label(u)} 携带战法【${t.name}】。`);
    }
   }
   events[0].treasureStart=events[0].lines.length;
   for(const u of openingOrder){
    const innate=u.skills[0];
+   if(u.banner){
+    activate(u,0,'使用自带宝物');
+    logEffect(`${label(u)} 无法造成非持续伤害。`);
+    logEffect(`${label(u)} 我方 3 支部队为黄巾判断${yellow[u.side]?'成功，妖蚀效果减半，最多 3 层':'失败，妖蚀最多 1 层'}。`);
+   }
    const handled=innate&&[10001,10008,10203,10207,10104,10217,10314].includes(u.id);
    if(handled){
-    activate(u,0);
-    if(u.id===10001){const team=alive(u.side),front=team.filter(x=>x.front).length;for(const v of team){gain(v,'guard',front*param(innate,0,.06));gain(v,'out',(team.length-front)*param(innate,1,.09))}}
+    if(u.id===10001)applyCloak(u,innate);
+    else activate(u,0);
     if(u.id===10008)gain(u,'dodge',param(innate,0,.35));
-    if(u.id===10203)for(const v of alive(u.side)){gain(v,'crit',param(innate,0,.15));gain(v,'critBonus',param(innate,1,.15))}
-    if(u.id===10207)for(const v of alive(u.side))gain(v,'dodge',param(innate,0,.15));
+    if(u.id===10203)for(const v of openingOrder)if(v.side===u.side){gain(v,'crit',param(innate,0,.15));gain(v,'critBonus',param(innate,1,.15))}
+    if(u.id===10207)for(const v of openingOrder)if(v.side===u.side)gain(v,'dodge',param(innate,0,.15));
     if(u.id===10104)gain(u,'basicBoost',param(innate,0,.2));
     if(u.id===10217){gain(u,'combo',param(innate,0,.2));gain(u,'basicBoost',param(innate,1,.15))}
     if(u.id===10314)gain(u,'combo',param(innate,0,.25));
    }
    u.skills.forEach((s,i)=>{
-    if(!s||(!i&&handled))return;
+    if(!s||(!i&&(handled||u.banner)))return;
     if(s.id===11014)log(`${label(u)} 使用宝物【${s.name}】。`,s);
+    else if(s.id===11410)officerSeal(u,s,i);
     else if(s.id===11511){
      activate(u,i);gain(u,'basicBoost',pct(s.desc,'普攻系数'));
      logEffect('按基础系数试算，未计队伍最高统率修正。');
@@ -616,8 +807,12 @@
   record();
   for(round=1;round<=8&&alive(0).length&&alive(1).length;round++){
    events.push({title:'第 '+round+' 回合',lines:[]});const list=order();
-   for(const u of list)startTactics(u);
-   if(round===1)for(const u of list)startTreasures(u);
+   // 先锁定当回合顺序；逐将完成战法、宝物及其引发的连锁，再交给下一名武将。
+   checked.clear();
+   for(const u of list){
+    if(!u.hp||!opponents(u).length)continue;
+    startTactics(u);startTreasures(u,list);
+   }
    for(const u of list){if(u.resistUntil<round)u.resist=0;u.target=nearest(u)}
    for(let turn=1;turn<=4;turn++){
     if(!alive(0).length||!alive(1).length)break;
@@ -649,7 +844,7 @@
      u.skills.forEach((s,k)=>{if(s?.type==='追击')cast(u,s,k)});
     }
    }
-   endEffects();record();
+   endEffects(list);record();
   }
   return {events,all,uncertain:[...uncertain],outcome:!alive(1).length?'我方胜利':!alive(0).length?'我方战败':'八回合平局'};
  }
@@ -679,7 +874,7 @@
     let hp=0;
     lineups[i].forEach((u,j)=>{
      hp+=u.hp;
-     // 伤兵在场间全部归队，只从本场入场兵力扣除本场死兵。
+     // 续战恢复该武将的全部伤兵，即使其战后余兵为零。
      const killed=Math.round((u.max-u.hp)*match.death/100);
      g.ready[j]=u.max-killed;
     });
@@ -704,7 +899,6 @@
     if(++index[loser]===groups[loser].length)outcome=loser?'我方胜利':'我方战败';
    }
   }
-  // 已恢复的伤兵不重复计损。退场或结束时尚未恢复的伤兵单独保留。
   const loss=groups.map(group=>group.reduce((s,g)=>s+g.dead+g.wounded,0));
   return {outcome,reason,count,loss,logs,groups};
  }
@@ -715,42 +909,40 @@
    <strong>${esc(u.name)}</strong>${u.cost?`<span class="relayCost">${u.cost}御</span>`:''}
   </span><span class="relayUnitHP">${u.hp}<span>/${u.max}</span></span></span>`;
  }
- function relayWing(log,side,next){
+ function relayWing(log,side){
   const units=log.result.all.filter(u=>u.side===side),first=units[0],info=first.opening;
   const troop=armyRules.troops[first.troop],morale=first.morale;
-  const {start,hp,wounded,dead,ready}=log.losses[side];
-  const continues=next&&next.index[side]===log.index[side];
+  const {start,hp,wounded,dead}=log.losses[side];
   const label=`${side?'敌':'我'}方 ${log.index[side]+1} 队`;
   return `<span class="relayWing ${side?'foe':'ally'}">
    <span class="relaySideHead"><b>${label}</b><span>${info.level} 级</span><span class="relayArmy">${first.arm?img('gold'+first.arm,armName[first.arm],'relayArm'):''}${esc(troop?.name||'未选兵种')}</span><span>${esc(info.guardName||info.formation)}</span></span>
    <span class="relayWingBody">
-    <span class="relayNumbers"><b>入场 ${start}</b><span>${morale.name} ${morale.n}</span><span>余兵 ${hp}</span></span>
+    <span class="relayNumbers"><b title="余兵 / 本场入场兵力" aria-label="余兵 ${hp}，入场 ${start}">${hp}/${start}</b><span class="relayMorale" title="战意 ${morale.n}">${morale.name}</span><span title="死兵 ${dead}" aria-label="死兵 ${dead}">${dead}</span></span>
     <span class="relayMeter" role="img" aria-label="余兵 ${hp}，伤兵 ${wounded}，死兵 ${dead}" title="余兵 ${hp} · 伤兵 ${wounded} · 死兵 ${dead}"><span style="width:${100*hp/start}%"></span><span style="width:${100*wounded/start}%"></span></span>
     <span class="relayUnits">${units.map(relayPortrait).join('')}</span>
-    <span class="relayCarry">伤兵 ${wounded} · 死兵 ${dead}${continues?`<b>下场入场 ${start} − ${dead} = ${ready}</b>`:''}</span>
    </span></span>`;
  }
- function relayCard(log,next){
+ function relayCard(log,open){
   const {number,result,loser,index,reason}=log;
   const verdict=loser===1?'胜利':loser===0?'败北':'平局';
   const title=`第 ${number} 场 · 我方 ${index[0]+1} 队 对 敌方 ${index[1]+1} 队 · ${reason}`;
   const adjudicated=loser>=0&&result.outcome==='八回合平局';
-  return `<details class="relayLog"${number===1&&!next?' open':''}><summary title="${esc(title)}">
-   ${relayWing(log,0,next)}
+  return `<details class="relayLog"${open?' open':''}><summary title="${esc(title)}">
+   ${relayWing(log,0)}
    <span class="relayCenter"><span class="relayNumber">第 ${number} 场</span>
     <span class="relayOutcome ${loser===1?'win':loser===0?'loss':'draw'}">${verdict}</span>
     <span class="relayRounds">${result.events.length-1} 回合${adjudicated?' · 判定':''}</span>
     <span class="relayToggle"></span>
-   </span>${relayWing(log,1,next)}
+   </span>${relayWing(log,1)}
    </summary><div class="relayBreakdown">
-   <b>${esc(reason)}</b>${log.losses.map((x,i)=>`<p>${i?'敌':'我'}方 · 入场 ${x.start}（含恢复伤兵 ${log.restored[i]}）　战后余兵 ${x.hp}　当场兵损 ${x.start-x.hp}（伤兵 ${x.wounded}，死兵 ${x.dead}）</p>`).join('')}
+   <b>${esc(reason)}</b>${log.losses.map((x,i)=>`<p>${i?'敌':'我'}方 · 入场 ${x.start}${log.restored[i]?`（含恢复伤兵 ${log.restored[i]}）`:''}　战后余兵 ${x.hp}　当场兵损 ${x.start-x.hp}（伤兵 ${x.wounded}，死兵 ${x.dead}）</p>`).join('')}
    ${report(result,log.seed,adjudicated?'八回合平局（判定前）':result.outcome)}</div></details>`;
  }
  function relayReport(match,seed){
   const r=runRelay(match,seed);
   return `<div class="duelVerdict"><h2>${r.outcome}</h2><span>${match.title} · 共 ${r.count} 场 · 种子 ${seed}</span><b>净兵损　我 ${r.loss[0]} / 敌 ${r.loss[1]}</b></div>
-   <div class="relayHistory">${r.logs.map((log,i)=>relayCard(log,r.logs[i+1])).reverse().join('')}</div>
-   <p class="duelLimit">兵力条：亮色为余兵，深色为伤兵，灰色为死兵。死兵率 ${match.death}%（试算）。净兵损只计累计死兵和各队最后一场未恢复的伤兵。</p>`;
+   <div class="relayHistory">${r.logs.map(log=>relayCard(log,r.count===1)).reverse().join('')}</div>
+   <p class="duelLimit">兵力条：亮色为余兵，深色为伤兵，黑色为死兵。上方显示余兵 / 本场入场兵力，另一端为死兵数。死兵率 ${match.death}%（试算）。续战恢复全部伤兵，净兵损只计累计死兵和各队最后一场未恢复的伤兵。</p>`;
  }
  $('fightNow').onclick=()=>{
   if(!own()?.members.some(Boolean))return;
@@ -984,7 +1176,7 @@
  function linkTreasure(html,treasure){
   if(!treasure?.desc)return html;
   const {name,level,type,chance,desc}=treasure;
-  const meta=[level&&`${level} 级`,type,chance!=null&&`发动概率 ${chance}%`].filter(Boolean).join(' · ');
+  const meta=[level&&`${level} 级`,treasure.stars!=null&&`${treasure.stars} 星`,type,chance!=null&&`发动概率 ${chance}%`].filter(Boolean).join(' · ');
   const label=`【${esc(name)}】`;
   return html.replace(label,()=>`<button type="button" data-report-treasure="${esc(name)}" data-effect="${esc(meta+'\n'+desc)}">${label}</button>`);
  }
@@ -1005,7 +1197,9 @@
     const html=highlight(s).replace(/(触发|携带)战法【([^】]+)】/g,(full,verb,name)=>tacticIds.has(name)?`${verb}战法<button type="button" data-report-tactic="${tacticIds.get(name)}">【${name}】</button>`:full);
     const source=linkTreasure(html,e.treasures?.[line]);
     let effects='';
-    while(line+1<end&&e.effectLines?.[line+1])effects+=`<span class="combatEffect">${highlight(e.lines[++line])}</span>`;
+    while(line+1<end&&e.effectLines?.[line+1]){
+     line++;effects+=`<span class="combatEffect">${linkTreasure(highlight(e.lines[line]),e.treasures?.[line])}</span>`;
+    }
     rows+=`<div class="combatLine ${side}"><span>${source}${effects}</span></div>`;
    }
    return rows;
@@ -1031,7 +1225,7 @@
    <div data-report-panel="2" hidden><h3>逐回合战报</h3>
     <p class="duelLimit"><b class="ally">左侧我方</b> · <b class="foe">右侧敌方</b>。双方战法结算后，武将宝物按同一出手顺序生效。缩进行显示属性变化，括号内为变化后的数值。点击「判断结果」查看先攻比拼。</p>
     ${roundDetails(events,all)}</div>
-   <p class="duelLimit">本地估算 · ${result.uncertain.length?'仅部分模拟或尚未结算的宝物：'+esc(result.uncertain.join('、'))+'。':''}仅部分战法生效，属性修正按基础比例试算。阵石、装备词条与地形效果未计入。</p>
+    <p class="duelLimit">本地估算 · ${result.uncertain.length?'仅部分模拟或尚未结算的宝物：'+esc(result.uncertain.join('、'))+'。':''}仅部分战法生效，青衿氅的属性修正按战报估算，非官方公式。阵石、装备词条与地形效果未计入。</p>
    </div>`;
  }
  const compareKey='dianjiang.compare.v1.'+playerName;

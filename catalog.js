@@ -40,7 +40,8 @@ function entry(t,item=false){
  return `<article class="entry" data-color="${t.grade}">${img(t.icon,t.name,'icon')}<div><small>${meta}</small><h3>${t.name}</h3><p>${effect(t.effect)}</p></div></article>`;
 }
 function renderLibrary(){
- const q=normalize($('tacticName').value.trim()),kind=$('tacticType').value,item=tab==='item',rows=item?treasures:tactics;
+ const q=normalize($('tacticName').value.trim()),kind=$('tacticType').value,item=tab==='item';
+ const rows=item?(typeof personalItemPreview==='function'?treasures.map(personalItemPreview):treasures):tactics;
  const list=rows.filter(t=>(!kind||kind===(item?t.type:t.owner?'exclusive':'shared'))&&[t.name,t.owner,t.effect].some(v=>v?.includes(q)));
  $('tacticCount').textContent=`${list.length} / ${rows.length} 项`;$('tacticGrid').innerHTML=list.map(t=>item&&typeof itemChoice==='function'?itemChoice(t):entry(t,item)).join('');$('tacticEmpty').hidden=!!list.length;
 }
