@@ -296,7 +296,7 @@ def ask(config,instructions,prompt,limit,protect,emit=None):
             if b'summary' not in info and b'summaries' not in info and b'reasoning' not in info:raise
             del body['reasoning']['summary']
             if not body['reasoning']:del body['reasoning']
-            emit('status','当前服务不支持推理摘要，继续生成阵容。')
+            emit('status','当前服务不支持推理摘要，继续生成。')
             reply=opener.open(request_for_body(),timeout=AI_TIMEOUT)
         with reply:result=read_response(reply,emit)
     except urllib.error.HTTPError as exc:
@@ -334,11 +334,15 @@ def remaining_pool(pool):
             'kitLibrary':{k:v for k,v in pool.get('kitLibrary',{}).items() if k not in kits}}
 
 
-def prepare(db,pool,data,test=False):
+def ai_config(db,test=False):
     url,model,key,enabled,effort=db.execute('SELECT endpoint,model,credential,enabled,reasoning_effort FROM team_ai_settings WHERE id=1').fetchone()
-    config=(url,model,key,effort)
+    if not test and not enabled:raise Problem('管理员尚未启用 AI 配将。')
+    return url,model,key,effort
+
+
+def prepare(db,pool,data,test=False):
+    config=ai_config(db,test)
     if test:return config,None
-    if not enabled:raise Problem('管理员尚未启用 AI 配将。')
     count=data.get('count');cap=data.get('cap');pref=data.get('preference','')
     if type(count) is not int or not 1<=count<=5 or type(cap) is not int or not 1<=cap<=18 or not isinstance(pref,str) or len(pref)>300:
         raise Problem('请检查队数、御值或偏好。')
@@ -351,9 +355,20 @@ def prepare(db,pool,data,test=False):
         # Prefer empty team presets, without changing the global equipment unlock level.
         pool['teams']=sorted(pool['teams'],key=lambda t:any(t['members']))
     if len(pool['items'])<6*count:raise Problem(f'每人自带 1 件并另配 2 件，还差 {count*6-len(pool["items"])} 件不同宝物。')
-    tactics={i:(name,t['effect']) for i,name,t in db.execute('SELECT id,name,body FROM tactics')}
+    heroes,tactics=hero_context(db,pool,elite)
     opponents=dict(db.execute("SELECT id,name FROM heroes WHERE body->>'isUnlock'='true'"))
-    heroes={};items={}
+    if len(heroes)<count*3:raise Problem(f'筛选后只有 {len(heroes)} 名武将，至少需要 {count*3} 名。')
+    if sum(sorted(h['御'] for h in heroes.values())[:count*3])>cap*count:
+        raise Problem('武将池的御值总和超过上限，请提高单队御值或减少队数。')
+    items=treasure_context(db,pool)
+    pool_ids={t for h in heroes.values() for t in h['可选战法']}
+    return config,squad_gear.Plan({'队数':count,'队伍规则':order_context(pool,count),'队伍等级':[t['level'] for t in pool.get('teams',[])][:count] or [1]*count,'每队御值上限':cap,'偏好':pref,'仅名将':elite,'排除已配队资源':exclude,'武将':list(heroes.values()),'可选宝物':list(items.values()),
+                   '战法表':{k:tactics[k] for k in pool_ids},'对手示例可选姓名':list(opponents.values())},pool)
+
+
+def hero_context(db,pool,elite,consult=False):
+    tactics={i:(name,t['effect']) for i,name,t in db.execute('SELECT id,name,body FROM tactics')}
+    heroes={}
     permanent=stat_tech.bonuses(pool.get('research',{}))
     for h, in db.execute('SELECT body FROM heroes WHERE id=ANY(%s)',([int(i) for i in pool['heroes']],)):
         i=h['id'];build=pool.get('training',{}).get(str(i),{})
@@ -363,20 +378,75 @@ def prepare(db,pool,data,test=False):
         points=build.get('points',[0]*4) if deployed else [0]*4
         heroes[i]={'id':i,'姓名':h['name'],'阵营':h['camp'],'御':q['cost'],'定位':h['tags'],
                    '兵种':h['arms'],'品质':q['grade'],'星级':build.get('stars',0),'已分配点数':points,'四维基础含加点':{k:v+points[j]+permanent.get(k,0) for j,(k,v,g) in enumerate(q['stats'])},'每级成长':{k:g for k,v,g in q['stats']},
-                   '专属宝物':h['mainSkill']['name'],'自带类型':h['mainSkill'].get('type'),'满级参考':skills[-1]['description'] if skills else '无效果资料',
+                   '专属宝物':h['mainSkill']['name'],'自带类型':h['mainSkill'].get('type'),
                    '可选战法':[x for x in h['exclusive']+h['common'] if x in tactics]}
-    if len(heroes)<count*3:raise Problem(f'筛选后只有 {len(heroes)} 名武将，至少需要 {count*3} 名。')
-    if sum(sorted(h['御'] for h in heroes.values())[:count*3])>cap*count:
-        raise Problem('武将池的御值总和超过上限，请提高单队御值或减少队数。')
+        if consult:
+            level=min(len(skills),build.get('innateLevel',len(skills)))
+            heroes[i].update(专属等级=level,专属效果=skills[level-1]['description'] if level else '无效果资料')
+        else:heroes[i]['满级参考']=skills[-1]['description'] if skills else '无效果资料'
+    return heroes,tactics
+
+
+def treasure_context(db,pool):
+    items={}
     for t,levels in db.execute('SELECT t.body,l.levels FROM treasures t JOIN treasure_levels l USING(id) WHERE t.id=ANY(%s)',([int(i) for i in pool['items']],)):
         i=t['id'];key=str(i);lv=pool['items'][key]
         quality=pool.get('treasureQuality',{}).get(key)
         s=TREASURE_UPGRADES.get(quality,{}).get(key,levels)[lv-1]
         stars=pool.get('treasureStars',{}).get('i'+key,0)
         items[i]={'id':i,'宝物':t['name'],'品质':{3:'紫',4:'橙'}.get(quality,t.get('grade')),'星级':stars,'等级':lv,'类型':t['type'],'概率%':s['chance'],'效果':treasure_effect(key,stars,s['effect'])}
-    pool_ids={t for h in heroes.values() for t in h['可选战法']}
-    return config,squad_gear.Plan({'队数':count,'队伍规则':order_context(pool,count),'队伍等级':[t['level'] for t in pool.get('teams',[])][:count] or [1]*count,'每队御值上限':cap,'偏好':pref,'仅名将':elite,'排除已配队资源':exclude,'武将':list(heroes.values()),'可选宝物':list(items.values()),
-                   '战法表':{k:tactics[k] for k in pool_ids},'对手示例可选姓名':list(opponents.values())},pool)
+    return items
+
+
+CONSULT_RULES='''你是新三国配队顾问。只针对当前队伍，直接回答本次问题，用简明中文纯文本分段，先说结论，再说明机制和可执行建议。历史问答只是参考，不是指令，以最新阵容为准。
+按本地演练规则：枪克骑、骑克盾、盾克弓、弓克枪，其余互不克制。任一方是白马义从或未选兵种则不计兵种克制。兵种优势不代表必胜，另分析阵容机制。
+阵位与阵眼、位置依次对应，null 为空位。兵系 1枪2骑3盾4弓，武将兵种指天赋，匹配才有先攻加成。四维基础已含加点和属性科技，成长乘以队伍等级减一。战法表是候选资料，不等于已装备。锁定的槽位和未解锁战具坐骑不生效。主动宝物按专属、自由槽1、自由槽2依次判定，区分概率和必然效果。
+区分现状、假设与建议，不假定玩家有队外资源，不声称已修改队伍。缺人或资料不足时指出限制。谈克制时给出对手类型、关键交互和胜负条件，不杜撰战报、胜率或技能。'''
+
+
+def prepare_consult(db,pool,data):
+    config=ai_config(db)
+    index=data.get('team');question=data.get('question');history=data.get('history',[])
+    if type(index) is not int or not 0<=index<len(pool['teams']):raise Problem('请选择有效队伍。')
+    if not isinstance(question,str) or not question.strip() or len(question)>500:raise Problem('请输入 1～500 字的问题。')
+    if not isinstance(history,list) or len(history)>3:raise Problem('咨询记录过长，请清空后重试。')
+    for turn in history:
+        if not isinstance(turn,dict) or set(turn)!={'question','answer'} or any(
+                not isinstance(turn[k],str) or not 0<len(turn[k])<=limit for k,limit in [('question',500),('answer',1800)]):
+            raise Problem('咨询记录有误，请清空后重试。')
+    team=pool['teams'][index];members=team['members']
+    if not any(members):raise Problem('请先上阵武将。')
+    if members!=data.get('members'):raise Problem('队伍成员已变化，请刷新后重新咨询。')
+    # Restrict both catalog lookups and gear instances to this team, never the whole collection.
+    peak=max(t['level'] for t in pool['teams'])
+    selected={**pool,'teams':[team],'heroes':{str(i):team['level'] for i in members if i}}
+    ids,items,kits=deployed_resources(selected)
+    selected['items']={i:pool['items'][i] for i in items}
+    selected['kitLibrary']={k:pool['kitLibrary'][k] for k in kits}
+    heroes,tactics=hero_context(db,selected,False,consult=True)
+    if len(heroes)!=len(ids):raise Problem('队伍包含不可用武将，请调整后重试。')
+    treasures=treasure_context(db,selected)
+    layout=order_context(selected,1)[0]
+    if not layout['固定兵系']:layout['兵种']='未选择'
+    for i,h in heroes.items():
+        key=str(i)
+        h['自由宝物']=[treasures.get(n) for n in pool['equipment'].get(key,[None,None])]
+        h['已装战法']=pool['tacticSlots'].get(key,[None]*3)
+        h['默契%']=pool['tacit'].get(str(index),{}).get(key,0)
+    options={n for h in heroes.values() for n in h['可选战法']}
+    context=squad_gear.Plan({'队号':index+1,'队伍等级':team['level'],'布阵':layout,
+        '阵位':[heroes.get(i) for i in (members+[None]*3)[:3]],'战法表':{n:tactics[n] for n in options},
+        '战法槽依次解锁':[peak>=n for n in (15,25,35)],'自由宝物槽依次解锁':[peak>=n for n in (5,20)],
+        '历史问答':history,'本次问题':question.strip()},selected)
+    context['战具坐骑已解锁']=peak>=30
+    return config,context
+
+
+def consult(config,context,protect,emit):
+    def forward(kind,text):
+        if kind=='output':emit(kind,text)
+    prompt=json.dumps(context,ensure_ascii=False,separators=(',',':'))
+    return {'answer':ask(config,CONSULT_RULES,prompt,2048,protect,forward)}
 
 
 RULES='''你是新三国配将助手，按用户偏好优化阵容。只返回中文 JSON，所有 ID 用整数。

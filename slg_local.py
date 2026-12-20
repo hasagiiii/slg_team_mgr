@@ -558,6 +558,7 @@ class Web(BaseHTTPRequestHandler):
         self.send_error(404)
     def stream_team(self,uid,config,plan):
         import mail_config as mail
+        consulting=self.path=='/api/team-consult'
         self.send_response(200)
         self.send_header('Content-Type','application/x-ndjson; charset=utf-8')
         self.send_header('Cache-Control','private, no-store, no-transform')
@@ -571,12 +572,14 @@ class Web(BaseHTTPRequestHandler):
             self.wfile.flush()
         try:
             try:
-                result=team_ai.run(config,plan,protect,emit)
-                with connect() as db:team_ai.remember(db,uid,result)
+                if consulting:result=team_ai.consult(config,plan,protect,emit)
+                else:
+                    result=team_ai.run(config,plan,protect,emit)
+                    with connect() as db:team_ai.remember(db,uid,result)
                 emit('result',result)
             except mail.Problem as exc:emit('error',str(exc))
             except (BrokenPipeError,ConnectionResetError):return
-            except Exception:emit('error','生成中断，未能完成校验或保存草稿。请稍后重试。')
+            except Exception:emit('error','咨询中断，请稍后重试。' if consulting else '生成中断，未能完成校验或保存草稿。请稍后重试。')
         except OSError:return
 
     def do_POST(self):
@@ -604,13 +607,15 @@ class Web(BaseHTTPRequestHandler):
                 return self.reply(encode(result))
             except mail.Problem as exc:return self.reply(encode({'message':str(exc)}),code=400)
             except (ValueError,KeyError,TypeError,AttributeError,IndexError):return self.reply(encode({'message':'无法解析图片或识别结果，请检查图片和模型的识图能力。'}),code=400)
-        if self.headers.get('Host')!=HOST or self.headers.get('Origin')!=ORIGIN or self.path not in ('/api/roster','/api/pool','/api/export','/api/register','/api/login','/api/logout','/api/avatar','/api/settings','/api/send-code','/api/team-ai','/api/test-ai','/api/ai-models','/api/reveal-ai-key','/api/plans') or self.headers.get_content_type()!='application/json':return self.send_error(403)
+        ai_paths=('/api/team-ai','/api/team-consult','/api/test-ai','/api/ai-models')
+        if self.headers.get('Host')!=HOST or self.headers.get('Origin')!=ORIGIN or self.path not in ('/api/roster','/api/pool','/api/export','/api/register','/api/login','/api/logout','/api/avatar','/api/settings','/api/send-code','/api/reveal-ai-key','/api/plans',*ai_paths) or self.headers.get_content_type()!='application/json':return self.send_error(403)
         try:
+            consulting=self.path=='/api/team-consult'
             n=int(self.headers.get('Content-Length','0'))
-            if not 0<n<=16384:raise ValueError()
+            if not 0<n<=(49152 if consulting else 16384):raise ValueError()
             data=json.loads(self.rfile.read(n))
             if not isinstance(data,dict):raise ValueError()
-            if self.path in ('/api/team-ai','/api/test-ai','/api/ai-models'):
+            if self.path in ai_paths:
                 test=self.path=='/api/test-ai'
                 listing=self.path=='/api/ai-models'
                 with connect() as db:
@@ -619,12 +624,13 @@ class Web(BaseHTTPRequestHandler):
                     if who[1]!=data.get('account'):return self.reply(encode({'message':'账号已切换，请刷新。'}),code=409)
                     if (test or listing) and not mail.admin(db,who):return self.reply(encode({'message':'仅管理员可用。'}),code=403)
                     if listing:request=team_ai.model_request(db,data,protect)
+                    elif consulting:config,plan=team_ai.prepare_consult(db,personal(db,who[0])[0],data)
                     elif test and 'endpoint' in data:config,plan=team_ai.test_config(db,data,protect)
                     else:config,plan=team_ai.prepare(db,None if test else available_pool(db,personal(db,who[0])[0]),data,test)
-                if not test and not listing and data.get('preview') is True:
+                if self.path=='/api/team-ai' and data.get('preview') is True:
                     return self.reply(encode(team_ai.prompt_for(plan)))
                 with team_ai.one_request(who[0]):
-                    if not test and not listing and data.get('stream') is True:
+                    if consulting or (self.path=='/api/team-ai' and data.get('stream') is True):
                         return self.stream_team(who[0],config,plan)
                     result=team_ai.list_models(request) if listing else team_ai.run(config,plan,protect)
                 if not listing and not test:

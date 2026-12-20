@@ -1435,7 +1435,8 @@ function updatePeak(hero){
   return `<section class="deck"><div class="deckTop">
    <div class="deckIdentity"><b>第 ${i+1} 队</b><small>${players.length}/3 · ${cost} 御</small></div>
    <div class="deckLevel">等级${levelField(true,t.level,'第'+(i+1)+'队',String(i))}</div>${armyControls(t,i,s)}
-   <button type="button" data-compare-team="${i}" class="editEyes" ${players.length?'':'disabled title="请先上阵武将"'}>单队对比</button>
+   <div class="deckActions"><button type="button" data-compare-team="${i}" class="editEyes" ${players.length?'':'disabled title="请先上阵武将"'}>单队对比</button>
+   <button type="button" data-consult-team="${i}" class="editEyes" aria-label="第 ${i+1} 队 AI 咨询" aria-controls="consultPanel" ${players.length?'':'disabled title="请先上阵武将"'}>AI 咨询</button></div>
   </div>${slots}<div class="deckBonuses"><h4>队伍加成</h4>${badgePanel(t,i)}${armySummary(t,s)}</div></section>`;
  }).join('')}</div>`;
  for(const el of $('peakTools').querySelectorAll('[data-view-hero]')){
@@ -1458,6 +1459,7 @@ function updatePeak(hero){
   });
   deck.querySelector('.formationInfo').open=!!expanded[i];
  });
+ $('peakTools').dispatchEvent(new Event('teamsupdated'));
  if(poolKind==='heroes'&&$('batchLevel')){const prev=+$('batchLevel').value;$('batchLevel').innerHTML=teamOptions(prev)}
 }
 document.body.insertAdjacentHTML('beforeend',`<dialog id="joinBox" aria-labelledby="joinTitle">

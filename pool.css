@@ -316,7 +316,7 @@ body select:not([multiple]):disabled{opacity:.6;cursor:default}
  #mine .deck>.deckTop{grid-template-columns:auto minmax(0,1fr);gap:7px;padding-bottom:8px}
  #mine .deckTop .deckLevel{justify-self:end;width:min(100%,285px)}
  #mine .deckTop .armyPick{grid-area:2/2;justify-self:end;width:min(100%,285px)}
- #mine .deckTop .editEyes{grid-area:2/1;justify-self:start}
+ #mine .deckTop .deckActions{grid-area:2/1;justify-self:start;flex-direction:column;gap:4px}
  #mine .deck>[data-slot]{min-height:128px;gap:5px;padding:6px 3px}
  #mine .deckBonuses .armySummary{font-size:12px}
  #mine .deck>.soldier [data-view-hero]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;flex:1}
@@ -496,3 +496,29 @@ body .treasureStars select:not([multiple]){width:57px;background:#fff5dc;color:#
 #replaceDialog{width:min(430px,95vw)}#replaceSlots{padding:18px;display:grid;gap:8px}#replaceSlots button{display:flex;align-items:center;gap:10px}
 @media(max-width:540px){#collectionTabs{gap:2px;padding:3px}#collectionTabs button{font-size:12px;padding:8px 1px}#dropDock:not([hidden]){gap:3px;padding:5px}.dropTeam{font-size:12px}}
 #aiKitSummary{margin:5px 0 12px;color:#426454;font-size:13px}.buildHero .aiGear img{width:40px;height:40px;object-fit:contain;border-radius:6px;background:#eee9dc}.aiGearStats{color:#20614e;font-variant-numeric:tabular-nums;font-weight:600;margin:4px 0}.aiTrait{font-size:13px;line-height:1.55;margin:5px 0}.aiTrait b{color:#785429}
+.deckActions{display:flex;gap:7px;justify-self:end}
+#mine .deckActions [data-consult-team]{background:var(--accent);border-color:var(--accent);color:#fff8e7}
+#mine .deckActions [data-consult-team]:enabled:hover,#consultSend:enabled:hover{background:#163e35}
+#consultPanel,#consultResume{position:fixed;right:20px;bottom:20px;z-index:60;box-shadow:0 12px 44px #16332c38,0 2px 8px #16332c18}
+#consultResume{border-radius:24px;background:var(--accent);color:#fff8e7;border-color:#dbbe85;padding:10px 18px}
+#consultPanel:not([hidden]){display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:min(430px,calc(100vw - 40px));height:min(580px,calc(100dvh - 40px));overflow:hidden;border:1px solid #c9bb99;border-radius:16px;background:var(--paper);font-size:14px}
+.consultHead{display:flex;align-items:center;gap:9px;padding:13px 14px;background:linear-gradient(120deg,#173a34,#285a4d);border-bottom:2px solid #c8a364;color:#fff8e7}
+.consultMark{font:24px var(--serif);padding:5px;border:1px solid #d6b775;color:#ffda94;border-radius:9px}
+.consultHead h3{font-size:19px}.consultHead button{font-size:22px;padding:0;width:30px;line-height:30px;background:transparent;color:inherit;border-color:transparent}
+.consultHead button:first-of-type{margin-left:auto}.consultHead button:hover{background:#ffffff20}
+#consultMembers{color:#ede2c6;font-size:12px;margin-top:2px}
+#consultLog{overflow:auto;overscroll-behavior:contain;padding:16px 14px;background:#f6f3eb;line-height:1.75}
+#consultLog p{white-space:pre-wrap;overflow-wrap:anywhere;width:fit-content;border-radius:4px 12px 12px;padding:10px 13px;background:var(--paper);border:1px solid #e5dece}
+#consultLog p+p{margin-top:12px}#consultLog .consultIntro{color:#536759;font-size:13px}
+#consultLog .consultUser{margin-left:auto;max-width:88%;border-radius:12px 4px 12px 12px;background:#dfede4;border-color:#c7dece}
+#consultLog .consultError{color:#9a3e23}
+#consultForm{padding:12px 14px 8px;border-top:1px solid var(--line)}
+#consultPresets,.consultEntry,.consultFoot{display:flex;align-items:center;gap:6px}
+#consultPresets button{flex:1;padding:6px 0;font-size:13px;color:#285544;background:#f2f6ef;border-color:#cbdccd;white-space:nowrap}
+#consultPresets button:enabled:hover{background:#dfede4;border-color:#779f90}
+.consultEntry{margin:10px 0 5px;align-items:stretch}
+#consultInput{resize:none;min-width:0;flex:1;font:inherit;color:inherit;border-radius:8px;padding:7px 10px;border:1px solid var(--line);outline-color:var(--accent)}
+.consultFoot{justify-content:space-between}.consultFoot small,#consultClear{font-size:12px;color:var(--muted)}#consultClear{border:0;padding:3px 0}
+#consultPanel button:disabled,.deckActions button:disabled{opacity:.48;cursor:not-allowed}
+@media(max-width:540px){#consultPanel:not([hidden]){inset:auto 6px 6px;width:auto;height:min(580px,calc(100dvh - 12px))}#consultForm{padding:10px}#consultPresets button{font-size:12px}#consultInput{font-size:16px}}
+@media(max-height:480px){.consultHead{padding:5px 10px}#consultForm{padding:6px 10px}.consultEntry{margin:5px 0}#consultInput{height:40px}}

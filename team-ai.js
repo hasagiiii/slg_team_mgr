@@ -205,7 +205,15 @@
   const pre=$(id),follow=pre.scrollHeight-pre.clientHeight-pre.scrollTop<36;
   pre.append(document.createTextNode(part));if(follow)pre.scrollTop=pre.scrollHeight;
  }
- async function consume(resp){
+ function planEvent(type,data){
+  if(type==='prompt'){paintPrompt(data);msg.textContent='Prompt 已就绪，正在等待模型响应…'}
+  if(type==='status')msg.textContent=data;
+  if(type==='summary'){$('publicSummary').hidden=false;append('summaryBody',data);msg.textContent='正在接收推理摘要…'}
+  if(type==='output'){$('liveResponse').hidden=false;append('outputBody',data);msg.textContent='正在接收阵容…'}
+  if(type==='finalText'){$('liveResponse').hidden=false;if($('outputBody').textContent!==data)$('outputBody').textContent=data}
+ }
+ async function consume(resp,onEvent=planEvent){
+  if(!resp.ok&&!resp.headers.get('content-type')?.includes('json'))throw Error('服务请求失败，请检查本地服务是否已更新并重启。');
   if(!resp.ok||!resp.headers.get('content-type')?.includes('ndjson')){
    const json=await resp.json();if(!resp.ok)throw Error(json.message||'生成失败，请稍后再试。');return json;
   }
@@ -213,19 +221,15 @@
   function event(line){
    if(!line.trim())return;
    const {type,data}=JSON.parse(line);
-   if(type==='prompt'){paintPrompt(data);msg.textContent='Prompt 已就绪，正在等待模型响应…'}
-   if(type==='status')msg.textContent=data;
-   if(type==='summary'){$('publicSummary').hidden=false;append('summaryBody',data);msg.textContent='正在接收推理摘要…'}
-   if(type==='output'){$('liveResponse').hidden=false;append('outputBody',data);msg.textContent='正在接收阵容…'}
-   if(type==='finalText'){$('liveResponse').hidden=false;if($('outputBody').textContent!==data)$('outputBody').textContent=data}
    if(type==='error')throw Error(data);
    if(type==='result')result=data;
+   else onEvent(type,data);
   }
   try{
    while(true){const {value,done}=await reader.read();if(done)break;buffer+=value;const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines)event(line)}
    event(buffer);
   }finally{reader.releaseLock()}
-  if(!result)throw Error('响应提前结束，未收到完整方案。');return result;
+  if(!result)throw Error('响应提前结束，未收到完整结果。');return result;
  }
  $('teamRequest').onsubmit=async e=>{
   e.preventDefault();if(waiting||!check())return;
@@ -247,4 +251,104 @@
   }catch(err){msg.textContent=err.message}
   finally{clearInterval(timer);waiting=false;go.disabled=false;$('previewPrompt').disabled=false;for(const id of [...filters,'teamPref'])$(id).disabled=false}
  };
+ setupConsult();
+ function setupConsult(){
+  const presets=[
+   ['配队思路','这队的核心思路是什么？请结合站位、配速、宝物和战法，解释每位武将的职责和联动。'],
+   ['优化空间','这队有哪些短板？按优先级给出三条优化建议，优先考虑不换将的调整，并说明取舍。'],
+   ['克制谁','这队适合打哪些对手？请举例说明克制机制、取胜条件和打法。'],
+   ['被谁克制','哪些对手最克制这队？请说明关键威胁、应避开的对局和应对办法。']
+  ];
+  $('mine').insertAdjacentHTML('beforeend',`<section id="consultPanel" role="dialog" aria-labelledby="consultTitle" hidden>
+   <div class="consultHead"><span class="consultMark" aria-hidden="true">策</span><div><h3 id="consultTitle"></h3><div id="consultMembers"></div></div>
+    <button id="consultMin" aria-label="收起咨询" title="收起">−</button><button id="consultClose" aria-label="关闭咨询" title="关闭">×</button></div>
+   <div id="consultLog" role="log" aria-label="咨询对话" tabindex="0"></div>
+   <form id="consultForm">
+    <div id="consultPresets">${presets.map(([label,text],i)=>`<button type="button" data-preset="${i}" title="${text}">${label}</button>`).join('')}</div>
+    <div class="consultEntry"><textarea id="consultInput" rows="2" maxlength="500" aria-label="咨询问题" placeholder="问问这支队伍…" title="Enter 发送，Shift + Enter 换行"></textarea><button class="primary" id="consultSend">发送</button></div>
+    <div class="consultFoot"><small id="consultState" role="status"></small><button id="consultClear" type="button">清空对话</button></div>
+   </form>
+  </section><button type="button" id="consultResume" hidden></button>`);
+  const panel=$('consultPanel'),log=$('consultLog'),input=$('consultInput'),resume=$('consultResume');
+  const sessions=new Map();let current=null;
+  function snapshot(i){
+   const p=poolState,t=p.teams[i];
+   return JSON.stringify([t,peakLevel(),p.research,p.tacit[i],t.members.map(id=>id&&[
+    p.training[id],p.tacticSlots[id],p.heroKit[id],gearPair(id).map(k=>k&&[k,p.items[k],p.treasureStars['i'+k],p.treasureQuality[k]])
+   ])]);
+  }
+  function controls(){
+   const {busy,turns,index}=current;
+   $('consultSend').disabled=busy||!input.value.trim();
+   $('consultClear').disabled=busy||!turns.length;
+   for(const b of $('consultPresets').children)b.disabled=busy;
+   $('consultState').textContent=busy?'正在分析本队…':'仅本页保留 · AI 建议仅供参考';
+   resume.textContent=`第 ${index+1} 队 · ${busy?'分析中…':'AI 咨询'}`;
+  }
+  function open(i,focus=true){
+   const t=poolState.teams[i];if(!t.members.some(Boolean))return close();
+   const key=snapshot(i),prev=sessions.get(i);
+   if(prev?.key!==key){
+    const body=document.createElement('div');
+    const intro=document.createElement('p');intro.className='consultIntro';
+    intro.textContent=(prev?'阵容已更新，已开启新对话。':'可以问我这队怎么打，也可以直接点下方问题。')+' 提问会将本队配置、问题与最近三轮对话发送给已配置的 AI 服务。';
+    body.append(intro);sessions.set(i,{index:i,key,body,turns:[],draft:'',busy:false});
+   }
+   current=sessions.get(i);panel.hidden=false;resume.hidden=true;
+   $('consultTitle').textContent=`第 ${i+1} 队 · AI 咨询`;
+   $('consultMembers').textContent=[t.level+' 级',...t.members.filter(Boolean).map(id=>byHero.get(id).name)].join(' · ');
+   log.replaceChildren(current.body);log.scrollTop=log.scrollHeight;input.value=current.draft;controls();
+   if(focus&&matchMedia('(pointer:fine)').matches)input.focus({preventScroll:true});
+  }
+  function close(minimize=false){
+   panel.hidden=true;resume.hidden=!minimize;
+   if(minimize)resume.focus({preventScroll:true});
+   else{document.querySelector(`[data-consult-team="${current?.index}"]`)?.focus({preventScroll:true});current=null}
+  }
+  $('peakTools').addEventListener('click',e=>{
+   const b=e.target.closest('[data-consult-team]');if(b&&!b.disabled)open(+b.dataset.consultTeam);
+  });
+  $('peakTools').addEventListener('teamsupdated',()=>{
+   if(!current)return;
+   if(!poolState.teams[current.index].members.some(Boolean))close();
+   else if(!panel.hidden&&current.key!==snapshot(current.index))open(current.index,false);
+  });
+  $('consultClose').onclick=()=>close();$('consultMin').onclick=()=>close(true);
+  resume.onclick=()=>open(current.index);
+  panel.onkeydown=e=>{if(e.key==='Escape')close(true)};
+  $('consultClear').onclick=()=>{const i=current.index;sessions.delete(i);open(i)};
+  input.oninput=()=>{current.draft=input.value;controls()};
+  input.onkeydown=e=>{
+   if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send(input.value.trim(),true)}
+  };
+  $('consultForm').onsubmit=e=>{e.preventDefault();send(input.value.trim(),true)};
+  $('consultPresets').onclick=e=>{const b=e.target.closest('[data-preset]');if(b)send(presets[b.dataset.preset][1])};
+  async function send(question,typed=false){
+   const chat=current;if(!question||chat.busy)return;
+   const {index,turns,body}=chat;
+   const history=turns.filter(t=>t.answer).slice(-3).map(t=>({question:t.question,answer:Array.from(t.answer).slice(0,1800).join('')}));
+   const turn={question},user=document.createElement('p'),reply=document.createElement('p');
+   user.className='consultUser';user.textContent=question;reply.className='consultAI';reply.textContent='正在分析…';
+   turns.push(turn);body.append(user,reply);chat.busy=true;
+   if(typed)input.value=chat.draft='';
+   controls();log.scrollTop=log.scrollHeight;
+   function show(text){
+    const follow=current===chat&&log.scrollHeight-log.clientHeight-log.scrollTop<48;
+    reply.textContent=text;if(follow)log.scrollTop=log.scrollHeight;
+   }
+   let partial='';
+   try{
+    let pending;do{pending=writeQueue;await pending}while(pending!==writeQueue);
+    if(chat.key!==snapshot(index))throw Error('队伍已变化，请重新提问。');
+    const resp=await fetch('/api/team-consult',{method:'POST',headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({account:playerName,team:index,members:poolState.teams[index].members,question,history})});
+    const result=await consume(resp,(kind,text)=>{if(kind==='output')show(partial+=text)});
+    if(!result.answer)throw Error('未收到回答，请重试。');
+    show(turn.answer=result.answer);
+   }catch(err){
+    reply.classList.add('consultError');show((partial?partial+'\n\n':'')+err.message);
+    if(typed&&!chat.draft){chat.draft=question;if(current===chat)input.value=question}
+   }finally{chat.busy=false;if(current===chat)controls()}
+  }
+ }
 })();

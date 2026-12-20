@@ -20,9 +20,16 @@ python slg_local.py serve
 
 本机数据库凭据使用 Windows 用户范围的 DPAPI 保护。不要提交 `.pg-local/`、临时目录或个人数据库备份。
 
+## 单队 AI 咨询
+
+管理员启用 AI 配将后，在「我的 → 配队列表」点击有武将上阵的队伍旁的「AI 咨询」。可选择配队思路、优化空间、克制谁或被谁克制，也可输入问题连续追问。Enter 发送，Shift + Enter 换行。
+
+提问时会将本队配置、问题和最近三轮问答发送给已配置的 AI 服务。对话按队伍分开，仅在当前页面保留；调整阵容后会开启新对话。咨询不会改动配队，也不会生成配将历史。
+
 ## 离线检查
 
 ```sh
 node build.cjs --check-data
 node check_drill_batch.cjs
+python check_consult.py
 ```
