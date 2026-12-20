@@ -1,0 +1,302 @@
+{
+  "张春华": {
+    "folder":"portraits/zhangchunhua", "role":"辅助", "tags":["治疗"], "fit":"后排", "level":1,
+    "stats":[["武力",67,1.02],["智力",88,2.31],["统率",71,1.39],["先攻",69,2.00]],
+    "exclusiveTreasure":{"name":"九星笄","icon":"treasure"}
+  },
+  "徐晃": {
+    "folder":"portraits/xuhuang", "role":"攻击", "tags":["武力"], "fit":"后排", "level":1,
+    "stats":[["武力",91,1.97],["智力",75,1.68],["统率",94,1.87],["先攻",61,1.73]],
+    "exclusiveTreasure":{"name":"亚夫剑","icon":"treasure"}
+  },
+  "于禁": {
+    "folder":"portraits/yujin", "role":"防御", "fit":"前排", "level":1,
+    "stats":[["武力",75,1.42],["智力",77,1.42],["统率",92,1.93],["先攻",77,2.18]],
+    "exclusiveTreasure":{"name":"肃军刀","icon":"treasure"}
+  },
+  "张鲁": {
+    "folder":"portraits/zhanglu", "role":"辅助", "tags":["治疗"], "fit":"后排", "level":1,
+    "stats":[["武力",60,1.66],["智力",78,2.08],["统率",78,1.94],["先攻",51,1.45]],
+    "exclusiveTreasure":{"name":"天师冠","icon":"treasure"}
+  },
+  "高览": {
+    "folder":"portraits/gaolan", "role":"攻击", "tags":["武力"], "fit":"后排", "level":1,
+    "stats":[["武力",85,2.02],["智力",68,1.64],["统率",74,1.76],["先攻",51,1.45]],
+    "exclusiveTreasure":{"name":"裂胆槊","icon":"treasure"}
+  },
+  "韩当": {
+    "folder":"portraits/handang", "role":"攻击", "tags":["武力"], "fit":"后排", "level":1,
+    "stats":[["武力",83,1.95],["智力",68,1.61],["统率",80,1.79],["先攻",55,1.56]],
+    "exclusiveTreasure":{"name":"解烦兜鍪","icon":"treasure"}
+  },
+  "张苞": {
+    "folder":"portraits/zhangbao-shu", "role":"攻击", "tags":["武力"], "fit":"后排", "level":1,
+    "stats":[["武力",81,2.32],["智力",54,1.10],["统率",72,1.69],["先攻",55,1.65]],
+    "exclusiveTreasure":{"name":"虎翼旗","icon":"treasure"}
+  },
+  "关平": {
+    "folder":"portraits/guanping", "role":"攻击", "tags":["武力"], "fit":"后排", "level":1,
+    "stats":[["武力",85,2.01],["智力",69,1.64],["统率",73,1.74],["先攻",55,1.56]],
+    "exclusiveTreasure":{"name":"关刀","icon":"treasure"}
+  },
+  "审配": {
+    "folder":"portraits/shenpei", "role":"防御", "fit":"前排", "level":1,
+    "stats":[["武力",71,1.43],["智力",79,1.61],["统率",80,1.71],["先攻",49,1.39]],
+    "exclusiveTreasure":{"name":"韘形佩","icon":"treasure"}
+  },
+  "管亥": {
+    "folder":"portraits/guanhai", "role":"攻击", "tags":["武力","黄巾"], "fit":"后排", "level":1,
+    "stats":[["武力",82,1.89],["智力",50,1.36],["统率",73,1.68],["先攻",47,1.33]],
+    "exclusiveTreasure":{"name":"棘皮铠","icon":"treasure"}
+  },
+  "张燕": {
+    "folder":"portraits/zhangyan", "role":"攻击", "tags":["武力","黄巾"], "fit":"后排", "level":1,
+    "stats":[["武力",82,2.19],["智力",62,0.66],["统率",80,1.08],["先攻",49,1.47]],
+    "exclusiveTreasure":{"name":"飞燕刀","icon":"treasure"}
+  },
+  "诸葛瑾": {
+    "folder":"portraits/zhugejin", "role":"辅助", "tags":["治疗"], "fit":"后排", "level":1,
+    "stats":[["武力",56,1.41],["智力",80,1.91],["统率",65,1.59],["先攻",53,1.50]],
+    "exclusiveTreasure":{"name":"止戈珏","icon":"treasure"}
+  },
+  "蔡琰": {
+    "folder":"portraits/caiyan", "role":"攻击", "tags":["智力"], "fit":"后排", "level":1,
+    "stats":[["武力",61,1.78],["智力",83,2.31],["统率",63,1.88],["先攻",69,1.96]],
+    "exclusiveTreasure":{"name":"悲愤诗","icon":"treasure"}
+  },
+  "文丑": {
+    "folder":"portraits/wenchou", "role":"防御", "fit":"前排", "level":1,
+    "stats":[["武力",90,1.94],["智力",63,1.68],["统率",95,2.21],["先攻",55,1.56]],
+    "exclusiveTreasure":{"name":"烈鬃盔","icon":"treasure"}
+  },
+  "李儒": {
+    "folder":"portraits/liru", "role":"辅助", "fit":"后排", "level":1,
+    "stats":[["武力",55,0.87],["智力",95,2.60],["统率",70,0.94],["先攻",69,2.07]],
+    "exclusiveTreasure":{"name":"鸩羽笔","icon":"treasure"}
+  },
+  "大乔": {
+    "folder":"portraits/daqiao", "role":"防御", "fit":"前排", "level":1,
+    "stats":[["武力",68,1.01],["智力",90,2.29],["统率",69,2.47],["先攻",50,1.50]],
+    "exclusiveTreasure":{"name":"玉骨伞","icon":"treasure"}
+  },
+  "小乔": {
+    "folder":"portraits/xiaoqiao", "role":"攻击", "tags":["智力"], "fit":"后排", "level":1,
+    "stats":[["武力",69,1.01],["智力",90,1.91],["统率",68,1.05],["先攻",85,2.41]],
+    "exclusiveTreasure":{"name":"合欢结","icon":"treasure"}
+  },
+  "张昭": {
+    "folder":"portraits/zhangzhao", "role":"辅助", "tags":["治疗"], "fit":"后排", "level":1,
+    "stats":[["武力",60,1.76],["智力",82,2.28],["统率",70,1.98],["先攻",69,1.96]],
+    "exclusiveTreasure":{"name":"刚谏笏","icon":"treasure"}
+  },
+  "程普": {
+    "folder":"portraits/chengpu", "role":"攻击", "tags":["武力"], "fit":"前排", "level":1,
+    "stats":[["武力",88,2.08],["智力",79,1.77],["统率",88,1.94],["先攻",55,1.56]],
+    "exclusiveTreasure":{"name":"镇军佩","icon":"treasure"}
+  },
+  "陈到": {
+    "folder":"portraits/chendao", "role":"防御", "fit":"前排", "level":1,
+    "stats":[["武力",90,1.95],["智力",70,1.67],["统率",91,2.11],["先攻",55,1.56]],
+    "exclusiveTreasure":{"name":"白毦兜鍪","icon":"treasure"}
+  },
+  "马云禄": {
+    "folder":"portraits/mayunlu", "role":"攻击", "tags":["武力"], "fit":"后排", "level":1,
+    "stats":[["武力",92,2.28],["智力",70,1.39],["统率",81,1.45],["先攻",61,1.73]],
+    "exclusiveTreasure":{"name":"白狼绦","icon":"treasure"}
+  },
+  "关银屏": {
+    "folder":"portraits/guanyinping", "role":"攻击", "tags":["武力"], "fit":"后排", "level":1,
+    "stats":[["武力",93,2.00],["智力",72,1.65],["统率",80,1.67],["先攻",69,1.96]],
+    "exclusiveTreasure":{"name":"眉心坠","icon":"treasure"}
+  },
+  "黄月英": {
+    "folder":"portraits/huangyueying", "role":"辅助", "tags":["治疗"], "fit":"后排", "level":1,
+    "stats":[["武力",66,1.30],["智力",95,2.55],["统率",66,1.89],["先攻",67,1.90]],
+    "exclusiveTreasure":{"name":"天工簪","icon":"treasure"}
+  },
+  "黄忠": {
+    "folder":"portraits/huangzhong", "role":"攻击", "tags":["武力"], "fit":"后排", "level":1,
+    "stats":[["武力",96,2.67],["智力",72,1.44],["统率",88,1.80],["先攻",67,1.90]],
+    "exclusiveTreasure":{"name":"八宝麒麟弓","icon":"treasure"}
+  },
+  "赵云": {
+    "folder":"portraits/zhaoyun", "role":"攻击", "tags":["武力"], "fit":"前排", "level":1,
+    "stats":[["武力",98,2.46],["智力",80,1.98],["统率",93,2.22],["先攻",59,0.80]],
+    "exclusiveTreasure":{"name":"明光铠","icon":"treasure"}
+  },
+  "张飞": {
+    "folder":"portraits/zhangfei", "role":"攻击", "tags":["武力"], "fit":"后排", "level":1,
+    "stats":[["武力",99,2.83],["智力",72,0.49],["统率",92,1.41],["先攻",77,1.80]],
+    "exclusiveTreasure":{"name":"吞山铠","icon":"treasure"}
+  },
+  "邓艾": {
+    "folder":"portraits/dengai", "role":"辅助", "tags":["治疗"], "fit":null, "level":1,
+    "stats":[["武力",87,1.64],["智力",91,2.41],["统率",96,2.01],["先攻",59,1.67]],
+    "exclusiveTreasure":{"name":"济河论","icon":"treasure"}
+  },
+  "夏侯渊": {
+    "folder":"portraits/xiahouyuan", "role":"攻击", "tags":["武力"], "fit":"后排", "level":1,
+    "stats":[["武力",91,2.27],["智力",67,1.88],["统率",93,2.13],["先攻",67,1.90]],
+    "exclusiveTreasure":{"name":"虎步鹖冠","icon":"treasure"}
+  },
+  "曹仁": {
+    "folder":"portraits/caoren", "role":"防御", "fit":"前排", "level":1,
+    "stats":[["武力",92,2.00],["智力",72,1.39],["统率",93,2.61],["先攻",59,1.77]],
+    "exclusiveTreasure":{"name":"雁翅刀","icon":"treasure"}
+  },
+  "荀彧": {
+    "folder":"portraits/xunyu", "role":"辅助", "tags":["治疗"], "fit":"后排", "level":1,
+    "stats":[["武力",68,1.52],["智力",99,2.72],["统率",70,1.96],["先攻",60,1.80]],
+    "exclusiveTreasure":{"name":"令君香囊","icon":"treasure"}
+  },
+  "夏侯惇": {
+    "folder":"portraits/xiahoudun", "role":"攻击", "tags":["武力"], "fit":"前排", "level":1,
+    "stats":[["武力",94,2.54],["智力",69,1.73],["统率",86,2.46],["先攻",59,1.40]],
+    "exclusiveTreasure":{"name":"忠侯剑","icon":"treasure"}
+  },
+  "华佗": {
+    "folder":"portraits/huatuo", "role":"辅助", "tags":["治疗","仙人"], "fit":"后排", "level":1,
+    "stats":[["武力",78,1.67],["智力",94,2.55],["统率",60,1.56],["先攻",67,1.90]],
+    "exclusiveTreasure":{"name":"灵枢九针","icon":"treasure"}
+  },
+  "公孙瓒": {
+    "folder":"portraits/gongsunzan", "role":"攻击", "tags":["武力"], "fit":"前排", "level":1,
+    "stats":[["武力",88,2.48],["智力",63,1.87],["统率",89,2.31],["先攻",59,1.67]],
+    "exclusiveTreasure":{"name":"破虏槊","icon":"treasure"}
+  },
+  "张宝": {
+    "folder":"portraits/zhangbao-qun", "role":"辅助", "tags":["智力","黄巾"], "fit":"后排", "level":1,
+    "stats":[["武力",68,1.94],["智力",80,2.30],["统率",82,1.50],["先攻",77,2.18]],
+    "exclusiveTreasure":{"name":"太平幡","icon":"treasure"}
+  },
+  "孙尚香": {
+    "folder":"portraits/sunshangxiang", "role":"攻击", "tags":["武力"], "fit":"后排", "level":1,
+    "stats":[["武力",87,2.54],["智力",68,2.28],["统率",78,1.52],["先攻",67,2.01]],
+    "exclusiveTreasure":{"name":"枭姬铃","icon":"treasure"}
+  },
+  "黄盖": {
+    "folder":"portraits/huanggai", "role":"防御", "tags":["辅助"], "fit":"前排", "level":1,
+    "stats":[["武力",89,2.38],["智力",71,2.04],["统率",81,2.45],["先攻",59,1.67]],
+    "exclusiveTreasure":{"name":"焚江雷","icon":"treasure"}
+  },
+  "鲁肃": {
+    "folder":"portraits/lusu", "role":"辅助", "tags":["治疗"], "fit":"后排", "level":1,
+    "stats":[["武力",78,1.96],["智力",95,2.45],["统率",92,2.15],["先攻",59,1.67]],
+    "exclusiveTreasure":{"name":"榻上策","icon":"treasure"}
+  },
+  "太史慈": {
+    "folder":"portraits/taishici", "role":"攻击", "tags":["武力"], "fit":"后排", "level":1,
+    "stats":[["武力",96,2.50],["智力",74,1.06],["统率",91,1.08],["先攻",77,2.31]],
+    "exclusiveTreasure":{"name":"七尺具剑","icon":"treasure"}
+  },
+  "孙策": {
+    "folder":"portraits/sunce", "role":"攻击", "tags":["武力"], "fit":"后排", "level":1,
+    "stats":[["武力",95,2.53],["智力",73,1.06],["统率",97,2.21],["先攻",67,1.50]],
+    "exclusiveTreasure":{"name":"赤锋剑","icon":"treasure"}
+  },
+  "法正": {
+    "folder":"portraits/fazheng", "role":"辅助", "tags":["治疗"], "fit":"后排", "level":1,
+    "stats":[["武力",70,1.67],["智力",97,2.70],["统率",73,1.64],["先攻",67,1.90]],
+    "exclusiveTreasure":{"name":"蜀科","icon":"treasure"}
+  },
+  "颜良": {
+    "folder":"portraits/yanliang", "bust":"bust.jpg", "role":"攻击", "tags":["武力"], "fit":"后排", "level":1,
+    "stats":[["武力",95,2.08],["智力",64,1.60],["统率",86,1.84],["先攻",61,1.73]],
+    "exclusiveTreasure":{"name":"万军刀","icon":"treasure"}
+  },
+  "马超": {
+    "folder":"portraits/machao", "bust":"bust.jpg", "role":"攻击", "tags":["武力"], "fit":"均衡", "level":1,
+    "stats":[["武力",98,2.75],["智力",61,1.15],["统率",93,2.29],["先攻",70,2.10]],
+    "exclusiveTreasure":{"name":"玉狮银盔","icon":"treasure"}
+  },
+  "关羽": {
+    "folder":"portraits/guanyu", "bust":"bust.jpg", "role":"攻击", "tags":["武力"], "fit":"后排", "level":1,
+    "stats":[["武力",97,2.69],["智力",75,1.47],["统率",98,2.35],["先攻",85,1.70]],
+    "exclusiveTreasure":{"name":"忠义帻","icon":"treasure"}
+  },
+  "刘备": {
+    "folder":"portraits/liubei", "bust":"bust.jpg", "role":"辅助", "tags":["治疗"], "fit":"均衡", "level":1,
+    "stats":[["武力",83,2.44],["智力",85,2.57],["统率",91,2.69],["先攻",73,1.60]],
+    "exclusiveTreasure":{"name":"蜀主剑","icon":"treasure"}
+  },
+  "张辽": {
+    "folder":"portraits/zhangliao", "bust":"bust.jpg", "role":"攻击", "tags":["武力"], "fit":"前排", "level":1,
+    "stats":[["武力",95,2.35],["智力",80,2.09],["统率",96,2.67],["先攻",63,1.79]],
+    "exclusiveTreasure":{"name":"沥泉枪","icon":"treasure"}
+  },
+  "典韦": {
+    "folder":"portraits/dianwei", "bust":"bust.jpg", "role":"防御", "fit":"前排", "level":1,
+    "stats":[["武力",98,2.93],["智力",64,1.59],["统率",79,2.32],["先攻",65,2.00]],
+    "exclusiveTreasure":{"name":"逐虎戟","icon":"treasure"}
+  },
+  "司马懿": {
+    "folder":"portraits/simayi", "bust":"bust.jpg", "role":"攻击", "tags":["智力"], "fit":"均衡", "level":1,
+    "stats":[["武力",70,1.22],["智力",97,2.86],["统率",94,2.55],["先攻",63,1.79]],
+    "exclusiveTreasure":{"name":"麈尾扇","icon":"treasure"}
+  },
+  "郭嘉": {
+    "folder":"portraits/guojia", "bust":"bust.jpg", "role":"攻击", "tags":["智力"], "fit":"后排", "level":1,
+    "stats":[["武力",63,0.74],["智力",98,2.83],["统率",82,1.49],["先攻",90,2.70]],
+    "exclusiveTreasure":{"name":"游龙珏","icon":"treasure"}
+  },
+  "曹操": {
+    "folder":"portraits/caocao", "bust":"bust.jpg", "role":"辅助", "fit":"均衡", "level":1,
+    "stats":[["武力",80,2.08],["智力",94,2.56],["统率",100,2.66],["先攻",63,1.25]],
+    "exclusiveTreasure":{"name":"青衿氅","icon":"treasure"}
+  },
+  "张梁": {
+    "folder":"portraits/zhangliang", "bust":"bust.jpg", "role":"防御", "tags":["黄巾"], "fit":"前排", "level":1,
+    "stats":[["武力",82,2.34],["智力",60,1.20],["统率",78,2.34],["先攻",77,2.28]],
+    "exclusiveTreasure":{"name":"伏魔刀","icon":"treasure"}
+  },
+  "高顺": {
+    "folder":"portraits/gaoshun", "bust":"bust.jpg", "role":"辅助", "fit":"前排", "level":1,
+    "stats":[["武力",85,2.28],["智力",72,2.02],["统率",93,2.21],["先攻",67,1.90]],
+    "exclusiveTreasure":{"name":"攒鳞甲","icon":"treasure"}
+  },
+  "貂蝉": {
+    "folder":"portraits/diaochan", "bust":"bust.jpg", "role":"辅助", "tags":["治疗"], "fit":"后排", "level":1,
+    "stats":[["武力",70,1.52],["智力",93,2.61],["统率",68,1.52],["先攻",90,2.70]],
+    "exclusiveTreasure":{"name":"惊鸿披帛","icon":"treasure"}
+  },
+  "吕布": {
+    "folder":"portraits/lvbu", "bust":"bust.jpg", "role":"攻击", "tags":["武力"], "fit":"后排", "level":1,
+    "stats":[["武力",100,3.00],["智力",66,0.30],["统率",95,1.97],["先攻",73,2.19]],
+    "exclusiveTreasure":{"name":"红锦百花袍","icon":"treasure"}
+  },
+  "袁绍": {
+    "folder":"portraits/yuanshao", "bust":"bust.jpg", "role":"辅助", "fit":"前排", "level":1,
+    "stats":[["武力",78,2.21],["智力",66,2.21],["统率",89,2.66],["先攻",80,2.27]],
+    "exclusiveTreasure":{"name":"思召剑","icon":"treasure"}
+  },
+  "张角": {
+    "folder":"portraits/zhangjiao", "bust":"bust.jpg", "role":"攻击", "tags":["智力","仙人","黄巾"], "fit":"后排", "level":1,
+    "stats":[["武力",64,2.08],["智力",94,2.56],["统率",90,2.31],["先攻",73,2.07]],
+    "exclusiveTreasure":{"name":"黄天法袍","icon":"treasure"}
+  },
+  "周泰": {
+    "folder":"portraits/zhoutai", "bust":"bust.jpg", "role":"防御", "fit":"前排", "level":1,
+    "stats":[["武力",93,2.20],["智力",68,1.68],["统率",86,2.94],["先攻",85,2.00]],
+    "exclusiveTreasure":{"name":"衡钢槊","icon":"treasure"}
+  },
+  "吕蒙": {
+    "folder":"portraits/lvmeng", "bust":"bust.jpg", "role":"辅助", "tags":["治疗"], "fit":"后排", "level":1,
+    "stats":[["武力",82,2.42],["智力",92,2.42],["统率",94,2.30],["先攻",63,2.00]],
+    "exclusiveTreasure":{"name":"知止剑","icon":"treasure"}
+  },
+  "甘宁": {
+    "folder":"portraits/ganning", "bust":"bust.jpg", "role":"攻击", "tags":["武力"], "fit":"后排", "level":1,
+    "stats":[["武力",94,2.85],["智力",79,1.51],["统率",82,1.97],["先攻",73,2.19]],
+    "exclusiveTreasure":{"name":"缚蛟索","icon":"treasure"}
+  },
+  "周瑜": {
+    "folder":"portraits/zhouyu", "bust":"bust.jpg", "role":"攻击", "tags":["智力"], "fit":"后排", "level":1,
+    "stats":[["武力",75,1.97],["智力",98,2.56],["统率",97,2.34],["先攻",63,1.79]],
+    "exclusiveTreasure":{"name":"赤霄笛","icon":"treasure"}
+  },
+  "诸葛亮": {
+    "folder":"portraits/zhugeliang", "bust":"bust.jpg", "role":"防御", "tags":["辅助"], "fit":"均衡", "level":1,
+    "stats":[["武力",60,1.52],["智力",100,3.00],["统率",99,2.03],["先攻",63,1.79]],
+    "exclusiveTreasure":{"name":"卧龙铛","icon":"treasure"}
+  }
+}

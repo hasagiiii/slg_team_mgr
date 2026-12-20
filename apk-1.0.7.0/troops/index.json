@@ -1,0 +1,310 @@
+{
+  "rows": {
+    "1000": {
+      "speed": 100,
+      "siege": 100,
+      "description": "长枪如林，列阵森然。锋刃所向，可拒骑突，乃步战<nobr>之基。</nobr>",
+      "special": false,
+      "drama": [],
+      "art": "zr_pic_bingzhong04",
+      "icon": "ty_img_armicon_qiangjibing",
+      "active": "ty_img_armicon_qiangjibingjh"
+    },
+    "1001": {
+      "speed": 100,
+      "siege": 100,
+      "description": "长戟交叠，攻守兼备。刺可破甲，钩能断马，实为阵战<nobr>砥柱。</nobr>",
+      "special": true,
+      "drama": [],
+      "art": "zr_pic_bingzhong04",
+      "icon": "ty_img_armicon_qiangjibing",
+      "active": "ty_img_armicon_qiangjibingjh"
+    },
+    "1002": {
+      "speed": 100,
+      "siege": 100,
+      "description": "刘备嫡系部队，以白色旄毦为饰，此军征南厚重，征西忠克，统时选士，猛将<nobr>之烈。</nobr>",
+      "special": true,
+      "drama": [],
+      "art": "zr_pic_bingzhong04",
+      "icon": "ty_img_armicon_baierbing",
+      "active": "ty_img_armicon_baierbingjh"
+    },
+    "1003": {
+      "speed": 100,
+      "siege": 100,
+      "description": "长江上的铁甲雄师，以楼船为基，水战为长，善借风火之势，乃水战之<nobr>精锐。</nobr>",
+      "special": true,
+      "drama": [],
+      "art": "zr_pic_bingzhong04",
+      "icon": "ty_img_armicon_jingzhoushuishi",
+      "active": "ty_img_armicon_jingzhoushuishijh"
+    },
+    "1004": {
+      "speed": 100,
+      "siege": 100,
+      "description": "刘备下白帝征东吴，孙权兵力短缺，组建解烦卫，寓意“战无不胜，能解困<nobr>危”。</nobr>",
+      "special": true,
+      "drama": [
+        1001
+      ],
+      "art": "zr_pic_bingzhong04",
+      "icon": "ty_img_armicon_jiefanwei",
+      "active": "ty_img_armicon_jiefanweijh"
+    },
+    "1005": {
+      "speed": 100,
+      "siege": 100,
+      "description": "袁绍帐下近卫，能以一敌百，界桥之战配合鞠义八百先登作战，大败公孙瓒，以此<nobr>扬名。</nobr>",
+      "special": true,
+      "drama": [
+        1001
+      ],
+      "art": "zr_pic_bingzhong04",
+      "icon": "ty_img_armicon_dajishi",
+      "active": "ty_img_armicon_dajishijh"
+    },
+    "2000": {
+      "speed": 100,
+      "siege": 100,
+      "description": "马背上的劲旅，驰骋疆场，迅捷如风，是战场上的机动<nobr>主力。</nobr>",
+      "special": false,
+      "drama": [],
+      "art": "zr_pic_bingzhong03",
+      "icon": "ty_img_armicon_qingzhuangqibing",
+      "active": "ty_img_armicon_qingzhuangqibingjh"
+    },
+    "2001": {
+      "speed": 100,
+      "siege": 100,
+      "description": "轻甲快马，来去无踪，擅长袭扰与追击，以速度<nobr>制胜。</nobr>",
+      "special": true,
+      "drama": [],
+      "art": "zr_pic_bingzhong03",
+      "icon": "ty_img_armicon_qingzhuangqibing",
+      "active": "ty_img_armicon_qingzhuangqibingjh"
+    },
+    "2002": {
+      "speed": 100,
+      "siege": 100,
+      "description": "铁甲覆身，战马披铠，冲锋陷阵时势不可挡，是战场上的攻坚<nobr>锐锋。</nobr>",
+      "special": true,
+      "drama": [],
+      "art": "zr_pic_bingzhong03",
+      "icon": "ty_img_armicon_zhongqibing",
+      "active": "ty_img_armicon_zhongqibingjh"
+    },
+    "2003": {
+      "speed": 100,
+      "siege": 100,
+      "description": "凉州产良马，西凉胡汉杂居，骑兵皆英勇善战，自古便有“凉州大马，横行天下”之<nobr>美誉。</nobr>",
+      "special": true,
+      "drama": [],
+      "art": "zr_pic_bingzhong03",
+      "icon": "ty_img_armicon_xiliangtieqi",
+      "active": "ty_img_armicon_xiliangtieqijh"
+    },
+    "2004": {
+      "speed": 100,
+      "siege": 100,
+      "description": "曹操亲自组建的精锐骑兵，乃天下骁锐，于南皮、白狼山、长坂坡等战役中立下赫赫<nobr>战功。</nobr>",
+      "special": true,
+      "drama": [
+        1001
+      ],
+      "art": "zr_pic_bingzhong03",
+      "icon": "ty_img_armicon_hubaoqi",
+      "active": "ty_img_armicon_hubaoqijh"
+    },
+    "2005": {
+      "speed": 100,
+      "siege": 100,
+      "description": "轻装简行，来去如风。非正规骑兵，却善游击骚扰，令敌军疲于<nobr>奔命。</nobr>",
+      "special": true,
+      "drama": [
+        1001
+      ],
+      "art": "zr_pic_bingzhong03",
+      "icon": "ty_img_armicon_youqibing",
+      "active": "ty_img_armicon_youqibingjh"
+    },
+    "3000": {
+      "speed": 100,
+      "siege": 100,
+      "description": "铁盾如壁，不动如山。列阵之时，可抵千钧<nobr>之势。</nobr>",
+      "special": false,
+      "drama": [],
+      "art": "zr_pic_bingzhong01",
+      "icon": "ty_img_armicon_qingzhuangdaodunbing",
+      "active": "ty_img_armicon_qingzhuangdaodunbingjh"
+    },
+    "3001": {
+      "speed": 100,
+      "siege": 100,
+      "description": "一手持盾，一手挥刃。守可御箭雨，进能破敌阵，是攻守兼备<nobr>之锐。</nobr>",
+      "special": true,
+      "drama": [],
+      "art": "zr_pic_bingzhong01",
+      "icon": "ty_img_armicon_qingzhuangdaodunbing",
+      "active": "ty_img_armicon_qingzhuangdaodunbingjh"
+    },
+    "3002": {
+      "speed": 100,
+      "siege": 100,
+      "description": "乌戈国取百年老藤浸油晒制成甲，甲胄轻盈却坚逾铁石。虽不惧刀箭水浸，然遇火<nobr>则危。</nobr>",
+      "special": true,
+      "drama": [
+        1001
+      ],
+      "art": "zr_pic_bingzhong01",
+      "icon": "ty_img_armicon_tengjiabing",
+      "active": "ty_img_armicon_tengjiabingjh"
+    },
+    "3003": {
+      "speed": 100,
+      "siege": 100,
+      "description": "丹阳山险，民多果劲，好武习战，善攀山越岭，如履平地，故多出精兵<nobr>锐卒。</nobr>",
+      "special": true,
+      "drama": [
+        1001
+      ],
+      "art": "zr_pic_bingzhong01",
+      "icon": "ty_img_armicon_danyangbing",
+      "active": "ty_img_armicon_danyangbingjh"
+    },
+    "3004": {
+      "speed": 100,
+      "siege": 100,
+      "description": "北海渔民为自保组成的私兵，以捕鳄制甲闻名。其鳄甲不惧水浸，逐渐成为纵横河口的<nobr>劲旅。</nobr>",
+      "special": true,
+      "drama": [],
+      "art": "zr_pic_bingzhong01",
+      "icon": "ty_img_armicon_ejiabing",
+      "active": "ty_img_armicon_ejiabingjh"
+    },
+    "3005": {
+      "speed": 100,
+      "siege": 100,
+      "description": "河北豪强特训盾兵，尤擅沼泽作战。其足踏泥橇，盾列如墙，纵铁骑冲锋，难越雷池<nobr>半步。</nobr>",
+      "special": true,
+      "drama": [],
+      "art": "zr_pic_bingzhong01",
+      "icon": "ty_img_armicon_nijidunbing",
+      "active": "ty_img_armicon_nijidunbingjh"
+    },
+    "4000": {
+      "speed": 100,
+      "siege": 100,
+      "description": "控弦之士，列阵而射，是战场不可或缺的远程<nobr>力量。</nobr>",
+      "special": false,
+      "drama": [],
+      "art": "zr_pic_bingzhong02",
+      "icon": "ty_img_armicon_zhanggongbing",
+      "active": "ty_img_armicon_zhanggongbingjh"
+    },
+    "4001": {
+      "speed": 100,
+      "siege": 100,
+      "description": "强弓劲弩，射程非凡，可破甲贯革，令敌军未近<nobr>先损。</nobr>",
+      "special": true,
+      "drama": [],
+      "art": "zr_pic_bingzhong02",
+      "icon": "ty_img_armicon_zhanggongbing",
+      "active": "ty_img_armicon_zhanggongbingjh"
+    },
+    "4002": {
+      "speed": 100,
+      "siege": 100,
+      "description": "公孙瓒为与乌桓、鲜卑对抗期间，选取善射之人，皆骑白马，自号“白马义从”，威震<nobr>幽州。</nobr>",
+      "special": true,
+      "drama": [],
+      "art": "zr_pic_bingzhong02",
+      "icon": "ty_img_armicon_baimayicong",
+      "active": "ty_img_armicon_baimayicongjh"
+    },
+    "4003": {
+      "speed": 100,
+      "siege": 100,
+      "description": "东吴山区的百越遗民，为避赋税遁入山林。矫捷如猿，善使弓弩，尤精山地<nobr>奔袭。</nobr>",
+      "special": true,
+      "drama": [
+        1001
+      ],
+      "art": "zr_pic_bingzhong02",
+      "icon": "ty_img_armicon_shanyuelieshou",
+      "active": "ty_img_armicon_shanyuelieshoujh"
+    },
+    "4004": {
+      "speed": 100,
+      "siege": 100,
+      "description": "原为甘宁麾下的锦帆豪侠，纵横江河，来去如风。归附东吴后，被收编为锦帆军，犹善水战<nobr>奇袭。</nobr>",
+      "special": true,
+      "drama": [],
+      "art": "zr_pic_bingzhong02",
+      "icon": "ty_img_armicon_jinfanjun",
+      "active": "ty_img_armicon_jinfanjunjh"
+    },
+    "4005": {
+      "speed": 100,
+      "siege": 100,
+      "description": "诸葛亮平定南中后，移南中劲卒青羌万余家于蜀，为五部，所当无前，号为<nobr>飞军。</nobr>",
+      "special": true,
+      "drama": [
+        1001
+      ],
+      "art": "zr_pic_bingzhong02",
+      "icon": "ty_img_armicon_wudangfeijun",
+      "active": "ty_img_armicon_wudangfeijunjh"
+    }
+  },
+  "paths": {
+    "zr_pic_bingzhong04": "assets/resources/ui/formation/pic/zr_pic_bingzhong04.png",
+    "ty_img_armicon_qiangjibing": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_qiangjibing.png",
+    "ty_img_armicon_qiangjibingjh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_qiangjibingjh.png",
+    "ty_img_armicon_baierbing": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_baierbing.png",
+    "ty_img_armicon_baierbingjh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_baierbingjh.png",
+    "ty_img_armicon_jingzhoushuishi": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_jingzhoushuishi.png",
+    "ty_img_armicon_jingzhoushuishijh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_jingzhoushuishijh.png",
+    "ty_img_armicon_jiefanwei": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_jiefanwei.png",
+    "ty_img_armicon_jiefanweijh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_jiefanweijh.png",
+    "ty_img_armicon_dajishi": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_dajishi.png",
+    "ty_img_armicon_dajishijh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_dajishijh.png",
+    "zr_pic_bingzhong03": "assets/resources/ui/formation/pic/zr_pic_bingzhong03.png",
+    "ty_img_armicon_qingzhuangqibing": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_qingzhuangqibing.png",
+    "ty_img_armicon_qingzhuangqibingjh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_qingzhuangqibingjh.png",
+    "ty_img_armicon_zhongqibing": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_zhongqibing.png",
+    "ty_img_armicon_zhongqibingjh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_zhongqibingjh.png",
+    "ty_img_armicon_xiliangtieqi": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_xiliangtieqi.png",
+    "ty_img_armicon_xiliangtieqijh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_xiliangtieqijh.png",
+    "ty_img_armicon_hubaoqi": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_hubaoqi.png",
+    "ty_img_armicon_hubaoqijh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_hubaoqijh.png",
+    "ty_img_armicon_youqibing": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_youqibing.png",
+    "ty_img_armicon_youqibingjh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_youqibingjh.png",
+    "zr_pic_bingzhong01": "assets/resources/ui/formation/pic/zr_pic_bingzhong01.png",
+    "ty_img_armicon_qingzhuangdaodunbing": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_qingzhuangdaodunbing.png",
+    "ty_img_armicon_qingzhuangdaodunbingjh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_qingzhuangdaodunbingjh.png",
+    "ty_img_armicon_tengjiabing": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_tengjiabing.png",
+    "ty_img_armicon_tengjiabingjh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_tengjiabingjh.png",
+    "ty_img_armicon_danyangbing": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_danyangbing.png",
+    "ty_img_armicon_danyangbingjh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_danyangbingjh.png",
+    "ty_img_armicon_ejiabing": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_ejiabing.png",
+    "ty_img_armicon_ejiabingjh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_ejiabingjh.png",
+    "ty_img_armicon_nijidunbing": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_nijidunbing.png",
+    "ty_img_armicon_nijidunbingjh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_nijidunbingjh.png",
+    "zr_pic_bingzhong02": "assets/resources/ui/formation/pic/zr_pic_bingzhong02.png",
+    "ty_img_armicon_zhanggongbing": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_zhanggongbing.png",
+    "ty_img_armicon_zhanggongbingjh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_zhanggongbingjh.png",
+    "ty_img_armicon_baimayicong": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_baimayicong.png",
+    "ty_img_armicon_baimayicongjh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_baimayicongjh.png",
+    "ty_img_armicon_shanyuelieshou": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_shanyuelieshou.png",
+    "ty_img_armicon_shanyuelieshoujh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_shanyuelieshoujh.png",
+    "ty_img_armicon_jinfanjun": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_jinfanjun.png",
+    "ty_img_armicon_jinfanjunjh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_jinfanjunjh.png",
+    "ty_img_armicon_wudangfeijun": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_wudangfeijun.png",
+    "ty_img_armicon_wudangfeijunjh": "assets/resources/ui/common/atlas/atlas_common/ty_img_armicon_wudangfeijunjh.png",
+    "zr_pic_shibing_2": "assets/resources/ui/formation/pic/zr_pic_shibing_2.png",
+    "zr_pic_shibing_1": "assets/resources/ui/formation/pic/zr_pic_shibing_1.png",
+    "zr_pic_shibing_3": "assets/resources/ui/formation/pic/zr_pic_shibing_3.png",
+    "zr_pic_shibing_4": "assets/resources/ui/formation/pic/zr_pic_shibing_4.png"
+  }
+}

@@ -1,0 +1,473 @@
+"""Server-side Responses API for the current player's collection."""
+import json
+import re
+import ssl
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
+from contextlib import contextmanager
+from mail_config import Problem
+import stat_tech
+import squad_gear
+from pathlib import Path
+
+ARMY=json.loads((Path(__file__).resolve().parent/'apk-1.0.7.0'/'army-rules.json').read_bytes())
+TREASURE_ORANGE=json.loads((Path(__file__).resolve().parent/'apk-1.0.7.0'/'treasure-orange.json').read_bytes())
+TREASURE_PURPLE=json.loads((Path(__file__).resolve().parent/'apk-1.0.7.0'/'treasure-purple.json').read_bytes())
+TREASURE_UPGRADES={3:TREASURE_PURPLE,4:TREASURE_ORANGE}
+
+
+ARMY_EYES=json.loads((Path(__file__).resolve().parent/'apk-1.0.7.0'/'formation-icons'/'icons.json').read_bytes())
+
+def order_context(pool,count):
+    context=[]
+    for index in range(count):
+        team=pool.get('teams',[])[index] if index<len(pool.get('teams',[])) else {}
+        troop=ARMY['troops'].get(str(team.get('troop')))
+        shape=ARMY['shapes'][str(team.get('shape') or 15501)]
+        order=team.get('positions',[0,1,2])
+        layout=ARMY_EYES[str(team.get('shape') or 15501)]['order']
+        names=('左前','中前','右前','左后','中后','右后')
+        context.append({'阵型':shape['name'],'位置依次':[shape['rows'][j] for j in order],
+                        '阵眼依次':[names[layout[j]-1] for j in order],'固定兵系':troop['arm'] if troop else 0,
+                        '兵种':troop['name'] if troop else '由 AI 选一个兵系','特性':troop['talents'] if troop else [],
+                        '先攻匹配加成%':10,'按解锁预览':team.get('shape')==15506})
+    return context
+
+
+def order_result(line,heroes,plan,index,team):
+    rule=plan['队伍规则'][index];lv=plan['队伍等级'][index];arm=line[0]['arm']
+    if rule['固定兵系'] and rule['固定兵系']!=arm:raise ValueError()
+    if any(row['arm']!=arm for row in line):raise ValueError()
+    pace=team['pace']
+    if not isinstance(pace,str) or not pace.strip():raise ValueError()
+    for j,row in enumerate(line):
+        hero=heroes[row['hero']]
+        row['position'],row['formationBonus']=rule['位置依次'][j]
+        row['eye']=rule['阵眼依次'][j]
+        row['slot']=j+1
+        row['matched']=arm in hero['兵种']
+        bonus=rule['先攻匹配加成%'] if row['matched'] else 0
+        raw=hero['四维基础含加点']['先攻']+(lv-1)*hero['每级成长']['先攻']
+        if row.get('kitActive'):
+            raw+=sum(x['piece']['stats'].get('先攻',0) for x in row['kit'].values())/100
+        row['speedBonus']=bonus
+        row['speed']=round(raw*(100+bonus)/100,2)
+    return dict(shape=rule['阵型'],troop=rule['兵种'] if rule['固定兵系'] else ARMY['troops'][str(arm*1000)]['name'],
+                preview=rule['按解锁预览'],pace=pace[:650],matched=sum(m['matched'] for m in line))
+
+
+def reasoning_effort(settings):
+    value=settings.get('reasoningEffort','')
+    if value not in ('','none','minimal','low','medium','high','xhigh'):
+        raise Problem('请选择有效的思考深度。')
+    return value
+
+
+def install(db):
+    db.execute('''CREATE TABLE IF NOT EXISTS squad_plans (
+        id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, player bigint NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+        title text, created timestamptz NOT NULL DEFAULT now(), body jsonb NOT NULL)''')
+    db.execute('CREATE INDEX IF NOT EXISTS squad_owner ON squad_plans(player,id DESC)')
+    db.execute('''CREATE TABLE IF NOT EXISTS team_ai_settings (
+        id integer PRIMARY KEY CHECK (id=1), endpoint text NOT NULL,
+        model text NOT NULL, enabled boolean NOT NULL, credential bytea)''')
+    db.execute('ALTER TABLE team_ai_settings ADD COLUMN IF NOT EXISTS base_url text')
+    db.execute("ALTER TABLE team_ai_settings ADD COLUMN IF NOT EXISTS reasoning_effort text NOT NULL DEFAULT ''")
+    db.execute("""INSERT INTO team_ai_settings (id,endpoint,model,enabled,credential,base_url) VALUES
+        (1,'https://api.openai.com/v1/responses','gpt-4.1-mini',false,NULL,'https://api.openai.com/v1')
+        ON CONFLICT DO NOTHING""")
+
+
+def read(db):
+    row=db.execute('SELECT endpoint,model,enabled,credential IS NOT NULL,base_url,reasoning_effort FROM team_ai_settings WHERE id=1').fetchone()
+    return dict(endpoint=row[4] or row[0].removesuffix('/responses'),model=row[1],enabled=row[2],hasKey=row[3],reasoningEffort=row[5])
+
+
+def stored_key(db,protect):
+    encrypted=db.execute('SELECT credential FROM team_ai_settings WHERE id=1').fetchone()[0]
+    if not encrypted:return ''
+    try:
+        return protect(bytes(encrypted),False).decode()
+    except (OSError,UnicodeError):
+        raise Problem('当前服务无法解密已保存的 API Key，请重新设置。') from None
+
+
+def key_preview(db,protect):
+    try:key=stored_key(db,protect)
+    except Problem:return '已设置，无法预览'
+    if not key:return ''
+    return key[:5]+'••••••'+key[-5:] if len(key)>10 else '••••••'
+
+
+def endpoint(value):
+    if not isinstance(value,str):raise Problem('请填写 Responses 接口地址。')
+    value=value.strip().rstrip('/')
+    u=urllib.parse.urlsplit(value)
+    local=u.hostname in ('localhost','127.0.0.1','::1')
+    if (not u.hostname or u.username is not None or u.query or u.fragment or
+        not value.isascii() or re.search(r'[\s\\\x00-\x1f]',value) or len(value)>1024 or
+        not (u.scheme=='https' or local and u.scheme=='http')):
+        raise Problem('请用 HTTPS 地址，不含账号、查询参数或片段。本机接口也可使用 HTTP。')
+    if not u.path:value+='/v1'
+    if value.endswith('/models'):value=value[:-len('/models')]
+    if value.endswith('/chat/completions'):raise Problem('请使用 Responses 接口。')
+    return value if value.endswith('/responses') else value+'/responses'
+
+
+def api_key_value(settings):
+    key=settings.get('key','')
+    if isinstance(key,str):key=re.sub(r'^Bearer\s+','',key.strip(),flags=re.I)
+    if not isinstance(key,str) or len(key)>2048 or key and not re.fullmatch(r'[!-~]+',key):raise Problem('请检查 API Key 格式。')
+    if key and settings.get('clear') is True:raise Problem('不能同时填写和清除密钥。')
+    return key
+
+
+def save(db,settings,protect):
+    if not isinstance(settings,dict):raise Problem('AI 参数不完整。')
+    effort=reasoning_effort(settings) if 'reasoningEffort' in settings else None
+    url=endpoint(settings.get('endpoint'))
+    old_url,has_key=db.execute('SELECT endpoint,credential IS NOT NULL FROM team_ai_settings WHERE id=1 FOR UPDATE').fetchone()
+    model=settings.get('model');key=api_key_value(settings);enabled=settings.get('enabled')
+    if not isinstance(model,str) or not model.strip() or len(model)>160 or type(enabled) is not bool:
+        raise Problem('请填写模型名称。')
+    clear=settings.get('clear') is True
+    if has_key and url!=old_url and not key and not clear:
+        raise Problem('服务地址已变更。请填写新 API Key，或确认清除旧密钥后保存。')
+    if key or clear:
+        db.execute('UPDATE team_ai_settings SET credential=%s WHERE id=1',(protect(key.encode(),True) if key else None,))
+    db.execute('UPDATE team_ai_settings SET endpoint=%s,base_url=%s,model=%s,enabled=%s,reasoning_effort=COALESCE(%s,reasoning_effort) WHERE id=1',(url,settings['endpoint'].strip(),model.strip(),enabled,effort))
+
+
+CLIENT_HEADERS={'User-Agent':'Dianjiang/1.0 (SLG Team Manager; Python urllib)','Accept':'application/json'}
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):return None
+
+
+def draft_config(db,settings,protect):
+    url=endpoint(settings.get('endpoint'))
+    key=api_key_value(settings)
+    encrypted=protect(key.encode(),True) if key else None
+    if not key and settings.get('clear') is not True:
+        saved,encrypted=db.execute('SELECT endpoint,credential FROM team_ai_settings WHERE id=1').fetchone()
+        if encrypted and url!=saved:raise Problem('接口地址已更改，请填写新服务商的 API Key，或勾选清除原密钥后匿名获取。')
+    if not encrypted and urllib.parse.urlsplit(url).hostname not in ('localhost','127.0.0.1','::1'):
+        raise Problem('请先填写服务商 API Key，当前没有可用的密钥。')
+    return url,encrypted
+
+
+def test_config(db,settings,protect):
+    url,encrypted=draft_config(db,settings,protect)
+    model=settings.get('model')
+    if not isinstance(model,str) or not model.strip() or len(model)>160:raise Problem('请先选择或填写模型名称。')
+    return (url,model.strip(),encrypted,reasoning_effort(settings)),None
+
+
+def model_request(db,settings,protect):
+    url,encrypted=draft_config(db,settings,protect)
+    headers=CLIENT_HEADERS.copy()
+    if encrypted:headers['Authorization']='Bearer '+protect(bytes(encrypted),False).decode()
+    return urllib.request.Request(url.removesuffix('/responses')+'/models',headers=headers,method='GET')
+
+
+def list_models(request):
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(request,timeout=15) as reply:
+            raw=reply.read(4000001)
+            if len(raw)>4000000:raise Problem('模型列表过大，请直接填写模型名称。')
+            payload=json.loads(raw)
+    except urllib.error.HTTPError as exc:
+        hint={401:'请检查 API Key',403:'请检查模型列表权限',404:'请确认 Base URL 或手动填写模型名称',429:'请稍后再试'}.get(exc.code,'请检查服务地址或手动填写模型名称')
+        if exc.code==401:hint='请确认使用该站点生成的 API Key、通用 API 地址及正确的分组'
+        raise Problem(f'GET {request.full_url} 返回 HTTP {exc.code}，{hint}。') from None
+    except (OSError,ValueError):raise Problem('无法读取模型列表，请检查地址或手动填写模型名称。') from None
+    rows=payload.get('data',payload.get('models')) if isinstance(payload,dict) else payload
+    if not isinstance(rows,list):raise Problem('服务商返回的模型列表格式不支持，请手动填写模型名称。')
+    ids=set()
+    for row in rows:
+        name=row.get('id') or row.get('name') if isinstance(row,dict) else row
+        if isinstance(name,str) and 0<len(name.strip())<=160 and name.isprintable():ids.add(name.strip())
+    if not ids:raise Problem('服务商没有返回可用模型，请检查权限或手动填写。')
+    return {'models':sorted(ids,key=str.casefold)}
+
+
+AI_TIMEOUT=600
+
+
+def read_response(reply,emit):
+    """Accept Responses SSE or a gateway's single JSON response. Only forward public text."""
+    first=reply.readline(2000001)
+    if len(first)>2000000:raise Problem('模型响应过长，请减少队数。')
+    while first and not first.strip():first=reply.readline(2000001)
+    first=first.removeprefix(b'\xef\xbb\xbf')
+    if not first.lstrip().startswith((b'data:',b'event:',b':',b'id:',b'retry:')):
+        raw=first+reply.read(max(0,2000001-len(first)))
+        if len(raw)>2000000:raise Problem('模型响应过长，请减少队数。')
+        result=json.loads(raw)
+        if emit and isinstance(result,dict):
+            for item in result.get('output') or []:
+                if item.get('type')=='reasoning':
+                    for part in item.get('summary') or []:
+                        if part.get('type')=='summary_text' and part.get('text'):emit('summary',part['text'])
+        return result
+    def events():
+        line=first;parts=[];event='';size=0
+        while line:
+            size+=len(line)
+            if size>16000000 or len(line)>4000000:raise Problem('流式响应过长，请减少队数。')
+            line=line.rstrip(b'\r\n')
+            if line.startswith(b'event:'):event=line[6:].strip().decode('utf8')
+            elif line.startswith(b'data:'):parts.append(line[5:].lstrip())
+            elif not line and parts:
+                yield event,b'\n'.join(parts)
+                parts=[];event=''
+            line=reply.readline(4000001)
+        if parts:yield event,b'\n'.join(parts)
+    chunks=[];summaries=set();parts_seen=set();complete=False
+    for event,raw in events():
+        if raw.strip()==b'[DONE]':complete=True;break
+        packet=json.loads(raw)
+        if not isinstance(packet,dict):raise ValueError()
+        kind=packet.get('type') or event
+        if kind in ('error','response.failed','response.incomplete'):
+            raise Problem('模型未完成生成，已保留收到的内容。请检查模型或减少队数。')
+        if kind=='response.completed':
+            result=packet.get('response') or {}
+            if result.get('status') in ('failed','incomplete','cancelled'):raise Problem('模型未完成输出，请减少队数后重试。')
+            if emit and not summaries:
+                for item in result.get('output') or []:
+                    if item.get('type')=='reasoning':
+                        for part in item.get('summary') or []:
+                            if part.get('type')=='summary_text' and part.get('text'):emit('summary',part['text'])
+            if result.get('output_text') or any(i.get('type')=='message' and i.get('content') for i in result.get('output') or []):return result
+            complete=True;break
+        if kind in ('response.output_text.delta','response.output_text.done','response.reasoning_summary_text.delta','response.reasoning_summary_text.done'):
+            summary=kind.startswith('response.reasoning_summary_text.')
+            seen=summaries if summary else parts_seen
+            ident=(packet.get('output_index',0),packet.get('summary_index' if summary else 'content_index',0))
+            done=kind.endswith('.done')
+            if done and ident in seen:continue
+            value=packet.get('text' if done else 'delta')
+            if not isinstance(value,str) or not value:continue
+            if summary and ident not in seen and seen and emit:emit('summary','\n')
+            seen.add(ident)
+            if not summary:chunks.append(value)
+            if emit:emit('summary' if summary else 'output',value)
+    if not complete:raise Problem('模型响应流提前断开，已保留收到的内容。请重新生成。')
+    return {'output_text':''.join(chunks)}
+
+
+def ask(config,instructions,prompt,limit,protect,emit=None):
+    url,model,encrypted,effort=config
+    headers={**CLIENT_HEADERS,'Content-Type':'application/json'}
+    if encrypted:headers['Authorization']='Bearer '+protect(bytes(encrypted),False).decode()
+    body={'model':model,'store':False,'stream':bool(emit),'instructions':instructions,
+          'input':prompt,'max_output_tokens':limit}
+    if effort:
+        body['reasoning']={'effort':effort}
+        body['max_output_tokens']+=dict(none=0,minimal=256,low=512,medium=1536,high=3072,xhigh=6144)[effort]
+    if emit:
+        headers['Accept']='text/event-stream, application/json'
+        if effort!='none':body.setdefault('reasoning',{})['summary']='auto'
+    def request_for_body():return urllib.request.Request(url,json.dumps(body,ensure_ascii=False).encode(),headers)
+    try:
+        opener=urllib.request.build_opener(NoRedirect())
+        try:reply=opener.open(request_for_body(),timeout=AI_TIMEOUT)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (400,403,422) or 'summary' not in body.get('reasoning',{}):raise
+            info=exc.read(8192).lower()
+            if b'summary' not in info and b'summaries' not in info and b'reasoning' not in info:raise
+            del body['reasoning']['summary']
+            if not body['reasoning']:del body['reasoning']
+            emit('status','当前服务不支持推理摘要，继续生成阵容。')
+            reply=opener.open(request_for_body(),timeout=AI_TIMEOUT)
+        with reply:result=read_response(reply,emit)
+    except urllib.error.HTTPError as exc:
+        hint={401:'请检查 API Key',403:'请检查模型权限',404:'请检查接口地址和模型名',429:'请检查额度或稍后重试',400:'请检查模型是否支持 Responses 接口'}.get(exc.code,'请检查服务配置')
+        if exc.code==401:hint='请核对服务商 API Key 和分组权限'
+        if effort and exc.code in (400,422):hint='该模型可能不支持所选思考深度，请切换为「模型默认」后重试'
+        raise Problem(f'AI 接口返回 HTTP {exc.code}，{hint}。') from None
+    except (TimeoutError,urllib.error.URLError) as exc:
+        if isinstance(getattr(exc,'reason',exc),TimeoutError):raise Problem('AI 服务连续 600 秒没有响应，请检查上游服务或减少队数。') from None
+        raise Problem('无法连接 AI 服务，请检查服务地址、网络和证书。') from None
+    except Problem:raise
+    except (ValueError,UnicodeError):raise Problem('AI 服务未返回有效的 Responses JSON 或事件流，请检查接口地址。') from None
+    except OSError:raise Problem('AI 服务连接中断，请检查网络或上游网关。') from None
+    if not isinstance(result,dict) or result.get('status') in ('incomplete','failed','cancelled'):
+        raise Problem('模型未完成生成，请减少队数或更换模型。')
+    text=result.get('output_text') or ''.join(
+        part.get('text','') for item in result.get('output') or [] if item.get('type')=='message'
+        for part in item.get('content',[]) if part.get('type')=='output_text')
+    if not isinstance(text,str) or not text.strip():raise Problem('Responses 接口没有返回可用文本。')
+    return text.strip()
+
+
+def deployed_resources(pool):
+    deployed={str(i) for t in pool['teams'] for i in t['members'] if i is not None}
+    items={str(i) for h in deployed for i in pool.get('equipment',{}).get(h,[]) if i is not None}
+    kits={key for key,entry in pool.get('kitLibrary',{}).items() if str(entry['owner']) in deployed}
+    return deployed,items,kits
+
+
+def remaining_pool(pool):
+    heroes,items,kits=deployed_resources(pool)
+    return {**pool,
+            'heroes':{i:v for i,v in pool['heroes'].items() if str(i) not in heroes},
+            'items':{i:v for i,v in pool['items'].items() if str(i) not in items},
+            'kitLibrary':{k:v for k,v in pool.get('kitLibrary',{}).items() if k not in kits}}
+
+
+def prepare(db,pool,data,test=False):
+    url,model,key,enabled,effort=db.execute('SELECT endpoint,model,credential,enabled,reasoning_effort FROM team_ai_settings WHERE id=1').fetchone()
+    config=(url,model,key,effort)
+    if test:return config,None
+    if not enabled:raise Problem('管理员尚未启用 AI 配将。')
+    count=data.get('count');cap=data.get('cap');pref=data.get('preference','')
+    if type(count) is not int or not 1<=count<=5 or type(cap) is not int or not 1<=cap<=18 or not isinstance(pref,str) or len(pref)>300:
+        raise Problem('请检查队数、御值或偏好。')
+    elite=data.get('elite',True)
+    if type(elite) is not bool:raise Problem('请检查品质选项。')
+    exclude=data.get('excludeDeployed',False)
+    if type(exclude) is not bool:raise Problem('请检查排除已配队资源选项。')
+    if exclude:
+        pool=remaining_pool(pool)
+        # Prefer empty team presets, without changing the global equipment unlock level.
+        pool['teams']=sorted(pool['teams'],key=lambda t:any(t['members']))
+    if len(pool['items'])<6*count:raise Problem(f'每人自带 1 件并另配 2 件，还差 {count*6-len(pool["items"])} 件不同宝物。')
+    tactics={i:(name,t['effect']) for i,name,t in db.execute('SELECT id,name,body FROM tactics')}
+    opponents=dict(db.execute("SELECT id,name FROM heroes WHERE body->>'isUnlock'='true'"))
+    heroes={};items={}
+    permanent=stat_tech.bonuses(pool.get('research',{}))
+    for h, in db.execute('SELECT body FROM heroes WHERE id=ANY(%s)',([int(i) for i in pool['heroes']],)):
+        i=h['id'];build=pool.get('training',{}).get(str(i),{})
+        q=next((v for v in h['byQuality'] if v['quality']==build.get('tier')),h['byQuality'][0])
+        if not h['isUnlock'] or (elite and q['grade']!='名将'):continue
+        skills=q['skillLevels'];deployed=any(i in t['members'] for t in pool.get('teams',[]))
+        points=build.get('points',[0]*4) if deployed else [0]*4
+        heroes[i]={'id':i,'姓名':h['name'],'阵营':h['camp'],'御':q['cost'],'定位':h['tags'],
+                   '兵种':h['arms'],'品质':q['grade'],'星级':build.get('stars',0),'已分配点数':points,'四维基础含加点':{k:v+points[j]+permanent.get(k,0) for j,(k,v,g) in enumerate(q['stats'])},'每级成长':{k:g for k,v,g in q['stats']},
+                   '专属宝物':h['mainSkill']['name'],'自带类型':h['mainSkill'].get('type'),'满级参考':skills[-1]['description'] if skills else '无效果资料',
+                   '可选战法':[x for x in h['exclusive']+h['common'] if x in tactics]}
+    if len(heroes)<count*3:raise Problem(f'筛选后只有 {len(heroes)} 名武将，至少需要 {count*3} 名。')
+    if sum(sorted(h['御'] for h in heroes.values())[:count*3])>cap*count:
+        raise Problem('武将池的御值总和超过上限，请提高单队御值或减少队数。')
+    for t,levels in db.execute('SELECT t.body,l.levels FROM treasures t JOIN treasure_levels l USING(id) WHERE t.id=ANY(%s)',([int(i) for i in pool['items']],)):
+        i=t['id'];key=str(i);lv=pool['items'][key]
+        quality=pool.get('treasureQuality',{}).get(key)
+        s=TREASURE_UPGRADES.get(quality,{}).get(key,levels)[lv-1]
+        items[i]={'id':i,'宝物':t['name'],'品质':{3:'紫',4:'橙'}.get(quality,t.get('grade')),'星级':pool.get('treasureStars',{}).get('i'+key,0),'等级':lv,'类型':t['type'],'概率%':s['chance'],'效果':s['effect']}
+    pool_ids={t for h in heroes.values() for t in h['可选战法']}
+    return config,squad_gear.Plan({'队数':count,'队伍规则':order_context(pool,count),'队伍等级':[t['level'] for t in pool.get('teams',[])][:count] or [1]*count,'每队御值上限':cap,'偏好':pref,'仅名将':elite,'排除已配队资源':exclude,'武将':list(heroes.values()),'可选宝物':list(items.values()),
+                   '战法表':{k:tactics[k] for k in pool_ids},'对手示例可选姓名':list(opponents.values())},pool)
+
+
+RULES='''你是新三国配将助手，按用户偏好优化阵容。只返回中文 JSON，所有 ID 用整数。
+格式：{"teams":[{"members":[{"hero":10001,"arm":2,"items":[11002,11003],"tactics":[12001,14001,14002],"horse":"首选统率，次选先攻，说明理由","points":[0,0,80,20],"role":"前后排位置、职责、加点原因及具体宝物战法联动"}],"reason":"详细分析","advantage":{"enemy":["姓名甲","姓名乙","姓名丙"],"why":"克制原因及打法"},"risk":{"enemy":["姓名甲","姓名乙","姓名丙"],"why":"被克制的机制及应对"}}]}。示例仅表示字段格式，不照抄数值。
+严格按队数生成，每队 members 恰好三人，必须来自武将表，跨队不重复。总御不超过上限。每人已有1件自带宝物，items 必须另选2件可选宝物ID，全方案不能重复。每人从本人可选战法选3个不同ID，按学习顺序列出，依据战法表效果。points 为武力、智力、统率、先攻加点百分比四个整数，总和100。horse 写马匹主副属性优先级及作用，不虚构已拥有的马匹。role 逐人解释站位、加点和联动。reason 每队至少100字，结合具体武将、兵种、宝物、战法说明起手顺序、输出和保护链、薄弱环节及调整。advantage 和 risk 各列一支不同的典型对手三人队，只用对手示例可选姓名；结合兵种与技能分别说明胜负条件、反制手段，不杜撰胜率。
+以下两个额外字段必填：每队在 reason 同级增加字符串 pace，每名武将在 role 同级增加字符串 itemOrder。
+1. 依队伍规则的顺序生成。每队三人的 arm 必须相同，固定兵系非0时严格取该值，否则选一个有利全队的兵系（1枪2骑3盾4弓）。个人兵种数组是天赋而非使用限制，优先多人匹配。members 数组按阵位1、2、3排列，严格对应位置依次的前后排和加成。考虑承伤、优先就近前排普攻、控制及技能选敌，逐人解释放该位置的原因。不要用出手顺序排列阵位。
+2. pace 说明谁应先行动、受益者与具体技能联动、配速不足时调整哪项属性。面板先攻=(含加点基础先攻+成长×(队伍等级−1))×(1+天赋匹配加成)，未匹配无加成；区分现有数据与建议加点、马匹。被动与开场效果参考所属武将出手先后。每回合重新判定，敌我相邻且先攻接近可能交换顺序，同值不保证先后。
+3. items 列表顺序就是两个可换宝物的装备顺序，第一件在前、第二件在后。主动阶段按宝物1→2→3→饰品→坐骑的顺序判定，不要把被动、指挥、追击当作依槽顺序施放的主动技能。itemOrder 要点名两件宝物，说明先后安排及对调影响，检查准备回合、概率、状态条件、目标是否一致；没有直接先后依赖就明确写出，勿虚构必然连招。'''
+
+
+def validate(text,plan):
+    heroes={h['id']:h for h in plan['武将']};items={t['id'] for t in plan['可选宝物']}
+    used=set();equipped=set();output=[];used_gear=set()
+    try:
+        teams=json.loads(re.sub(r'^```(?:json)?\s*|\s*```$','',text.strip(),flags=re.I))['teams']
+        if not isinstance(teams,list) or len(teams)!=plan['队数']:raise ValueError()
+        for team in teams:
+            members=team['members'];reason=team['reason']
+            if not isinstance(members,list) or len(members)!=3 or not isinstance(reason,str) or len(reason.strip())<60:raise ValueError()
+            matchups={}
+            for side in ('advantage','risk'):
+                enemy=team[side]['enemy'];why=team[side]['why']
+                if not isinstance(enemy,list) or len(enemy)!=3 or len(set(enemy))!=3 or not set(enemy)<=set(plan['对手示例可选姓名']):raise ValueError()
+                if not isinstance(why,str) or not why.strip():raise ValueError()
+                matchups[side]=dict(enemy=enemy,why=why[:600])
+            if set(matchups['advantage']['enemy'])==set(matchups['risk']['enemy']):raise ValueError()
+            total=0;line=[]
+            for m in members:
+                h=m['hero'];a=m['arm'];pair=m['items'];spells=m['tactics'];points=m['points']
+                if type(h) is not int or h not in heroes or h in used or type(a) is not int or a not in (1,2,3,4):raise ValueError()
+                if not isinstance(pair,list) or len(pair)!=2:raise ValueError()
+                for t in pair:
+                    if type(t) is not int or t not in items or t in equipped:raise ValueError()
+                    equipped.add(t)
+                if not isinstance(spells,list) or len(spells)!=3 or len(set(spells))!=3 or any(type(s) is not int or s not in heroes[h]['可选战法'] for s in spells):raise ValueError()
+                if not isinstance(points,list) or len(points)!=4 or any(type(p) is not int or p<0 for p in points) or sum(points)!=100:raise ValueError()
+                if any(not isinstance(m[k],str) or not m[k].strip() for k in ('horse','role','itemOrder')):raise ValueError()
+                used.add(h);total+=heroes[h]['御'];line.append(dict(hero=h,arm=a,items=pair,tactics=spells,points=points,horse=m['horse'][:240],role=m['role'][:500],level=plan['队伍等级'][len(output)],cost=heroes[h]['御']))
+                line[-1]['itemOrder']=m['itemOrder'][:500]
+                squad_gear.allocate(line[-1],m,plan,used_gear)
+            if total>plan['每队御值上限']:raise ValueError()
+            order=order_result(line,heroes,plan,len(output),team)
+            output.append(dict(members=line,cost=total,reason=reason[:1200],**order,**matchups))
+        squad_gear.check_count(plan,used_gear)
+    except Problem:raise
+    except (KeyError,TypeError,ValueError,AttributeError):
+        raise Problem('模型返回的阵容不符合配队、宝物、战法、加点或分析要求，请重新生成。') from None
+    return {'teams':output,'cap':plan['每队御值上限'],'elite':plan['仅名将'],'preference':plan['偏好'],'excludeDeployed':plan.get('排除已配队资源',False),
+            'levels':{str(t['id']):t['等级'] for t in plan['可选宝物'] if t['id'] in equipped}}
+
+
+def remember(db,uid,result):
+    from psycopg.types.json import Jsonb
+    result['draftId']=db.execute('INSERT INTO squad_plans(player,body) VALUES (%s,%s) RETURNING id',(uid,Jsonb(result))).fetchone()[0]
+    return result
+
+
+def manage(db,uid,data):
+    op=data.get('action','list')
+    if op!='list':
+        sid=data.get('id')
+        if type(sid) is not int or not 0<sid<2**63:raise Problem('方案编号无效。')
+        args=(uid,sid)
+        if op=='save':
+            title=data.get('title')
+            if not isinstance(title,str) or not 1<=len(title.strip())<=60:raise Problem('请输入 1～60 字的方案名。')
+            row=db.execute('UPDATE squad_plans SET title=%s WHERE player=%s AND id=%s RETURNING id',(title.strip(),*args))
+        elif op=='delete':row=db.execute('DELETE FROM squad_plans WHERE player=%s AND id=%s RETURNING id',args)
+        elif op=='get':row=db.execute('SELECT body FROM squad_plans WHERE player=%s AND id=%s',args)
+        else:raise Problem('不支持此操作。')
+        record=row.fetchone()
+        if not record:raise Problem('方案不存在或已过期。')
+        if op=='get':return record[0]
+    rows=db.execute("""SELECT s.id,coalesce(s.title,(
+        SELECT string_agg(h.name,' · ' ORDER BY m.ord) FROM jsonb_array_elements(s.body->'teams'->0->'members') WITH ORDINALITY AS m(val,ord)
+        JOIN heroes h ON h.id::text=m.val->>'hero'),'AI 配将'),s.created,jsonb_array_length(s.body->'teams')
+        FROM squad_plans s WHERE player=%s ORDER BY s.id DESC""",(uid,))
+    return {'plans':[dict(id=i,title=t,date=d.isoformat(),count=n) for i,t,d,n in rows]}
+
+
+busy=threading.Lock();running=set()
+@contextmanager
+def one_request(uid):
+    with busy:
+        if uid in running:raise Problem('已有请求正在处理，请稍候。')
+        running.add(uid)
+    try:yield
+    finally:
+        with busy:running.discard(uid)
+
+
+def prompt_for(plan):
+    restriction='已排除在队资源。仅从本次武将、可选宝物和个人装备库中分配，不得从已有队伍调入。战具或坐骑不足时留空。' if plan.get('排除已配队资源') else ''
+    return {'instructions':RULES+'按队伍等级数组依次配队，每位武将入队后使用对应队伍等级。四维=四维基础含加点+每级成长×(队伍等级-1)。'+(squad_gear.GUIDE if plan.get('个人装备库') else '')+restriction,
+            'input':json.dumps(plan,ensure_ascii=False,separators=(',',':'))}
+
+
+def run(config,plan,protect,emit=None):
+    if plan is None:
+        ask(config,'Reply briefly.','Reply OK.',128,protect)
+        return {'message':'Responses 接口测试成功。'}
+    prompt=prompt_for(plan)
+    if emit:emit('prompt',prompt)
+    text=ask(config,prompt['instructions'],prompt['input'],2048+3300*plan['队数'],protect,emit)
+    if emit:
+        emit('finalText',text)
+        emit('status','正在校验站位、宝物、战法及御值…')
+    return validate(text,plan)

@@ -1,0 +1,690 @@
+import base64, hashlib, json, mimetypes, os, re, secrets, subprocess, sys, urllib.request
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from threading import BoundedSemaphore
+
+ROOT=Path(__file__).resolve().parent
+os.chdir(ROOT)
+PRIVATE=ROOT/'.pg-local'
+PRIVATE.mkdir(exist_ok=True)
+sys.path.insert(0,str(PRIVATE/'python'))
+import psycopg
+from psycopg.types.json import Jsonb
+import team_ai
+import hero_kit
+import guard_catalog
+import squad_gear
+import kit_scan
+import stat_tech
+DB='slg_team_mgr'
+PORT=17892 if __name__=='__main__' and sys.argv[1:]==['serve','--alternate'] else 17891
+HOST=f'127.0.0.1:{PORT}'
+ORIGIN='http://'+HOST
+KEY=PRIVATE/'app.dpapi'
+ASSETS=ROOT/'apk-1.0.7.0'
+ARMY=json.loads((ASSETS/'army-rules.json').read_bytes())
+ARMY['statTech']=stat_tech.RULES
+ARMY.update(json.loads((ASSETS/'formation-boards.json').read_bytes()))
+SHAPE_MEDIA={}
+for sid,ref in team_ai.ARMY_EYES.items():
+    ARMY['shapes'][sid].update(icon=ref['icon'],defaultEyes=ref['order'])
+    SHAPE_MEDIA[ref['icon']]=f"/media/formation-icons/{ref['icon']}.webp"
+ARMY['teamBonus']=json.loads((ASSETS/'team-bonus'/'rules.json').read_bytes())
+ARMY['treasureRules']=json.loads((ASSETS/'treasure-recommendations.json').read_bytes())
+ARMY['treasureRules']['orangeLevels']=team_ai.TREASURE_ORANGE
+ARMY['treasureRules']['purpleLevels']=team_ai.TREASURE_PURPLE
+TROOP_DATA=json.loads((ASSETS/'troops'/'index.json').read_bytes())['rows']
+TROOP_IMAGES={}
+for sid,row in TROOP_DATA.items():
+    for field in ('art','icon','active'):
+        name=row[field]
+        TROOP_IMAGES[name]=f'/media/troops/{name}.webp'
+    ARMY['troops'][sid].update(row)
+
+def encode(data):return json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()
+def protect(raw,create):
+    # Windows user scope; no database password in the source tree or browser.
+    import ctypes as ct
+    class Blob(ct.Structure):_fields_=[('size',ct.c_uint32),('ptr',ct.c_void_p)]
+    buf=ct.create_string_buffer(raw);source=Blob(len(raw),ct.addressof(buf));out=Blob()
+    crypt=ct.windll.crypt32
+    call=crypt.CryptProtectData if create else crypt.CryptUnprotectData
+    if not call(ct.byref(source),None,None,None,None,1,ct.byref(out)):raise ct.WinError()
+    value=ct.string_at(out.ptr,out.size);ct.windll.kernel32.LocalFree(ct.c_void_p(out.ptr))
+    return value
+
+def secret(create=False):
+    raw=secrets.token_hex(32).encode() if create else KEY.read_bytes()
+    value=protect(raw,create)
+    if create:
+        with KEY.open('xb') as f:f.write(value)
+        return raw.decode()
+    return value.decode()
+
+def provision():
+    if KEY.exists():return
+    pwd=secret(True)
+    sql=f"""SET password_encryption='scram-sha-256';
+    CREATE ROLE slg_team_mgr LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION CONNECTION LIMIT 10 PASSWORD '{pwd}';
+    CREATE DATABASE slg_team_mgr OWNER slg_team_mgr ENCODING 'UTF8' TEMPLATE template0;
+    REVOKE ALL ON DATABASE slg_team_mgr FROM PUBLIC;
+    """
+    cmd=['wsl.exe','-d','Ubuntu-26.04','-e','docker','exec','-i','lobe-postgres','psql','-X','-v','ON_ERROR_STOP=1','-U','postgres','-d','postgres']
+    subprocess.run(cmd,input=sql.encode(),check=True)
+
+slots=BoundedSemaphore(6)
+@contextmanager
+def connect():
+    with slots,psycopg.connect(host='127.0.0.1',port=5432,user=DB,dbname=DB,password=secret(),connect_timeout=5,application_name='dianjiang',client_encoding='UTF8') as db:
+        yield db
+
+def seed():
+    subprocess.run(['node','build.cjs'],check=True)
+    data=json.loads(Path('.scratch/catalog-import.json').read_bytes())
+    provision()
+    with connect() as db:
+        db.execute('CREATE TABLE IF NOT EXISTS roster (owner_id int PRIMARY KEY CHECK(owner_id=1), names jsonb NOT NULL)')
+        db.execute("INSERT INTO roster VALUES (1,'[]') ON CONFLICT DO NOTHING")
+        db.execute('CREATE TABLE IF NOT EXISTS catalog_meta (id int PRIMARY KEY, body jsonb NOT NULL)')
+        db.execute('CREATE TABLE IF NOT EXISTS pictures (url text PRIMARY KEY, content bytea NOT NULL, digest text NOT NULL)')
+        for table in ('heroes','tactics','treasures'):
+            db.execute(f'CREATE TABLE IF NOT EXISTS {table} (id int PRIMARY KEY, name text NOT NULL, body jsonb NOT NULL)')
+            rows=data.pop(table)
+            db.execute(f'DELETE FROM {table}')
+            with db.cursor().copy(f'COPY {table}(id,name,body) FROM STDIN') as cp:
+                for row in rows:cp.write_row((row['id'],row['name'],Jsonb(row)))
+        db.execute('INSERT INTO catalog_meta VALUES (1,%s) ON CONFLICT(id) DO UPDATE SET body=excluded.body',(Jsonb(data),))
+        for url in data['media'].values():
+            path=(ASSETS/url.removeprefix('/media/')).resolve()
+            assert path.is_relative_to(ASSETS) and path.suffix=='.webp'
+            raw=path.read_bytes()
+            db.execute('INSERT INTO pictures VALUES (%s,%s,%s) ON CONFLICT(url) DO UPDATE SET content=excluded.content,digest=excluded.digest WHERE pictures.digest<>excluded.digest',(url,raw,hashlib.sha256(raw).hexdigest()))
+        print('Database counts:',db.execute('SELECT (SELECT count(*) FROM heroes),(SELECT count(*) FROM tactics),(SELECT count(*) FROM treasures),count(*),sum(octet_length(content)) FROM pictures').fetchone())
+
+def install_treasure_stars(db):
+    db.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS treasure_stars jsonb NOT NULL DEFAULT '{}'")
+
+def migrate_pool(db):
+    install_treasure_stars(db)
+    db.execute("ALTER TABLE roster ADD COLUMN IF NOT EXISTS hero_levels jsonb NOT NULL DEFAULT '{}', ADD COLUMN IF NOT EXISTS item_levels jsonb NOT NULL DEFAULT '{}'")
+    levels=json.loads((ASSETS/'treasure-levels.json').read_bytes())
+    db.execute('CREATE TABLE IF NOT EXISTS treasure_levels (id int PRIMARY KEY, levels jsonb NOT NULL)')
+    for key,rows in levels.items():
+        db.execute('INSERT INTO treasure_levels VALUES (%s,%s) ON CONFLICT(id) DO UPDATE SET levels=excluded.levels',(int(key),Jsonb(rows)))
+
+def accounts(db):
+    # Existing hero_levels are retained as a legacy migration source only.
+    db.execute('''CREATE TABLE IF NOT EXISTS players (
+        id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, username text NOT NULL,
+        login text UNIQUE NOT NULL, salt bytea NOT NULL, verifier bytea NOT NULL,
+        names jsonb NOT NULL DEFAULT '[]', hero_levels jsonb NOT NULL DEFAULT '{}',
+        item_levels jsonb NOT NULL DEFAULT '{}')''')
+    db.execute('ALTER TABLE players ADD COLUMN IF NOT EXISTS avatar_id int')
+    db.execute('ALTER TABLE players ADD COLUMN IF NOT EXISTS formations jsonb')
+    db.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS team_notes jsonb NOT NULL DEFAULT '{}'")
+    db.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS equipment jsonb NOT NULL DEFAULT '{}'")
+    db.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS tactic_slots jsonb NOT NULL DEFAULT '{}'")
+    hero_kit.install(db)
+    guard_catalog.install(db)
+    db.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS tacit jsonb NOT NULL DEFAULT '{}'")
+    db.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS research jsonb NOT NULL DEFAULT '{}'")
+    for name,url in SHAPE_MEDIA.items():
+        raw=(ASSETS/'formation-icons'/f'{name}.webp').read_bytes()
+        db.execute('INSERT INTO pictures(url,content,digest) VALUES (%s,%s,%s) ON CONFLICT(url) DO NOTHING',(url,raw,hashlib.sha256(raw).hexdigest()))
+    for name,url in TROOP_IMAGES.items():
+        raw=(ASSETS/'troops'/f'{name}.webp').read_bytes()
+        db.execute('INSERT INTO pictures(url,content,digest) VALUES (%s,%s,%s) ON CONFLICT(url) DO NOTHING',(url,raw,hashlib.sha256(raw).hexdigest()))
+    for i in range(1,5):
+        url=f'/media/images/arm/{i}.webp'
+        raw=(ASSETS/f'images/arm/{i}.webp').read_bytes()
+        db.execute('INSERT INTO pictures(url,content,digest) VALUES (%s,%s,%s) ON CONFLICT(url) DO NOTHING',(url,raw,hashlib.sha256(raw).hexdigest()))
+    db.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS training jsonb NOT NULL DEFAULT '{}'")
+    import mail_config
+    mail_config.install(db)
+    team_ai.install(db)
+    db.execute('''CREATE TABLE IF NOT EXISTS player_sessions (
+        digest bytea PRIMARY KEY, player bigint NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+        expires timestamptz NOT NULL)''')
+
+def session_key(req):
+    from http.cookies import SimpleCookie
+    cookie=SimpleCookie(req.headers.get('Cookie','')).get('djt_session')
+    return hashlib.sha256(cookie.value.encode()).digest() if cookie else None
+
+def current(db,req):
+    key=session_key(req)
+    if not key:return None
+    return db.execute('SELECT id,username,avatar_id FROM player_sessions JOIN players ON player=id WHERE digest=%s AND expires>now()',(key,)).fetchone()
+
+def avatar_options(db):
+    # Group by image content: several hero IDs use the same locked portrait.
+    rows=db.execute('''SELECT h.id,p.digest FROM heroes h
+        JOIN catalog_meta m ON m.id=1
+        JOIN pictures p ON p.url=(m.body->'media'->>(h.body->>'face'))
+        WHERE h.id=10014 OR h.body->>'isUnlock'='true'
+        ORDER BY h.id''').fetchall()
+    default=dict(rows)[10014]
+    unique={}
+    for hero,digest in rows:
+        if digest!=default:unique.setdefault(digest,hero)
+    return list(unique.values())
+
+def sign_in(db,req,data):
+    key=session_key(req)
+    if req.path=='/api/logout':
+        db.execute('DELETE FROM player_sessions WHERE digest=%s',(key,))
+        return 200,{},''
+    import mail_config as mail
+    name=data.get('email',data.get('username'));password=data.get('password')
+    if not isinstance(name,str) or not isinstance(password,str):raise ValueError()
+    name=name.strip()
+    if req.path=='/api/register' or '@' in name:
+        name=mail.address(name)
+    elif not re.fullmatch(r'[\w-]{2,24}',name):return 400,{'message':'请输入邮箱或旧用户名。'},None
+    if not 8<=len(password)<=128:return 400,{'message':'密码长度应为 8～128 位。'},None
+    login=name.casefold()
+    row=db.execute('SELECT id,salt,verifier FROM players WHERE login=%s',(login,)).fetchone()
+    salt=bytes(row[1]) if row else secrets.token_bytes(16)
+    check=hashlib.pbkdf2_hmac('sha256',password.encode(),salt,600000)
+    if req.path=='/api/register':
+        if not mail.consume(db,login,data.get('code')):return 400,{'message':'验证码无效或已过期，请重新获取。'},None
+        created=db.execute('INSERT INTO players(username,login,salt,verifier,email) VALUES (%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id',(name,login,salt,check,login)).fetchone()
+        if not created:return 409,{'message':'邮箱已注册，请直接登录。'},None
+        uid=created[0]
+    elif row and secrets.compare_digest(check,bytes(row[2])):uid=row[0]
+    else:return 401,{'message':'账号或密码不正确。'},None
+    token=secrets.token_urlsafe(32)
+    db.execute('DELETE FROM player_sessions WHERE digest=%s OR expires<=now()',(key,))
+    db.execute("INSERT INTO player_sessions VALUES (%s,%s,now()+interval '7 days')",(hashlib.sha256(token.encode()).digest(),uid))
+    return 200,{},token
+
+def available_pool(db,pool):
+    # Filter at the read boundary so existing levels survive later collection edits.
+    allowed={str(i) for i, in db.execute("SELECT id FROM heroes WHERE body->>'isUnlock'='true'")}
+    return {**pool,'heroes':{i:n for i,n in pool['heroes'].items() if i in allowed}}
+
+def check_stones(team):
+    from mail_config import Problem
+    board=ARMY['boards'][str(team.get('shape') or 15501)]
+    stones=team.get('stones',{})
+    if not isinstance(stones,dict) or len(stones)>len(board['stones']):raise Problem('阵石配置不正确。')
+    occupied=set()
+    for sid,anchor in stones.items():
+        if sid not in {str(k) for k in board['stones']} or type(anchor) is not int or not 0<=anchor<72:raise Problem('阵石不属于当前阵型或已越界。')
+        y,x=divmod(anchor,9)
+        for dy,dx in ARMY['pieces'][sid]['cells']:
+            r,c=y+dy,x+dx
+            if not (0<=r<8 and 0<=c<9 and board['matrix'][r][c]=='1') or (r,c) in occupied:
+                raise Problem('阵石不能越界、重叠或覆盖阵眼。')
+            occupied.add((r,c))
+
+def assign_levels(pool):
+    from mail_config import Problem
+    teams=pool['teams'];seen=set()
+    if not isinstance(teams,list) or len(teams)!=5:raise Problem('需要五个队伍列。')
+    for i in pool['heroes']:pool['heroes'][i]=1
+    for team in teams:
+        if not isinstance(team,dict) or not {'level','members'}<=team.keys() or team.keys()-{'level','members','troop','shape','positions','stones'}:raise Problem('队伍信息不完整。')
+        order=team.get('positions',[0,1,2])
+        if not isinstance(order,list) or any(type(n) is not int for n in order) or sorted(order)!=[0,1,2]:
+            raise Problem('三个阵眼必须各对应一个不同的队伍位置。')
+        for field,group in (('troop','troops'),('shape','shapes')):
+            v=team.get(field,0)
+            if type(v) is not int or (v and str(v) not in ARMY[group]):raise Problem('兵种或阵型无效。')
+        check_stones(team)
+        lv=team['level'];members=team['members']
+        if type(lv) is not int or not 1<=lv<=50:raise Problem('队伍等级应为 1～50。')
+        if not isinstance(members,list) or len(members)>3:raise Problem('每队最多三名武将。')
+        for i in members:
+            if i is None:continue  # Keep the exact position of empty slots.
+            if type(i) is not int or str(i) not in pool['heroes'] or i in seen:raise Problem('仅可选择池内武将，每人只能加入一个队伍。')
+            seen.add(i);pool['heroes'][str(i)]=lv
+
+def personal(db,uid,lock=False):
+    names,heroes,items,training,teams=db.execute('SELECT names,hero_levels,item_levels,training,formations FROM players WHERE id=%s'+(' FOR UPDATE' if lock else ''),(uid,)).fetchone()
+    ids={str(i):name for i,name in db.execute('SELECT id,name FROM heroes')}
+    if teams is None:
+        peak=training.get('peak') or max(heroes.values(),default=1)
+        teams=[dict(level=peak if i==0 else 1,members=[]) for i in range(5)]
+    training.pop('peak',None)
+    research,equipment,notes,stars=db.execute('SELECT research,equipment,team_notes,treasure_stars FROM players WHERE id=%s',(uid,)).fetchone()
+    tacit,slots,kit,library=db.execute('SELECT tacit,tactic_slots,hero_kit,kit_library FROM players WHERE id=%s',(uid,)).fetchone()
+    research.pop('prosperity',None)
+    pool={'heroes':{i:1 for i,name in ids.items() if name in names},'items':items,'training':training,'teams':teams,'research':research,'equipment':equipment,'teamNotes':notes,'tacit':tacit}
+    pool['tacticSlots']=slots
+    # Older clients also stored h<heroId> entries. Only free treasures have stars.
+    pool['treasureStars']={k:v for k,v in stars.items() if k.startswith('i') and k[1:] in items}
+    # Store promotion and stars atomically in the existing JSON column. Missing q means base quality.
+    pool['treasureQuality']={k[1:]:v for k,v in stars.items() if k.startswith('q') and k[1:] in items and type(v) is int and k[1:] in team_ai.TREASURE_UPGRADES.get(v,{})}
+    pool['heroKit']=kit
+    pool['kitLibrary']=library or {}
+    assign_levels(pool)
+    return pool,ids
+
+def validate_training(pool,base,previous):
+    from mail_config import Problem
+    training=pool['training'];peak=max(t['level'] for t in pool['teams'])
+    deployed={str(i) for team in pool['teams'] for i in team['members'] if i is not None}
+    for i,build in training.items():
+        if i=='peak':continue
+        if i not in pool['heroes'] or i not in base or not isinstance(build,dict) or set(build)-{'innateLevel'}!={'tier','stars','points'}:raise Problem('请先选择已拥有的武将。')
+        innate=build.get('innateLevel',10)
+        if type(innate) is not int or not 1<=innate<=10:raise Problem('专属宝物等级应为 1～10。')
+        q=build['tier'];s=build['stars'];p=build['points'];start,name=base[i]
+        if type(q) is not int or not start<=q<=4 or type(s) is not int or not 0<=s<=q+1:raise Problem('品质或星级超出武将上限。')
+        if not isinstance(p,list) or len(p)!=4 or any(type(n) is not int or n<0 for n in p):raise Problem('四维加点须为非负整数。')
+        if i not in deployed:
+            if any(p) and p!=previous.get(i,{}).get('points'):
+                raise Problem('武将入队后才能分配属性点。')
+            continue
+        budget=10*(peak//10+s+sum(t+2 for t in range(start,q)))
+        if sum(p)>budget:raise Problem(f'{name} 的加点超出 {sum(p)-budget} 点，请先收回对应点数或设置最高队伍等级。')
+
+def check_equipment(pool,base):
+    from mail_config import Problem
+    used=set()
+    for hero,pair in list(pool['equipment'].items()):
+        if hero not in pool['heroes'] or hero not in base:raise Problem('请先将武将加入个人武将池。')
+        if not isinstance(pair,list) or len(pair)!=2:raise Problem('每名武将有两个自由宝物槽。')
+        for item in pair:
+            if item is None:continue
+            if type(item) is not int or str(item) not in pool['items']:raise Problem('只能佩戴个人宝物库内的宝物。')
+            if item in used:raise Problem('同一件宝物只能佩戴一次，请刷新后重新选择。')
+            used.add(item)
+        if pair==[None,None]:del pool['equipment'][hero]
+
+def apply_squad(db,uid,data):
+    from mail_config import Problem
+    from copy import deepcopy
+    source,target=data.get('source'),data.get('target')
+    if any(type(i) is not int or i not in range(5) for i in (source,target)):raise Problem('请选择有效的推荐队和目标队伍。')
+    pool,names=personal(db,uid,True)
+    plan=team_ai.manage(db,uid,dict(action='get',id=data.get('id')))
+    if source>=len(plan['teams']):raise Problem('找不到对应的推荐队。')
+    rec=plan['teams'][source];rows=rec['members'];ids=[r['hero'] for r in rows]
+    if len(ids)!=3 or len(set(ids))!=3:raise Problem('该历史方案的队伍不完整。')
+    if any(str(i) not in pool['heroes'] for i in ids):raise Problem('有武将已不在个人武将池，请先添加。')
+    pairs={str(r['hero']):r['items'] for r in rows}
+    taken={i for pair in pairs.values() for i in pair}
+    if any(str(i) not in pool['items'] for i in taken):raise Problem('有宝物已不在个人宝物库，请先添加。')
+    teams=deepcopy(pool['teams']);old=teams[target];warnings=[]
+    if plan.get('excludeDeployed'):
+        deployed,items,kits=team_ai.deployed_resources(pool)
+        if any(old['members']):raise Problem('已排除在队资源，请选择空队保存。')
+        if deployed.intersection(map(str,ids)):raise Problem('方案中的武将已入队，请重新生成。')
+        if items.intersection(map(str,taken)):raise Problem('方案中的宝物已被在队武将佩戴，请重新生成。')
+        if any(ref['key'] in kits for row in rows for ref in row.get('kit',{}).values() if ref):
+            raise Problem('方案中的战具或坐骑已被在队武将佩戴，请重新生成。')
+    if any(old['members']):warnings.append('替换原队：'+'、'.join(names[str(i)] for i in old['members'] if i))
+    for j,team in enumerate(teams):
+        if j==target:continue
+        moved=[i for i in team['members'] if i in ids]
+        if moved:
+            warnings.append(f'从第 {j+1} 队调入：'+'、'.join(names[str(i)] for i in moved))
+            team['members']=[None if i in ids else i for i in team['members']]
+    shape=next((int(k) for k,v in ARMY['shapes'].items() if v['name']==rec.get('shape')),old.get('shape') or 15501)
+    troop=next((int(k) for k,v in ARMY['troops'].items() if v['name']==rec.get('troop')),old.get('troop',0))
+    team={'level':old['level'],'members':ids,'shape':shape,'troop':troop}
+    if shape==(old.get('shape') or 15501) and old.get('stones'):team['stones']=old['stones']
+    eye_ids=ARMY['shapes'][str(shape)]['defaultEyes']
+    eyes=[('左前','中前','右前','左后','中后','右后')[i-1] for i in eye_ids]
+    if all(r.get('eye') in eyes for r in rows):team['positions']=[eyes.index(r['eye']) for r in rows]
+    elif not rec.get('shape'):
+        team['positions']=old.get('positions',[0,1,2]);warnings.append('旧方案无阵型数据，沿用目标队伍阵型与兵种。')
+    teams[target]=team
+    gear=deepcopy(pool['equipment']);item_names=dict(db.execute('SELECT id,name FROM treasures'))
+    for hero,pair in list(gear.items()):
+        if hero in pairs:continue
+        moved=[i for i in pair if i in taken]
+        if moved:
+            warnings.append('从'+names[hero]+'调入：'+'、'.join(item_names[i] for i in moved))
+            gear[hero]=[None if i in taken else i for i in pair]
+    gear.update(pairs)
+    pool.update(teams=teams,equipment=gear)
+    squad_gear.apply(pool,rows,names,warnings)
+    assign_levels(pool)
+    base={str(i):(q,name) for i,q,name in db.execute("SELECT id,(body->'byQuality'->0->>'quality')::int,name FROM heroes WHERE body->>'isUnlock'='true'")}
+    check_equipment(pool,base)
+    if any(str(i) not in base for i in ids):raise Problem('该队包含当前不可用武将。')
+    note={'id':data['id'],'source':source,'team':rec,'cap':plan['cap'],'preference':plan.get('preference',''),'elite':plan.get('elite',True),
+          'levels':{str(i):plan['levels'][str(i)] for i in taken},'formation':team,'equipment':pairs,'excludeDeployed':plan.get('excludeDeployed',False)}
+    pool['teamNotes'][str(target)]=note
+    if data.get('action')=='preview':return {'warnings':warnings,'level':team['level'],'heroes':[names[str(i)] for i in ids]}
+    db.execute('UPDATE players SET formations=%s,equipment=%s,team_notes=%s,kit_library=%s,hero_kit=%s WHERE id=%s',(Jsonb(teams),Jsonb(gear),Jsonb(pool['teamNotes']),Jsonb(pool['kitLibrary']),Jsonb(pool['heroKit']),uid))
+    return available_pool(db,pool)
+
+def change_pool(db,data,uid):
+    pool,ids=personal(db,uid,True)
+    previous=pool['training'].copy()
+    if not isinstance(data,dict) or data.get('kind') not in ('heroes','items','training','teams','research','equipment','tacit','tacticSlots','heroKit','kitLibrary','treasureStars','treasureQuality'):raise ValueError()
+    kind=data['kind'];changes=data.get('changes')
+    if not isinstance(changes,dict) or not changes:raise ValueError()
+    base={str(i):(q,name) for i,q,name in db.execute("SELECT id,(body->'byQuality'->0->>'quality')::int,name FROM heroes WHERE body->>'isUnlock'='true'")}
+    limits={i:1 for i in base} if kind=='heroes' else {str(i):n for i,n in db.execute('SELECT id,jsonb_array_length(levels) FROM treasure_levels')}
+    if kind=='kitLibrary':
+        hero_kit.update_library(pool,changes,base)
+        db.execute('UPDATE players SET kit_library=%s,hero_kit=%s WHERE id=%s',(Jsonb(pool['kitLibrary']),Jsonb(pool['heroKit']),uid))
+        return available_pool(db,pool)
+    for i,n in changes.items():
+        if kind=='treasureQuality':
+            from mail_config import Problem
+            if i not in pool['items'] or i not in team_ai.TREASURE_ORANGE or type(n) is not int:
+                raise Problem('仅可为已收藏的可进阶宝物切换品质。')
+            initial=ARMY['treasureRules']['items'][i]['quality']
+            if n!=initial and i not in team_ai.TREASURE_UPGRADES.get(n,{}):
+                raise Problem('该宝物不支持所选品质。')
+            if pool['treasureQuality'].get(i,initial)!=n:
+                if n!=initial:pool['treasureQuality'][i]=n
+                else:pool['treasureQuality'].pop(i,None)
+                pool['treasureStars'].pop('i'+i,None)
+            continue
+        if kind=='treasureStars':
+            from mail_config import Problem
+            key=i[1:]
+            if not i.startswith('i') or key not in pool['items']:raise Problem('仅已收藏的自由宝物可以设置星级。')
+            quality=pool['treasureQuality'].get(key,ARMY['treasureRules']['items'][key]['quality'])
+            if type(n) is not int or not 0<=n<=quality+1:raise Problem('宝物星级超出当前品质上限。')
+            if n:pool['treasureStars'][i]=n
+            else:pool['treasureStars'].pop(i,None)
+            continue
+        if kind=='heroKit':
+            if i not in pool['heroes'] or i not in base:raise ValueError()
+            if n is None or n=={}:pool['heroKit'].pop(i,None)
+            else:pool['heroKit'][i]=hero_kit.checked(n)
+            continue
+        if kind=='tacticSlots':
+            from mail_config import Problem
+            if i not in pool['heroes'] or i not in base or not isinstance(n,list) or len(n)!=3:
+                raise Problem('请选择已收藏武将的三个战法槽位。')
+            hero=db.execute('SELECT body FROM heroes WHERE id=%s',(int(i),)).fetchone()[0]
+            allowed=set(hero['exclusive']+hero['common'])
+            chosen=[t for t in n if t is not None]
+            if any(type(t) is not int or t not in allowed for t in chosen) or len(set(chosen))!=len(chosen):
+                raise Problem('只能选择该武将可用且不重复的战法。')
+            if chosen:pool['tacticSlots'][i]=n
+            else:pool['tacticSlots'].pop(i,None)
+            continue
+        if kind=='tacit':
+            from mail_config import Problem
+            if i not in ('0','1','2','3','4') or not isinstance(n,dict):raise ValueError()
+            present={str(v) for v in pool['teams'][int(i)]['members'] if v is not None}
+            if set(n)!=present:raise Problem('上阵名单已改变，请刷新后重新设置默契。')
+            if any(type(v) is not int or not 0<=v<=100 for v in n.values()):raise Problem('默契必须为 0～100 的整数。')
+            pool['tacit'].setdefault(i,{}).update(n)
+            continue
+        if kind=='equipment':
+            if i not in pool['heroes'] or i not in base:raise ValueError()
+            pool['equipment'][i]=n
+            continue
+        if kind=='research':
+            if i not in ('1','2','3','4','totem魏','totem蜀','totem吴','totem群') and i not in stat_tech.RULES:raise ValueError()
+            maximum=stat_tech.RULES[i]['maxLv'] if i in stat_tech.RULES else 10
+            if type(n) is not int or not 0<=n<=maximum:raise ValueError()
+            pool['research'][i]=n
+            continue
+        if kind=='teams':
+            if i not in ('0','1','2','3','4'):raise ValueError()
+            pool['teams'][int(i)]=n
+            continue
+        if kind=='training':
+            if i not in pool['heroes'] or i not in base:raise ValueError()
+            if n is None:pool['training'].pop(i,None)
+            else:pool['training'][i]=n
+            continue
+        if i not in limits:raise ValueError()
+        if n is None:
+            pool[kind].pop(i,None)
+            if kind=='items':
+                pool['treasureStars'].pop('i'+i,None)
+                pool['treasureQuality'].pop(i,None)
+                for hero,pair in pool['equipment'].items():
+                    pool['equipment'][hero]=[None if str(item)==i else item for item in pair]
+            if kind=='heroes':
+                pool['tacticSlots'].pop(i,None)
+                pool['heroKit'].pop(i,None)
+                pool['equipment'].pop(i,None)
+                pool['training'].pop(i,None)
+                for team in pool['teams']:team['members']=[None if str(v)==i else v for v in team['members']]
+        elif type(n) is int and 1<=n<=limits[i]:pool[kind][i]=n
+        else:raise ValueError()
+    assign_levels(pool)
+    if any(str(i) not in base for t in pool['teams'] for i in t['members'] if i is not None):raise ValueError()
+    validate_training(available_pool(db,pool),base,previous)
+    if kind in ('treasureStars','treasureQuality','items'):
+        progress={**pool['treasureStars'],**{'q'+k:v for k,v in pool['treasureQuality'].items()}}
+        db.execute('UPDATE players SET treasure_stars=%s WHERE id=%s',(Jsonb(progress),uid))
+        if kind!='items':return available_pool(db,pool)
+    if kind in ('heroes','heroKit'):
+        for owner in changes:
+            if kind=='heroes' and changes[owner] is not None:continue
+            pending=dict(pool['heroKit'].get(owner,{}))
+            for entry in pool['kitLibrary'].values():
+                if entry['owner']!=owner:continue
+                piece=entry['piece'];slot=hero_kit.CATALOG['items'][str(piece['id'])]['kind']
+                if pending.get(slot,{}).get('id')==piece['id']:entry['piece']=pending.pop(slot)
+                else:entry['owner']=None
+            for piece in pending.values():pool['kitLibrary'][secrets.token_hex(16)]={'owner':owner,'piece':piece}
+        db.execute('UPDATE players SET hero_kit=%s,kit_library=%s WHERE id=%s',(Jsonb(pool['heroKit']),Jsonb(pool['kitLibrary']),uid))
+        if kind=='heroKit':return available_pool(db,pool)
+    if kind in ('heroes','tacticSlots'):
+        db.execute('UPDATE players SET tactic_slots=%s WHERE id=%s',(Jsonb(pool['tacticSlots']),uid))
+        if kind=='tacticSlots':return available_pool(db,pool)
+    if kind=='tacit':
+        db.execute('UPDATE players SET tacit=%s WHERE id=%s',(Jsonb(pool['tacit']),uid))
+        return available_pool(db,pool)
+    if kind in ('heroes','items','equipment'):
+        check_equipment(pool,base)
+        db.execute('UPDATE players SET equipment=%s WHERE id=%s',(Jsonb(pool['equipment']),uid))
+    if kind=='research':db.execute('UPDATE players SET research=%s WHERE id=%s',(Jsonb(pool['research']),uid))
+    db.execute('UPDATE players SET names=%s,formations=%s,item_levels=%s,training=%s WHERE id=%s',(Jsonb([ids[i] for i in pool['heroes']]),Jsonb(pool['teams']),Jsonb(pool['items']),Jsonb(pool['training']),uid))
+    return available_pool(db,pool)
+
+def catalog(db,player):
+    result=db.execute('SELECT body FROM catalog_meta WHERE id=1').fetchone()[0]
+    result['armyRules']=ARMY
+    result['heroGear']=hero_kit.CATALOG
+    result['media'].update(hero_kit.IMAGES)
+    result['media'].update(TROOP_IMAGES)
+    result['media'].update(SHAPE_MEDIA)
+    for i in range(1,5):result['media'][f'gold{i}']=f'/media/images/arm/{i}.webp'
+    for table in ('heroes','tactics','treasures'):
+        result[table]=[r[0] for r in db.execute(f'SELECT body FROM {table} ORDER BY id')]
+    result['defaultAvatarFace']=next(h['face'] for h in result['heroes'] if h['id']==10014)
+    result['heroes']=[h for h in result['heroes'] if h['isUnlock']]
+    result.update(playerName=None,isAdmin=False,personalPool={'heroes':{},'items':{}},savedRoster=[],avatarId=None,avatarOptions=[])
+    if player:
+        import mail_config
+        result['isAdmin']=mail_config.admin(db,player)
+        result['playerName']=player[1]
+        result['avatarOptions']=avatar_options(db)
+        if player[2] in result['avatarOptions']:result['avatarId']=player[2]
+        pool,ids=personal(db,player[0])
+        result['personalPool']=available_pool(db,pool)
+        result['savedRoster']=[ids[i] for i in result['personalPool']['heroes']]
+    result['treasureLevels']=dict(db.execute('SELECT id,levels FROM treasure_levels'))
+    return result
+
+class Web(BaseHTTPRequestHandler):
+    def log_message(self,*args):pass
+    def reply(self,body,kind='application/json',cache='no-store',code=200,token=None):
+        self.send_response(code);self.send_header('Content-Type',kind);self.send_header('Cache-Control',cache)
+        if token is not None:self.send_header('Set-Cookie',f'djt_session={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={604800 if token else 0}')
+        self.send_header('X-Content-Type-Options','nosniff');self.send_header('Cross-Origin-Resource-Policy','same-origin')
+        self.send_header('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+    def do_GET(self):
+        if self.headers.get('Host')!=HOST:return self.send_error(403)
+        if self.path in ('/','/index.html'):
+            template=Path('catalog.html').read_text(encoding='utf8')
+            html=template.replace('<style>/* CATALOG CSS */</style>','<link rel="stylesheet" href="/catalog.css">')
+            html=re.sub(r'<script>/\* RECORDS \*/.*?</script>','<script src="/local-catalog.js"></script>',html,flags=re.S)
+            return self.reply(html.encode(),'text/html; charset=utf-8')
+        if self.path=='/api/settings':
+            import mail_config as mail
+            with connect() as db:
+                if not mail.admin(db,current(db,self)):return self.reply(encode({'message':'仅管理员可用。'}),code=403)
+                ai={**team_ai.read(db),'keyPreview':team_ai.key_preview(db,protect)}
+                return self.reply(encode({**mail.read(db),'ai':ai}))
+        if self.path in ('/catalog.css','/catalog.js','/local-catalog.js','/pool.js','/pool.css','/settings.js','/team-ai.js','/kit-scan.js','/kit-scan.css','/drill.js','/drill.css'):
+            return self.reply(Path(self.path[1:]).read_bytes(),'text/css' if self.path.endswith('.css') else 'text/javascript; charset=utf-8')
+        if self.path=='/api/npc-guards':
+            with connect() as db:payload=encode(guard_catalog.read(db))
+            return self.reply(payload)
+        if self.path=='/api/catalog':
+            with connect() as db:body=encode(catalog(db,current(db,self)))
+            return self.reply(body)
+        if self.path in ('/media/ty_img_star01.png','/media/ty_img_star04.png'):
+            return self.reply((ASSETS/Path(self.path).name).read_bytes(),'image/png','private, max-age=86400')
+        if self.path.startswith('/media/'):
+            with connect() as db:row=db.execute('SELECT content FROM pictures WHERE url=%s',(self.path,)).fetchone()
+            if row:return self.reply(bytes(row[0]),'image/webp','private, max-age=3600')
+        self.send_error(404)
+    def stream_team(self,uid,config,plan):
+        import mail_config as mail
+        self.send_response(200)
+        self.send_header('Content-Type','application/x-ndjson; charset=utf-8')
+        self.send_header('Cache-Control','private, no-store, no-transform')
+        self.send_header('X-Accel-Buffering','no')
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('Connection','close')
+        self.close_connection=True
+        self.end_headers()
+        def emit(event,value):
+            self.wfile.write(encode({'type':event,'data':value})+b'\n')
+            self.wfile.flush()
+        try:
+            try:
+                result=team_ai.run(config,plan,protect,emit)
+                with connect() as db:team_ai.remember(db,uid,result)
+                emit('result',result)
+            except mail.Problem as exc:emit('error',str(exc))
+            except (BrokenPipeError,ConnectionResetError):return
+            except Exception:emit('error','生成中断，未能完成校验或保存草稿。请稍后重试。')
+        except OSError:return
+
+    def do_POST(self):
+        import mail_config as mail
+        if self.path in ('/api/kit-scan','/api/kit-import'):
+            if self.headers.get('Host')!=HOST or self.headers.get('Origin')!=ORIGIN or self.headers.get_content_type()!='application/json':return self.send_error(403)
+            scanning=self.path=='/api/kit-scan'
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0<length<=(12*1024*1024 if scanning else 256*1024):raise mail.Problem('图片或导入数据过大，请分批操作。')
+                with connect() as db:
+                    who=current(db,self)
+                    if not who:return self.reply(encode({'message':'请先登录。'}),code=401)
+                data=json.loads(self.rfile.read(length))
+                if not isinstance(data,dict) or data.get('account')!=who[1]:return self.reply(encode({'message':'账号已切换，请刷新。'}),code=409)
+                with connect() as db:
+                    if current(db,self)!=who:raise mail.Problem('登录状态已变化，请刷新。')
+                    if scanning:config=kit_scan.config(db)
+                    else:
+                        existing,_=personal(db,who[0],True)
+                        changes=kit_scan.import_changes(data,existing)
+                        result=change_pool(db,{'kind':'kitLibrary','changes':changes},who[0])
+                if scanning:
+                    with team_ai.one_request(who[0]):result=kit_scan.recognize(config,data,protect)
+                return self.reply(encode(result))
+            except mail.Problem as exc:return self.reply(encode({'message':str(exc)}),code=400)
+            except (ValueError,KeyError,TypeError,AttributeError,IndexError):return self.reply(encode({'message':'无法解析图片或识别结果，请检查图片和模型的识图能力。'}),code=400)
+        if self.headers.get('Host')!=HOST or self.headers.get('Origin')!=ORIGIN or self.path not in ('/api/roster','/api/pool','/api/register','/api/login','/api/logout','/api/avatar','/api/settings','/api/send-code','/api/team-ai','/api/test-ai','/api/ai-models','/api/reveal-ai-key','/api/plans') or self.headers.get_content_type()!='application/json':return self.send_error(403)
+        try:
+            n=int(self.headers.get('Content-Length','0'))
+            if not 0<n<=16384:raise ValueError()
+            data=json.loads(self.rfile.read(n))
+            if not isinstance(data,dict):raise ValueError()
+            if self.path in ('/api/team-ai','/api/test-ai','/api/ai-models'):
+                test=self.path=='/api/test-ai'
+                listing=self.path=='/api/ai-models'
+                with connect() as db:
+                    who=current(db,self)
+                    if not who:return self.reply(encode({'message':'请先登录。'}),code=401)
+                    if who[1]!=data.get('account'):return self.reply(encode({'message':'账号已切换，请刷新。'}),code=409)
+                    if (test or listing) and not mail.admin(db,who):return self.reply(encode({'message':'仅管理员可用。'}),code=403)
+                    if listing:request=team_ai.model_request(db,data,protect)
+                    elif test and 'endpoint' in data:config,plan=team_ai.test_config(db,data,protect)
+                    else:config,plan=team_ai.prepare(db,None if test else available_pool(db,personal(db,who[0])[0]),data,test)
+                if not test and not listing and data.get('preview') is True:
+                    return self.reply(encode(team_ai.prompt_for(plan)))
+                with team_ai.one_request(who[0]):
+                    if not test and not listing and data.get('stream') is True:
+                        return self.stream_team(who[0],config,plan)
+                    result=team_ai.list_models(request) if listing else team_ai.run(config,plan,protect)
+                if not listing and not test:
+                    with connect() as db:team_ai.remember(db,who[0],result)
+                return self.reply(encode(result))
+            if self.path=='/api/send-code':
+                with connect() as db:mail.request_code(db,data,protect)
+                return self.reply(encode({'message':'验证码已发送，10 分钟内有效。'}))
+            if self.path in ('/api/register','/api/login','/api/logout'):
+                with connect() as db:status,result,token=sign_in(db,self,data)
+                return self.reply(encode(result),code=status,token=token)
+            with connect() as db:
+                who=current(db,self)
+                if not who:return self.reply(encode({'message':'请先登录'}),code=401)
+                if data.get('account')!=who[1]:return self.reply(encode({'message':'账号已切换，请刷新页面'}),code=409)
+                if self.path=='/api/reveal-ai-key':
+                    if not mail.admin(db,who):return self.reply(encode({'message':'仅管理员可查看密钥。'}),code=403)
+                    return self.reply(encode({'key':team_ai.stored_key(db,protect)}),cache='private, no-store')
+                if self.path=='/api/plans':
+                    if data.get('action') in ('apply','preview'):result=apply_squad(db,who[0],data)
+                    else:result=team_ai.manage(db,who[0],data)
+                elif self.path in ('/api/settings','/api/test-mail'):
+                    if not mail.admin(db,who,True):return self.reply(encode({'message':'仅管理员可用。'}),code=403)
+                    if self.path=='/api/settings':
+                        result=mail.save(db,who,data,protect)
+                        if 'ai' in data:team_ai.save(db,data['ai'],protect)
+                        if result['isAdmin']:result['keyPreview']=team_ai.key_preview(db,protect)
+                    else:
+                        mail.send(db,who[1],'点将台 · 发信测试','本次测试邮件由你在点将台的系统配置中发起。',protect)
+                        result={'message':'已向当前管理员邮箱发送测试邮件。'}
+                elif self.path=='/api/avatar':
+                    avatar=data['avatarId']
+                    if avatar is not None and (type(avatar) is not int or avatar not in avatar_options(db)):
+                        return self.reply(encode({'message':'请选择可用的武将头像。'}),code=400)
+                    db.execute('UPDATE players SET avatar_id=%s WHERE id=%s',(avatar,who[0]))
+                    result={'avatarId':avatar}
+                elif self.path=='/api/pool':result=change_pool(db,data,who[0])
+                else:
+                    names=data['names']
+                    if not isinstance(names,list) or not all(isinstance(s,str) for s in names):raise ValueError()
+                    pool,ids=personal(db,who[0],True)
+                    wanted={s.replace('马云禄','马云騄') for s in names}
+                    candidates=available_pool(db,{'heroes':ids})['heroes']
+                    changes={i:1 for i,name in candidates.items() if name in wanted and i not in pool['heroes']}
+                    if changes:pool=change_pool(db,{'kind':'heroes','changes':changes},who[0])
+                    result=[ids[i] for i in pool['heroes'] if i in candidates]
+            return self.reply(encode(result))
+        except mail.Problem as exc:return self.reply(encode({'message':str(exc)}),code=400)
+        except (ValueError,KeyError,TypeError):return self.reply(encode({'message':'请求内容有误。'}),code=400)
+
+def verify():
+    def fetch(path):
+        with urllib.request.urlopen(ORIGIN+path,timeout=20) as res:return res.read()
+    html=fetch('/');assert b'/local-catalog.js' in html and b'base64,' not in html and len(html)<16000
+    data=json.loads(fetch('/api/catalog'));assert [len(data[t]) for t in ('heroes','tactics','treasures')]==[81,210,113]
+    assert all(h['isUnlock'] for h in data['heroes']) and data['defaultAvatarFace'] in data['media']
+    def check(url):
+        raw=fetch(url);assert raw[8:12]==b'WEBP' and raw==(ASSETS/url[7:]).read_bytes()
+    with ThreadPoolExecutor(5) as pool:list(pool.map(check,data['media'].values()))
+    print('Verified HTML bytes',len(html),'media',len(data['media']),'roster',len(data['savedRoster']))
+
+if __name__=='__main__':
+    mode=sys.argv[1] if len(sys.argv)>1 else 'serve'
+    if mode=='import':seed()
+    elif mode=='migrate':
+        with connect() as db:migrate_pool(db)
+    elif mode=='verify':verify()
+    elif mode=='first-admin':
+        import mail_config
+        try:
+            with connect() as db:code=mail_config.bootstrap(db)
+            print('首位管理员一次性注册码（10 分钟内有效）：',code)
+        except mail_config.Problem as e:print(e)
+    elif mode=='serve':
+        with connect() as db:
+            accounts(db)
+            install_treasure_stars(db)
+        ThreadingHTTPServer(('127.0.0.1',PORT),Web).serve_forever()

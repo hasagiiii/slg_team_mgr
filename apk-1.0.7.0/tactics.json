@@ -1,0 +1,2358 @@
+[
+  {
+    "id": 12001,
+    "name": "横槊赋诗",
+    "effect": "自带宝物增加属性效果提高20%，战斗首回合开始时自身获得避祸状态，但无法造成援护，持续3回合。",
+    "grade": "橙",
+    "owners": [
+      10001
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12002,
+    "name": "十胜十败",
+    "effect": "控制状态下的敌方部队受到的伤害提高4%；主动阶段行动前使随机敌方部队（优先未添加）陷入随机持续伤害状态，持续1回合。",
+    "grade": "橙",
+    "owners": [
+      10002
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12003,
+    "name": "指洛为誓",
+    "effect": "第5回合结束驱散敌我全体负面状态，每清除一个状态对随机目标发动一次智力攻击（伤害率50%，受智力影响）并附带50%的兵力策反。",
+    "grade": "橙",
+    "owners": [
+      10003
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12004,
+    "name": "拔矢啖睛",
+    "effect": "自带宝物释放时如果统率高于目标，造成的增伤减少状态改为25%(受武力影响）。",
+    "grade": "橙",
+    "owners": [
+      10004
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12005,
+    "name": "持正守节",
+    "effect": "队伍获得阵营加成改变效果：当队伍已有至少两个魏阵营，获得阵营加成时可以把任意其他阵营当作魏阵营，且该部队增伤增加6.6%。",
+    "grade": "橙",
+    "owners": [
+      10005
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12006,
+    "name": "福泽三军",
+    "effect": "每回合结束时恢复随机队友兵力（恢复率75%，受统率影响，额外受已损兵力比加成）。",
+    "grade": "橙",
+    "owners": [
+      10006
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12007,
+    "name": "逐虎过涧",
+    "effect": "友方部队被击溃时使随机2支敌方部队陷入1回合震慑状态和2回合溃逃状态，每场战斗最多触发1次。",
+    "grade": "橙",
+    "owners": [
+      10007
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12008,
+    "name": "勇者得前",
+    "effect": "我方部队受到持续伤害状态降低65%，自身每回合开始有100%几率获得1层破势状态。",
+    "grade": "橙",
+    "owners": [
+      10008
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12009,
+    "name": "千里袭人",
+    "effect": "连击增加50%，自带宝物伤害系数降低50%。",
+    "grade": "橙",
+    "owners": [
+      10009
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12010,
+    "name": "倒拖蛮牛",
+    "effect": "每回合首次造成技能伤害时，当次暴击增加20%，暴击伤害增加36%。",
+    "grade": "橙",
+    "owners": [
+      10010
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12011,
+    "name": "讨暴坚垒",
+    "effect": "受到处于挑衅状态的目标伤害减少33%。",
+    "grade": "橙",
+    "owners": [
+      10011
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12012,
+    "name": "积谷强兵",
+    "effect": "战斗首回合开始时使敌方陷入18%增伤减少状态，持续2回合，但每回合屯田状态会额外减少1层。",
+    "grade": "橙",
+    "owners": [
+      10012
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12015,
+    "name": "櫜弓戢戈",
+    "effect": "每回合开始时，若自身未携带任何增益状态，则获得27%增伤增加状态，持续1回合。",
+    "grade": "橙",
+    "owners": [
+      10015
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12016,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12017,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12018,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12019,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12020,
+    "name": "相夫教子",
+    "effect": "自带宝物为我方（前3回合优先锁定司马懿）恢复兵力时，自身当次施疗增加33%，目标获得6%免伤增加状态，持续2回合。",
+    "grade": "橙",
+    "owners": [
+      10020
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12021,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12023,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12101,
+    "name": "携民渡江",
+    "effect": "施疗增加12%，偶数回合结束时转移随机队友的1个负面状态给自身。",
+    "grade": "橙",
+    "owners": [
+      10101
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12102,
+    "name": "一骑当千",
+    "effect": "造成武力伤害时当次伤害提高12%，并在第2回合开始时使全体敌方部队陷入溺水状态，持续3回合。",
+    "grade": "橙",
+    "owners": [
+      10102
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12103,
+    "name": "据水断桥",
+    "effect": "首回合开始时对敌方随机1支部队施加溃逃状态，若自身武力大于目标最高属性则额外使其陷入失策状态，否则陷入怯战状态，持续1-2回合。",
+    "grade": "橙",
+    "owners": [
+      10103
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12104,
+    "name": "铁骑突袭",
+    "effect": "普攻时造成的伤害额外增加固定值50点（提升受我方队伍最高智力值影响，对溅射有效）。",
+    "grade": "橙",
+    "owners": [
+      10104
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12105,
+    "name": "奇门遁甲",
+    "effect": "我方部队智力提高4%；队伍获得阵营加成改变效果：当队伍分别已有1个魏阵营和群阵营，获得阵营加成时将其当作蜀阵营。",
+    "grade": "橙",
+    "owners": [
+      10105
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12106,
+    "name": "龙胆银枪",
+    "effect": "首回合开始时使自身获得15%闪避状态，持续1回合；自身兵力首次低于80%/60%/30%时，额外获得2/2/3层云龙状态。",
+    "grade": "橙",
+    "owners": [
+      10106
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12107,
+    "name": "摧峰登难",
+    "effect": "自带宝物叠加增伤增加状态时，效果提高180%，且无叠加上限（不会触发自带宝物满层效果）。",
+    "grade": "橙",
+    "owners": [
+      10107
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12108,
+    "name": "剑胆琴心",
+    "effect": "自带宝物对溃逃状态下造成的伤害提高55%。",
+    "grade": "橙",
+    "owners": [
+      10108
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12109,
+    "name": "红妆武弁",
+    "effect": "第3、6回合开始行动前使武力最高的我方部队额外普攻3次。",
+    "grade": "橙",
+    "owners": [
+      10109
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12110,
+    "name": "冰心玉壶",
+    "effect": "每回合开始时，若自身处于后排，宝物受益目标援护增加25%，持续1回合。",
+    "grade": "橙",
+    "owners": [
+      10110
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12111,
+    "name": "雏凤清声",
+    "effect": "连环状态下不再附加传递伤害，而是使得目标主动宝物概率减少25%，连击率减少50%。",
+    "grade": "橙",
+    "owners": [
+      10111
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12112,
+    "name": "睹事知机",
+    "effect": "释放技能时若武力最高的友方部队处于候选目标范围内，则优先选取。",
+    "grade": "橙",
+    "owners": [
+      10112
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12115,
+    "name": "因形用权",
+    "effect": "承疗增加28%。",
+    "grade": "橙",
+    "owners": [
+      10115
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12116,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12117,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12118,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12119,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12120,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12121,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12201,
+    "name": "火舞横江",
+    "effect": "自带宝物不会造成灼烧状态，主动阶段后引爆所有敌方灼烧状态目标并分别对其发动一次智力攻击（伤害率180%，受智力影响）。",
+    "grade": "橙",
+    "owners": [
+      10201
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12202,
+    "name": "投鞭断流",
+    "effect": "每回合开始使友方部队获得10%暴击状态（受最高属性影响），持续1回合；若我方部队总兵力低于对方，则效果提高100%。",
+    "grade": "橙",
+    "owners": [
+      10202
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12203,
+    "name": "吴室雄风",
+    "effect": "我方孙姓武将部队增伤增加11%。",
+    "grade": "橙",
+    "owners": [
+      10203
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12204,
+    "name": "鹰扬虎视",
+    "effect": "自带宝物改为对优先前排所有部队发动，但伤害率降低15%。",
+    "grade": "橙",
+    "owners": [
+      10204
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12205,
+    "name": "裹甲衔枚",
+    "effect": "若战斗中首次任意部队（除自身外）被击溃，下回合结束时清除自身全部负面状态，并发动一次自带宝物（若为准备宝物则跳过准备回合）。",
+    "grade": "橙",
+    "owners": [
+      10205
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12206,
+    "name": "猎挽天狼",
+    "effect": "发动普攻前20%几率使得敌方随机1支优先前排部队陷入33%统率降低状态，不可叠加，持续1回合。",
+    "grade": "橙",
+    "owners": [
+      10206
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12207,
+    "name": "吴下阿蒙",
+    "effect": "16%的智力转换为武力，每回合对每个目标首次造成武力技能伤害时武力暴击增加50%（受武力影响）。",
+    "grade": "橙",
+    "owners": [
+      10207
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12208,
+    "name": "不惜躯命",
+    "effect": "自带宝物施加的抵御状态失效时，恢复随机友方部队兵力（恢复率32%，受统率影响）。",
+    "grade": "橙",
+    "owners": [
+      10208
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12209,
+    "name": "鹗视乌林",
+    "effect": "每回合开始有80%几率使伤兵最多的我方部队获得1层抵御，持续1回合。",
+    "grade": "橙",
+    "owners": [
+      10209
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12210,
+    "name": "陆拔山岳",
+    "effect": "每回合开始时使处于持续伤害状态下的敌方部队陷入26%免伤减少状态，持续1回合，但会扣除自身6%当前兵力。",
+    "grade": "橙",
+    "owners": [
+      10210
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12211,
+    "name": "后勇勃发",
+    "effect": "进入战斗后增加相当于自身10%统率的武力。",
+    "grade": "橙",
+    "owners": [
+      10211
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12212,
+    "name": "匡谬正俗",
+    "effect": "主动阶段行动前若当前回合未受到伤害，则获得35%施疗增加状态，持续1回合。",
+    "grade": "橙",
+    "owners": [
+      10212
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12213,
+    "name": "明珠步障",
+    "effect": "自带宝物触发夺取时，若目标为异性，夺取效果提高80%，并获得10%武力暴击状态，持续1回合。",
+    "grade": "橙",
+    "owners": [
+      10213
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12214,
+    "name": "春树暮云",
+    "effect": "自身免伤增加15%（受智力影响），自带宝物不再准备而是立即释放，但不再造成伤害。",
+    "grade": "橙",
+    "owners": [
+      10214
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12215,
+    "name": "流绪微梦",
+    "effect": "受到男性伤害降低13%(受智力影响）。",
+    "grade": "橙",
+    "owners": [
+      10215
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12217,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12218,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12219,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12220,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12221,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12222,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12301,
+    "name": "荧惑守心",
+    "effect": "无法造成妖术状态，蛊惑状态提高80%。",
+    "grade": "橙",
+    "owners": [
+      10301
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12302,
+    "name": "布衣之雄",
+    "effect": "我方部队兵力招降和兵力策反增加5%；队伍获得阵营加成改变效果：3个武将阵营不同时，获得相同阵营80%加成效果。",
+    "grade": "橙",
+    "owners": [
+      10302
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12304,
+    "name": "阴枭桀策",
+    "effect": "偶数回合分别对已处于持续伤害下的敌方部队发动一次智力攻击（伤害率90%，受到智力影响）。",
+    "grade": "橙",
+    "owners": [
+      10304
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12305,
+    "name": "驱雷役电",
+    "effect": "智力和统率增加13点，偶数回合行动开始对随机未处于妖术状态下的目标挂载妖术状态1回合。",
+    "grade": "橙",
+    "owners": [
+      10305
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12307,
+    "name": "弓锐箭疾",
+    "effect": "我方队伍兵种为弓兵时，自身武力暴击增加7.6%，自带宝物闪避效果提高至35%。",
+    "grade": "橙",
+    "owners": [
+      10307
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12308,
+    "name": "折槊盈衿",
+    "effect": "友方部队每回合首次施加持续伤害状态后，自身获得4%免伤增加状态，持续2回合。",
+    "grade": "橙",
+    "owners": [
+      10308
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12309,
+    "name": "刚猛破敌",
+    "effect": "增伤增加22%，但自带宝物主动概率减少10%。",
+    "grade": "橙",
+    "owners": [
+      10309
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12310,
+    "name": "仁心博采",
+    "effect": "自身每发动一次兵力恢复后，受到治疗的部队有24%几率获得18点最高属性增加状态，持续2回合。",
+    "grade": "橙",
+    "owners": [
+      10310
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12311,
+    "name": "形兵之极",
+    "effect": "我方武将处于陷阵状态时武力和统率增加，增加值相当于高顺自身6%的对应属性。",
+    "grade": "橙",
+    "owners": [
+      10311
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12312,
+    "name": "祈禳之术",
+    "effect": "每回合开始检测，每存在一个处于妖术状态下的部队（不分敌我），自身获得8%免伤增加状态，持续1回合。",
+    "grade": "橙",
+    "owners": [
+      10312
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12313,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12314,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12315,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12316,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12317,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12318,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12319,
+    "name": "辕门射戟",
+    "effect": "首回合行动开始前优先锁定敌方后排随机1支部队，持续1回合，并发动1次普攻，且必定触发1次追击。",
+    "grade": "橙",
+    "owners": [
+      10319
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 12320,
+    "name": "玉碎朱砂",
+    "effect": "自身和同排随机1支男性友方部队免伤增加12%（受智力影响）。",
+    "grade": "橙",
+    "owners": [
+      10320
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 12321,
+    "name": "文音双绝",
+    "effect": "自带宝物降低属性延长1回合。",
+    "grade": "橙",
+    "owners": [
+      10321
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13001,
+    "name": "奉天令臣",
+    "effect": "我方部队反计增加6%；队伍获得阵营加成改变效果：当队伍已有至少两个群阵营，获得阵营加成时可以把自身当作群阵营。",
+    "grade": "橙",
+    "owners": [
+      10001
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13002,
+    "name": "遗计定辽",
+    "effect": "主动宝物造成的伤害提高33%，但统率和先攻减少20点。",
+    "grade": "橙",
+    "owners": [
+      10002
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13003,
+    "name": "韬晦却辱",
+    "effect": "我方任意部队携带宝物《凤凰步摇》，《闭月钗》，《巾帼素衣》，《红鸾弓》之一后，自身武力免伤增加25%，看破增加15%。",
+    "grade": "橙",
+    "owners": [
+      10003
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13004,
+    "name": "刚烈不屈",
+    "effect": "自带宝物技能伤害系数提高40%，且附加150%兵力招降，但自身无法造成任何减益状态。",
+    "grade": "橙",
+    "owners": [
+      10004
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13005,
+    "name": "机鉴先识",
+    "effect": "造成治疗时，若目标统率高于自身，则当次治疗系数提高16%。",
+    "grade": "橙",
+    "owners": [
+      10005
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13006,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13007,
+    "name": "兕虎甲兵",
+    "effect": "回合开始若自身为我方兵力最低，恢复兵力（恢复率60%，受武力影响，额外受已损兵力比加成），否则获得30%援护状态，持续1回合。",
+    "grade": "橙",
+    "owners": [
+      10007
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13008,
+    "name": "持麾若定",
+    "effect": "当被击溃时触发不溃状态，获得15%武力增伤增加状态和兵力招降状态，持续1回合。",
+    "grade": "橙",
+    "owners": [
+      10008
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13009,
+    "name": "虎步关右",
+    "effect": "无法连击，武力暴击增加60%。",
+    "grade": "橙",
+    "owners": [
+      10009
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13010,
+    "name": "虎痴咆哮",
+    "effect": "每次造成技能伤害前有40%几率先使得目标陷入11%免伤减少状态，持续2回合。",
+    "grade": "橙",
+    "owners": [
+      10010
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13011,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13012,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13015,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13016,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13017,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13018,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13019,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13020,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13021,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13023,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13101,
+    "name": "以德服人",
+    "effect": "我方全体部队获得反刃增加6%；队伍获得阵营加成改变效果：当队伍已有至少两个蜀阵营时，可以把群雄阵营当作蜀阵营。",
+    "grade": "橙",
+    "owners": [
+      10101
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13102,
+    "name": "单刀赴会",
+    "effect": "第2回合起每回合开始时，若自身不存在负面状态，则获得27%增伤增加状态，15%主动概率增加状态，持续1回合。",
+    "grade": "橙",
+    "owners": [
+      10102
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13103,
+    "name": "独退曹兵",
+    "effect": "自带宝物改为对敌方随机1支优先前排部队发动，伤害系数提高600%，当次破甲增加60%。",
+    "grade": "橙",
+    "owners": [
+      10103
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13104,
+    "name": "血战八方",
+    "effect": "自身造成武力伤害或特殊伤害时，将造成伤害的15%置换为伤兵最多的我方部队的兵力恢复，该恢复效果提升至5倍。",
+    "grade": "橙",
+    "owners": [
+      10104
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13105,
+    "name": "观星知命",
+    "effect": "增加相当于自身33%智力的统率，第3回合开始时获得满级续命状态，持续2回合。",
+    "grade": "橙",
+    "owners": [
+      10105
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13106,
+    "name": "枪出如龙",
+    "effect": "云龙状态下每层额外增加15点武力、智力和统率。",
+    "grade": "橙",
+    "owners": [
+      10106
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13107,
+    "name": "百步穿杨",
+    "effect": "对处于持续伤害状态下的目标造成的伤害提高20%。",
+    "grade": "橙",
+    "owners": [
+      10107
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13108,
+    "name": "将门武继",
+    "effect": "我方关姓武将部队增伤增加11%。",
+    "grade": "橙",
+    "owners": [
+      10108
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13109,
+    "name": "蛾眉不让",
+    "effect": "伤害目标携带持续伤害状态时，当次伤害附加46%暴击伤害。",
+    "grade": "橙",
+    "owners": [
+      10109
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13110,
+    "name": "机巧慧心",
+    "effect": "若自身处于前排，自带宝物锁定目标改为自身，每回合开始时，援护增加25%，武力免伤增加12%，持续1回合。",
+    "grade": "橙",
+    "owners": [
+      10110
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13111,
+    "name": "西川三计",
+    "effect": "自带宝物释放需要准备1回合，并在释放成功后额外对全体敌方部队发动一次智力攻击（伤害率240%，受智力影响）。",
+    "grade": "橙",
+    "owners": [
+      10111
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13112,
+    "name": "奇画策算",
+    "effect": "休整状态会清除全部负面，但自身免伤减少6%。",
+    "grade": "橙",
+    "owners": [
+      10112
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13115,
+    "name": "白毦先锋",
+    "effect": "反刃增加20%。",
+    "grade": "橙",
+    "owners": [
+      10115
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13116,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13117,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13118,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13119,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13120,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13121,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13201,
+    "name": "炬吞万军",
+    "effect": "智力增伤增加20%，自带宝物优先选取未处于灼烧状态的目标，且灼烧状态延长1回合。",
+    "grade": "橙",
+    "owners": [
+      10201
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13202,
+    "name": "孙刘之好",
+    "effect": "队伍获得阵营加成改变，当队伍已有至少两个吴阵营时，可以把蜀阵营当作吴阵营；首回合开始时我方随机1-2支部队获得1层抵御状态，持续1回合。",
+    "grade": "橙",
+    "owners": [
+      10202
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13203,
+    "name": "魂佑江东",
+    "effect": "双方阵营不存在仙人时，自身免伤增加20%，否则免伤减少10%。",
+    "grade": "橙",
+    "owners": [
+      10203
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13204,
+    "name": "神兵东驱",
+    "effect": "造成的技能伤害减少50点固定值（受已损兵力比影响），并恢复260点固定值兵力（受已损兵力比影响）。",
+    "grade": "橙",
+    "owners": [
+      10204
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13205,
+    "name": "言笑解惧",
+    "effect": "进入战斗时若存在武力大于自身的友方部队，自身增伤增加27%。",
+    "grade": "橙",
+    "owners": [
+      10205
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13206,
+    "name": "神射破谋",
+    "effect": "发动普攻后20%几率使得随机2支敌方部队陷入20%智力降低状态，持续1回合。",
+    "grade": "橙",
+    "owners": [
+      10206
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13207,
+    "name": "刮目相看",
+    "effect": "奇数回合主动阶段前将自身8%武力转换为智力，偶数回合主动阶段前使敌方分别有33%几率（受智力影响）陷入1回合受伤状态。",
+    "grade": "橙",
+    "owners": [
+      10207
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13208,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13209,
+    "name": "盟约同舟",
+    "effect": "自身免伤增加6%；队伍获得阵营加成改变效果：当队伍已有至少两个吴阵营，获得阵营加成时可以把蜀国阵营当作吴阵营。",
+    "grade": "橙",
+    "owners": [
+      10209
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13210,
+    "name": "水断虬龙",
+    "effect": "受到的伤害降低13%（受已损兵力比影响）。",
+    "grade": "橙",
+    "owners": [
+      10210
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13211,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13212,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13213,
+    "name": "凌云枭姬",
+    "effect": "对控制状态下的目标造成的伤害时武力暴击和暴击伤害增加22%。",
+    "grade": "橙",
+    "owners": [
+      10213
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13214,
+    "name": "晓风残月",
+    "effect": "自带宝物的主动概率增加5%（受智力影响），且造成的免伤减少状态延长1回合。",
+    "grade": "橙",
+    "owners": [
+      10214
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13215,
+    "name": "瑶林琼树",
+    "effect": "我方全体女性部队承疗增加10%（受智力影响）。",
+    "grade": "橙",
+    "owners": [
+      10215
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13217,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13218,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13219,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13220,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13221,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13222,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13301,
+    "name": "沸反盈天",
+    "effect": "对处于妖术状态下造成的伤害提高30%。",
+    "grade": "橙",
+    "owners": [
+      10301
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13302,
+    "name": "悍夫争命",
+    "effect": "战斗首回合开始时使敌我双方中智力高于袁绍统率的部队陷入混乱状态，持续2回合。",
+    "grade": "橙",
+    "owners": [
+      10302
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13304,
+    "name": "郿坞献计",
+    "effect": "战斗首回合开始时夺取敌方全体部队5点统率（受智力影响）附加给我方随机1支前排部队，持续到战斗结束。",
+    "grade": "橙",
+    "owners": [
+      10304
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13305,
+    "name": "黑风妖术",
+    "effect": "持续伤害状态造成的伤害提高120%。",
+    "grade": "橙",
+    "owners": [
+      10305
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13307,
+    "name": "威震边疆",
+    "effect": "我方队伍兵种为骑兵时，自身兵力招降增加12%，且每回合开始有50%几率获得必中状态，持续1回合。",
+    "grade": "橙",
+    "owners": [
+      10307
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13308,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13309,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13310,
+    "name": "悬壶济世",
+    "effect": "队伍获得阵营加成改变效果：当队伍已有至少两个群阵营，获得阵营加成时可以把任意其他阵营当作群阵营，且该队友免伤增加5%。",
+    "grade": "橙",
+    "owners": [
+      10310
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13311,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13312,
+    "name": "集军成方",
+    "effect": "受到来自先攻低于自身的敌方部队的伤害降低14%。",
+    "grade": "橙",
+    "owners": [
+      10312
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13313,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13314,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13315,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13316,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13317,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13318,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13319,
+    "name": "虎牢神威",
+    "effect": "每回合对每个敌方部队首次造成技能伤害后，自身获得17%增伤增加状态，持续1回合。",
+    "grade": "橙",
+    "owners": [
+      10319
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 13320,
+    "name": "芳魂永烈",
+    "effect": "施疗增加12%，敌我双方部队承疗增加12%。",
+    "grade": "橙",
+    "owners": [
+      10320
+    ],
+    "icon": "Textures/TacticsIcon/ZF_icon_dj"
+  },
+  {
+    "id": 13321,
+    "name": null,
+    "effect": "",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_cs"
+  },
+  {
+    "id": 14001,
+    "name": "势如强弩",
+    "effect": "处于前排时，增伤增加5.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14002,
+    "name": "激水之疾",
+    "effect": "处于后排时，增伤增加3.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14003,
+    "name": "悬权而动",
+    "effect": "对异性造成的伤害提高5.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14004,
+    "name": "决水千仞",
+    "effect": "对敌方兵力最高的部队造成的伤害提高5.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14005,
+    "name": "神兵天降",
+    "effect": "对敌方兵力最低的部队造成的伤害提高3.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14006,
+    "name": "奇正相生",
+    "effect": "对智力低于自身的敌方部队造成的伤害提高3.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14007,
+    "name": "战隆无登",
+    "effect": "对武力低于自身的敌方部队造成的伤害提高3.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14008,
+    "name": "借刀杀人",
+    "effect": "对统率低于自身的敌方部队造成的伤害提高6.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14009,
+    "name": "声东击西",
+    "effect": "对先攻低于自身的敌方部队造成的伤害提高6.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14010,
+    "name": "因粮于敌",
+    "effect": "智力提高3%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14011,
+    "name": "趁火打劫",
+    "effect": "武力提高3%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14012,
+    "name": "故布疑阵",
+    "effect": "主动宝物造成的伤害提高3.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14013,
+    "name": "龙骧虎步",
+    "effect": "追击宝物造成的伤害提高3.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14014,
+    "name": "破釜沉舟",
+    "effect": "自带宝物造成的伤害提高6.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14015,
+    "name": "背水一战",
+    "effect": "非自带宝物造成的伤害提高6.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14016,
+    "name": "节如发机",
+    "effect": "准备回合的主动宝物造成的伤害提高4.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14017,
+    "name": "绝山依谷",
+    "effect": "普攻系数增加4.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14018,
+    "name": "釜底抽薪",
+    "effect": "主动宝物概率增加2%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14019,
+    "name": "反客为主",
+    "effect": "连击增加2%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14020,
+    "name": "乘胜追击",
+    "effect": "暴击增加4.5%，暴击伤害增加4.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14021,
+    "name": "出奇制胜",
+    "effect": "看破增加3%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14022,
+    "name": "穿云裂石",
+    "effect": "破甲增加3%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14023,
+    "name": "乱军引胜",
+    "effect": "奇数回合行动时对随机敌方部队发动一次武力攻击（伤害率33%，受武力影响）。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14024,
+    "name": "四战之术",
+    "effect": "偶数回合行动时对随机敌方部队发动一次智力攻击（伤害率40%，受智力影响）。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14025,
+    "name": "百战不殆",
+    "effect": "智力增加，增加值为武力的3.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14026,
+    "name": "万象天罡",
+    "effect": "武力增加，增加值为智力的3.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14027,
+    "name": "驱虎吞狼",
+    "effect": "兵力策反增加5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14028,
+    "name": "蹈锋饮血",
+    "effect": "兵力招降增加5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14029,
+    "name": "远交近攻",
+    "effect": "兵力策反和兵力招降增加4%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14030,
+    "name": "避实击虚",
+    "effect": "增伤增加2%，免伤增加2%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14031,
+    "name": "急击勿疑",
+    "effect": "每回合首次受到伤害后50%几率对攻击者发动一次武力攻击（伤害率40%，受武力影响）。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14032,
+    "name": "上屋抽梯",
+    "effect": "每个偶数回合首次受到伤害后对攻击者这发动一次智力攻击（伤害率45%，受智力影响）。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14033,
+    "name": "假道伐虢",
+    "effect": "每个奇数回合首次受到普攻伤害后35%几率发动一次普攻。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14034,
+    "name": "析交离亲",
+    "effect": "反刃和反计增加3%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14035,
+    "name": "坚壁清野",
+    "effect": "免伤增加4%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14036,
+    "name": "暗度陈仓",
+    "effect": "承疗增加8.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14037,
+    "name": "临渊履冰",
+    "effect": "我方前排只有自身时，免伤增加5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14038,
+    "name": "金蝉脱壳",
+    "effect": "自身兵力比低于50%时，免伤增加14%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14039,
+    "name": "守而必固",
+    "effect": "自身兵力比高于65%时，免伤增加6%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14040,
+    "name": "瞒天过海",
+    "effect": "自身为后排时，免伤增加6.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14041,
+    "name": "五间之道",
+    "effect": "统率提高5.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14042,
+    "name": "隐真示假",
+    "effect": "每回合行动结束时50%几率恢复自身兵力（恢复率35%，受统率影响）。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14043,
+    "name": "合军聚众",
+    "effect": "援护增加7%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14044,
+    "name": "计攻形守",
+    "effect": "受到智力低于自身的敌方部队攻击时使其当次伤害降低4%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14045,
+    "name": "守株待兔",
+    "effect": "受到武力低于自身的敌方部队攻击时使其当次伤害降低5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14046,
+    "name": "兔起鹘落",
+    "effect": "受到先攻低于自身的敌方部队攻击时使其当次伤害降低6.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14047,
+    "name": "五谷丰登",
+    "effect": "每受到5次技能伤害使得随机敌方部队下次伤害降低22%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14048,
+    "name": "五劳七伤",
+    "effect": "每受到5次智力伤害使得随机敌方部队下次伤害降低33%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14049,
+    "name": "以战养战",
+    "effect": "随机敌方部队免伤减少6.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14050,
+    "name": "三军夺气",
+    "effect": "两个队友增伤增加2.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14051,
+    "name": "先发制人",
+    "effect": "先攻增加3.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14052,
+    "name": "奇正之变",
+    "effect": "随机两个敌方部队增伤减少2%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14053,
+    "name": "围魏救赵",
+    "effect": "处于后排时，施疗增加5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14054,
+    "name": "廓地分利",
+    "effect": "处于前排时，施疗增加7.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14055,
+    "name": "斗乱不乱",
+    "effect": "武力最高的友方部队增伤增加3.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14056,
+    "name": "不战而屈",
+    "effect": "智力最高的友方部队增伤增加3.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14057,
+    "name": "以迂为直",
+    "effect": "统率最高的友方部队免伤增加4%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14058,
+    "name": "其疾如风",
+    "effect": "先攻最低的敌方部队免伤减少8%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14059,
+    "name": "虚怀若谷",
+    "effect": "每回合首次造成治疗时施疗增加10%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14060,
+    "name": "因利制权",
+    "effect": "偶数回合行动时对随机我方部队发动一次治疗（恢复率35%，受智力影响）。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14061,
+    "name": "侵掠如火",
+    "effect": "后排随机友方部队增伤增加4%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14062,
+    "name": "其徐如林",
+    "effect": "前排随机我方部队兵力策反和兵力招降增加7.5%。",
+    "grade": "紫",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14501,
+    "name": "横扫千军",
+    "effect": "武力增伤增加2%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14502,
+    "name": "先敌而谋",
+    "effect": "智力增伤增加2%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14503,
+    "name": "卷甲而趋",
+    "effect": "增伤增加2%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14504,
+    "name": "兵以诈立",
+    "effect": "智力增加5点。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14505,
+    "name": "上兵伐谋",
+    "effect": "武力增加5点。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14506,
+    "name": "兵行诡道",
+    "effect": "智力和武力增加4点。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14507,
+    "name": "二虎竞食",
+    "effect": "偶数回合武力暴击增加9%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14508,
+    "name": "六韬三略",
+    "effect": "偶数回合智力暴击增加9%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14509,
+    "name": "十面埋伏",
+    "effect": "偶数回合暴击增加7.5%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14510,
+    "name": "一呼百应",
+    "effect": "奇数回合武力暴击增加7.5%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14511,
+    "name": "七擒七纵",
+    "effect": "奇数回合智力暴击增加7.5%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14512,
+    "name": "九地之变",
+    "effect": "奇数回合暴击增加6%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14513,
+    "name": "十二诡道",
+    "effect": "偶数回合兵力招降增加7%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14514,
+    "name": "十则围之",
+    "effect": "偶数回合兵力策反增加6.5%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14515,
+    "name": "四军之利",
+    "effect": "偶数回合兵力招降和兵力策反增加5%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14516,
+    "name": "九死一生",
+    "effect": "奇数回合兵力招降增加5%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14517,
+    "name": "七步之才",
+    "effect": "奇数回合兵力策反增加5%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14518,
+    "name": "五事七计",
+    "effect": "奇数回合兵力招降和兵力策反增加4%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14519,
+    "name": "卑而骄之",
+    "effect": "反刃3%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14520,
+    "name": "以治待乱",
+    "effect": "反计3%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14521,
+    "name": "寓兵于农",
+    "effect": "受到持续性伤害减少17%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14522,
+    "name": "不动如山",
+    "effect": "受到普攻和追击宝物伤害减少3%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14523,
+    "name": "绝水勿迎",
+    "effect": "受到主动宝物伤害减少3.5%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14524,
+    "name": "围师遗阙",
+    "effect": "统率增加7点。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14525,
+    "name": "难知如阴",
+    "effect": "武力免伤增加4%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14526,
+    "name": "千仞之山",
+    "effect": "智力免伤增加4%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14527,
+    "name": "饵兵勿食",
+    "effect": "自身兵力比低于50%时承疗增加16%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14528,
+    "name": "绝地无留",
+    "effect": "每回合开始，若自身兵力比高于60%，6%几率援护队友。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14529,
+    "name": "高陵勿向",
+    "effect": "奇数回合行动结束时恢复自身兵力（恢复率15%，受到统率影响）。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14530,
+    "name": "四面楚歌",
+    "effect": "偶数回合免伤增加4.5%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14531,
+    "name": "穷寇勿迫",
+    "effect": "奇数回合免伤增加4%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14532,
+    "name": "动如雷震",
+    "effect": "先攻增加5点。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14533,
+    "name": "盈而勿从",
+    "effect": "造成治疗时目标兵力高于60%治疗效果增加8%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14534,
+    "name": "以利而动",
+    "effect": "造成治疗时目标兵力低于40%治疗效果增加18%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14535,
+    "name": "以碫投卵",
+    "effect": "武力最高的敌方部队增伤减少1.5%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14536,
+    "name": "形圆不败",
+    "effect": "智力最高的敌方部队增伤减少1.5%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14537,
+    "name": "陈兵纵横",
+    "effect": "统率最高的敌方部队免伤减少3%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14538,
+    "name": "佯北勿从",
+    "effect": "目标为前排时，施疗增加4%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty2"
+  },
+  {
+    "id": 14539,
+    "name": "归师勿遏",
+    "effect": "目标为后排时，施疗增加3%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14540,
+    "name": "兵不血刃",
+    "effect": "随机队友兵力策反和兵力招降增加4.5%。",
+    "grade": "蓝",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14601,
+    "name": "勠力同心",
+    "effect": "第4回合开始，若我方部队总兵力低于对方总兵力，则全体获得镇定状态、麻沸状态，持续2回合。",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty3"
+  },
+  {
+    "id": 14602,
+    "name": "戎马一生",
+    "effect": "对与自身阵营不同的部队造成伤害时，当次破甲增加18%。",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14603,
+    "name": "奋身捍主",
+    "effect": "自身免伤增加5%；自带宝物获得盾甲时，有30%几率（受已损失兵力比影响）额外对伤兵最多的我方部队执行一次。",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14604,
+    "name": "终无挠辞",
+    "effect": "受到武力或智力伤害后，16%几率使自身获得随机1种免疫状态，持续1回合。",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14605,
+    "name": "策定五溪",
+    "effect": "自带宝物发动后对处于减益状态的敌方部队发动1次智力攻击（伤害率62%，受智力影响。",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14606,
+    "name": "非义不言",
+    "effect": "自带宝物发动后使治疗目标获得55%援护状态，持续1回合。",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14607,
+    "name": "请缨先锋",
+    "effect": "每回合结束前，若自身未处于控制状态对兵力比最低的敌方部队发动1-2次武力攻击（伤害率66%，受武力影响）。",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14608,
+    "name": "忠孝节义",
+    "effect": "每有1支我方部队处于控制状态下，每回合结束前自身对兵力比最低的敌方部队发动1次武力攻击（伤害率66%，受武力影响）。",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14609,
+    "name": "汉中自守",
+    "effect": "普攻后有25%几率使目标陷入36%承疗减少状态，持续2回合。",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  },
+  {
+    "id": 14610,
+    "name": "剽捍捷速",
+    "effect": "自带宝物造成伤害后，若目标已处于妖术状态或控制状态下，则恢复自身兵力（恢复率105%，受武力影响）。",
+    "grade": "橙",
+    "owners": [],
+    "icon": "Textures/TacticsIcon/ZF_icon_ty1"
+  }
+]

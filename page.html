@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>点将台 · 新三国：荣耀再起</title><style>/* CSS */</style></head>
+<body>
+<header><div class="wrap bar"><div class="seal">令</div><div><h1>点将台</h1><small>新三国：荣耀再起</small></div><nav><button data-tab="board" class="active">多队配将</button><button data-tab="book">武将库</button><button data-tab="battle">兵种预演</button></nav><span class="version">本地版  ·  0.1</span></div></header>
+<main class="wrap">
+<section id="board">
+<div class="heading"><div><h2>共存方案</h2><p id="summary"></p></div><button id="save">保存方案</button></div>
+<div class="panel controls"><label>目标队数<select id="count"></select></label><label>单队御值上限<select id="cap"><option>18</option><option>17</option><option>16</option><option>15</option></select></label><label>搭配偏好<select id="mode"><option value="balanced">阵营与兵种均衡</option><option value="camp">同阵营优先</option><option value="arms">同兵种优先</option></select></label><button id="generate" class="primary">自动配将</button></div>
+<p id="notice" role="status"></p><div id="teams"></div>
+<p>点击头像换将，锁定整队后可重新分配其他人选。方案只比较阵营与共同兵种，御值仅作上限。</p>
+<div id="saved"></div>
+</section>
+<section id="book" hidden><div class="heading"><div><h2>武将库 <small id="found"></small></h2><p>点击卡片排除或恢复武将，下次自动配将时生效。锁定队伍中的武将需先解锁。</p></div><button id="all">全部可用</button></div>
+<div class="filters"><input type="search" id="search" placeholder="搜索武将姓名" aria-label="搜索武将姓名"><select aria-label="阵营" id="camp"><option value="">全部阵营</option><option>魏</option><option>蜀</option><option>吴</option><option>群</option></select><select id="arm" aria-label="兵种"><option value="">全部兵种</option><option value="p">枪兵</option><option value="c">骑兵</option><option value="s">盾兵</option><option value="b">弓兵</option></select></div>
+<div id="cards" class="cards"></div><p>兵种按截图图标初识别，保留原图标颜色，金色暂不计额外加成。</p></section>
+<section id="battle" hidden><div class="heading"><div><h2>兵种预演</h2><p>选择两支队伍，切换每名武将的兵种，比较九种对位。</p></div></div><div class="panel" id="versus"></div>
+<p>枪克骑 · 骑克盾 · 盾克弓 · 弓克枪　｜　<a href="https://www.taptap.cn/moment/832691919590002447" target="_blank" rel="noopener noreferrer">参考：配队攻略 PVP 篇</a></p><p>这里只比较兵种关系。尚未计入战法、宝武、属性和站位，不推算伤害或胜率。</p></section>
+<footer>点将台　/　武将数据来自本地截图　·　方案保存在当前浏览器</footer>
+</main>
+<dialog id="picker"><div class="heading"><h2 id="pickTitle"></h2><button id="close">关闭</button></div><p>点击其他队伍的武将可互换位置。已锁定、排除或超御的人选不可选。</p><div id="choices" class="cards"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script>/* DATA */
+/* UI */</script></body></html>

@@ -1,0 +1,10 @@
+.scratch/
+.pg-local/
+__pycache__/
+*.py[cod]
+*.dpapi
+.env
+.env.*
+*.log
+node_modules/
+restored.png

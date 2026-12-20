@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>点将台 · 武将名册｜新三国：荣耀再起</title><style>/* CATALOG CSS */</style><link href="/pool.css" rel="stylesheet"></head>
+<body><header><div class="wrap bar"><span class="seal">令</span><div><h1>点将台</h1><small>新三国：荣耀再起</small></div><nav aria-label="资料库"><button id="heroTab" aria-pressed="true">武将名册</button><button id="tacticTab" aria-pressed="false">战法库</button><button id="itemTab" aria-pressed="false">宝物库</button></nav><span id="version"></span></div></header>
+<main class="wrap"><section id="roster"><div class="title"><h2>武将名册 <small id="total"></small></h2><div id="counts"></div></div>
+<div class="filters"><input type="search" id="query" placeholder="搜索武将、宝物或战法" aria-label="搜索武将、宝物或战法"><select id="camp" aria-label="阵营"><option value="">全部阵营</option><option>魏</option><option>蜀</option><option>吴</option><option>群</option><option>汉</option></select><select id="cost" aria-label="初始御值"><option value="">全部御值</option></select><select id="grade" aria-label="初始品质"><option value="">全部品质</option><option>名将</option><option>上将</option><option>良将</option></select><div id="arm" role="group" aria-label="兵种筛选"></div><button id="reset" class="primary">重置筛选</button></div>
+<div class="line"><div><b id="found" role="status"></b><p id="progress"></p></div><div class="inventory"><select id="missing" aria-label="按资料状态筛选"><option value="">全部资料状态</option><option value="itemEffect">缺宝物效果</option><option value="tacticEffect">缺战法效果</option><option value="none">无专属战法池</option><option value="full">配置齐全</option></select><select id="ownership" aria-label="武将范围"><option value="">全部武将</option><option value="owned">我的武将</option></select><button id="editOwned" aria-pressed="false">选择已有武将</button></div></div>
+<p id="selectionHint" hidden>点击卡片选择或取消，选中的姓名栏为绿色。点击「完成」后可查看详情。</p><p id="storageHint" hidden role="status">浏览器无法保存名单，本次选择仅在当前页面有效。</p>
+<div id="grid"></div><p id="empty" hidden></p><footer>御值与属性按初始品质显示</footer></section>
+<section id="library" hidden><div class="title"><h2><span id="libTitle">战法库</span> <small id="tacticCount" role="status"></small></h2></div>
+<div class="filters"><input id="tacticName" type="search" placeholder="搜索战法或专属武将" aria-label="搜索资料"><select id="tacticType" aria-label="归属"></select><button class="primary" id="clearTactics">重置筛选</button></div>
+<div id="tacticGrid"></div><p id="tacticEmpty" hidden>没有匹配的条目，请调整筛选条件。</p></section></main>
+<section class="wrap" id="mine" hidden>
+ <div class="title"><h2>我的收藏</h2><div class="poolTabs"><button id="myHeroes">武将池</button><button id="myItems">宝物库</button><button id="myMounts">坐骑库</button><button id="myWeapons">战具库</button></div></div>
+ <div class="filters"><input id="poolQuery" type="search" aria-label="搜索个人收藏" placeholder="搜索已选名称"><button id="poolAdd" class="primary">添加武将</button></div>
+ <div class="line"><div class="poolTabs"><button type="button" id="poolCheck">全选当前列表</button><button type="button" id="clearPicked" hidden>取消选择</button></div><div class="batch"><span id="poolSelected"></span><select id="batchLevel" aria-label="批量等级"></select><button id="applyLevel">批量设置</button></div></div>
+ <div id="poolRows"></div><p id="poolHint"></p>
+</section>
+<div id="poolStatus" role="status" hidden></div>
+<dialog id="viewer" aria-labelledby="who"><div class="top"><h3 id="who"></h3><button id="close">关闭</button></div><div id="detail"></div></dialog>
+<dialog id="artView" aria-label="武将图片"><div id="artPane"><img id="fullArt" alt=""></div><div class="artTools"><span id="artTitle"></span><button id="zoomArt" aria-pressed="false">放大</button><button id="exitArt">返回详情</button></div></dialog>
+<style>
+#artView{background:#0c1010;overflow:hidden}
+#artPane{width:100%;height:100%;overflow:auto;overscroll-behavior:contain}
+#artPane #fullArt{display:block;cursor:zoom-in}
+#artPane.zoomed #fullArt{width:max(200%,100vh);height:200%;cursor:zoom-out}
+#artView .artTools{display:flex;gap:8px;align-items:center;position:absolute;top:12px;right:12px;border-radius:9px;padding:5px 6px 5px 14px;color:#fff6de;background:#101917db}
+#artView .artTools button{position:static;background:transparent;border-color:#fff5;color:inherit;padding:5px 9px;font-size:13px}
+#artTitle{font-size:14px;margin-right:4px}
+</style>
+<script>/* RECORDS */
+/* CATALOG JS */</script></body></html>

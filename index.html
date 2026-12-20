@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>点将台</title>
+<p>正在连接点将台。如服务未启动，请双击同目录的 start-catalog.cmd。</p>
+<a href="http://127.0.0.1:17891/">打开点将台</a>
+<script>
+const root='http://127.0.0.1:17891/';
+let previous=[];
+try{previous=JSON.parse(localStorage.getItem('dianjiang.owned.v1')||'[]')}catch{}
+const button=document.querySelector('a');
+if(Array.isArray(previous)&&previous.length){
+ button.textContent='合并原有的“我的武将”并打开点将台';
+ button.href=root+'#import='+encodeURIComponent(JSON.stringify(previous));
+ const skip=document.createElement('p');skip.innerHTML='<a href="http://127.0.0.1:17891/">直接进入，不合并旧名单</a>';document.body.append(skip);
+}else location.replace(root);
+</script></html>

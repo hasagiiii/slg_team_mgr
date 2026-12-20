@@ -1,0 +1,22 @@
+{
+  "孙权": {
+    "folder": "sunquan",
+    "bust": "bust.jpg",
+    "role": "辅助",
+    "fit": "均衡",
+    "level": 1,
+    "stats": [
+      ["武力",81,2.39], ["智力",87,2.31],
+      ["统率",88,2.52], ["先攻",73,2.07]
+    ],
+    "exclusiveTreasure": {
+        "name":"射虎珏","icon":"jade-detail",
+        "innate":{
+          "maxLevel":10,"type":"主动","category":"辅助","chance":50,
+          "resistLayers":2,"resistTurns":1,"buffTurns":1,
+          "intelligenceActiveBonus":5,"strengthCombo":15,"selfRecovery":85,
+          "scaling":"最高属性"
+        }
+    }
+  }
+}

@@ -1,0 +1,3261 @@
+{
+  "heroes": {
+    "10001": {
+      "card": "card/10001.webp",
+      "avatar": "avatar/10001.webp",
+      "art": "art/10001.webp",
+      "skill": "skill/10001.webp"
+    },
+    "10002": {
+      "card": "card/10002.webp",
+      "avatar": "avatar/10002.webp",
+      "art": "art/10002.webp",
+      "skill": "skill/10002.webp"
+    },
+    "10003": {
+      "card": "card/10003.webp",
+      "avatar": "avatar/10003.webp",
+      "art": "art/10003.webp",
+      "skill": "skill/10003.webp"
+    },
+    "10004": {
+      "card": "card/10004.webp",
+      "avatar": "avatar/10004.webp",
+      "art": "art/10004.webp",
+      "skill": "skill/10004.webp"
+    },
+    "10005": {
+      "card": "card/10005.webp",
+      "avatar": "avatar/10005.webp",
+      "art": "art/10005.webp",
+      "skill": "skill/10005.webp"
+    },
+    "10006": {
+      "card": "card/10006.webp",
+      "avatar": "avatar/10006.webp",
+      "art": "art/10006.webp",
+      "skill": "skill/10006.webp"
+    },
+    "10007": {
+      "card": "card/10007.webp",
+      "avatar": "avatar/10007.webp",
+      "art": "art/10007.webp",
+      "skill": "skill/10007.webp"
+    },
+    "10008": {
+      "card": "card/10008.webp",
+      "avatar": "avatar/10008.webp",
+      "art": "art/10008.webp",
+      "skill": "skill/10008.webp"
+    },
+    "10009": {
+      "card": "card/10009.webp",
+      "avatar": "avatar/10009.webp",
+      "art": "art/10009.webp",
+      "skill": "skill/10009.webp"
+    },
+    "10010": {
+      "card": "card/10010.webp",
+      "avatar": "avatar/10010.webp",
+      "art": "art/10010.webp",
+      "skill": "skill/10010.webp"
+    },
+    "10011": {
+      "card": "card/10011.webp",
+      "avatar": "avatar/10011.webp",
+      "art": "art/10011.webp",
+      "skill": "skill/10011.webp"
+    },
+    "10012": {
+      "card": "card/10012.webp",
+      "avatar": "avatar/10012.webp",
+      "art": "art/10012.webp",
+      "skill": "skill/10012.webp"
+    },
+    "10013": {
+      "card": "card/10013.webp",
+      "avatar": "avatar/10013.webp",
+      "art": null,
+      "skill": null
+    },
+    "10014": {
+      "card": "card/10014.webp",
+      "avatar": "avatar/10014.webp",
+      "art": null,
+      "skill": null
+    },
+    "10015": {
+      "card": "card/10015.webp",
+      "avatar": "avatar/10015.webp",
+      "art": "art/10015.webp",
+      "skill": "skill/10015.webp"
+    },
+    "10016": {
+      "card": "card/10016.webp",
+      "avatar": "avatar/10016.webp",
+      "art": "art/10016.webp",
+      "skill": "skill/10016.webp"
+    },
+    "10017": {
+      "card": "card/10017.webp",
+      "avatar": "avatar/10017.webp",
+      "art": "art/10017.webp",
+      "skill": "skill/10017.webp"
+    },
+    "10018": {
+      "card": "card/10018.webp",
+      "avatar": "avatar/10018.webp",
+      "art": "art/10018.webp",
+      "skill": "skill/10018.webp"
+    },
+    "10019": {
+      "card": "card/10019.webp",
+      "avatar": "avatar/10019.webp",
+      "art": "art/10019.webp",
+      "skill": "skill/10019.webp"
+    },
+    "10020": {
+      "card": "card/10020.webp",
+      "avatar": "avatar/10020.webp",
+      "art": "art/10020.webp",
+      "skill": "skill/10020.webp"
+    },
+    "10021": {
+      "card": "card/10021.webp",
+      "avatar": "avatar/10021.webp",
+      "art": null,
+      "skill": "skill/10021.webp"
+    },
+    "10022": {
+      "card": "card/10022.webp",
+      "avatar": "avatar/10022.webp",
+      "art": null,
+      "skill": null
+    },
+    "10023": {
+      "card": "card/10023.webp",
+      "avatar": "avatar/10023.webp",
+      "art": null,
+      "skill": "skill/10023.webp"
+    },
+    "10101": {
+      "card": "card/10101.webp",
+      "avatar": "avatar/10101.webp",
+      "art": "art/10101.webp",
+      "skill": "skill/10101.webp"
+    },
+    "10102": {
+      "card": "card/10102.webp",
+      "avatar": "avatar/10102.webp",
+      "art": "art/10102.webp",
+      "skill": "skill/10102.webp"
+    },
+    "10103": {
+      "card": "card/10103.webp",
+      "avatar": "avatar/10103.webp",
+      "art": "art/10103.webp",
+      "skill": "skill/10103.webp"
+    },
+    "10104": {
+      "card": "card/10104.webp",
+      "avatar": "avatar/10104.webp",
+      "art": "art/10104.webp",
+      "skill": "skill/10104.webp"
+    },
+    "10105": {
+      "card": "card/10105.webp",
+      "avatar": "avatar/10105.webp",
+      "art": "art/10105.webp",
+      "skill": "skill/10105.webp"
+    },
+    "10106": {
+      "card": "card/10106.webp",
+      "avatar": "avatar/10106.webp",
+      "art": "art/10106.webp",
+      "skill": "skill/10106.webp"
+    },
+    "10107": {
+      "card": "card/10107.webp",
+      "avatar": "avatar/10107.webp",
+      "art": "art/10107.webp",
+      "skill": "skill/10107.webp"
+    },
+    "10108": {
+      "card": "card/10108.webp",
+      "avatar": "avatar/10108.webp",
+      "art": "art/10108.webp",
+      "skill": "skill/10108.webp"
+    },
+    "10109": {
+      "card": "card/10109.webp",
+      "avatar": "avatar/10109.webp",
+      "art": "art/10109.webp",
+      "skill": "skill/10109.webp"
+    },
+    "10110": {
+      "card": "card/10110.webp",
+      "avatar": "avatar/10110.webp",
+      "art": "art/10110.webp",
+      "skill": "skill/10110.webp"
+    },
+    "10111": {
+      "card": "card/10111.webp",
+      "avatar": "avatar/10111.webp",
+      "art": "art/10111.webp",
+      "skill": "skill/10111.webp"
+    },
+    "10112": {
+      "card": "card/10112.webp",
+      "avatar": "avatar/10112.webp",
+      "art": "art/10112.webp",
+      "skill": "skill/10112.webp"
+    },
+    "10115": {
+      "card": "card/10115.webp",
+      "avatar": "avatar/10115.webp",
+      "art": "art/10115.webp",
+      "skill": "skill/10115.webp"
+    },
+    "10116": {
+      "card": "card/10116.webp",
+      "avatar": "avatar/10116.webp",
+      "art": "art/10116.webp",
+      "skill": "skill/10116.webp"
+    },
+    "10117": {
+      "card": "card/10117.webp",
+      "avatar": "avatar/10117.webp",
+      "art": null,
+      "skill": "skill/10117.webp"
+    },
+    "10118": {
+      "card": "card/10118.webp",
+      "avatar": "avatar/10118.webp",
+      "art": "art/10118.webp",
+      "skill": "skill/10118.webp"
+    },
+    "10119": {
+      "card": "card/10119.webp",
+      "avatar": "avatar/10119.webp",
+      "art": "art/10119.webp",
+      "skill": "skill/10119.webp"
+    },
+    "10120": {
+      "card": "card/10120.webp",
+      "avatar": "avatar/10120.webp",
+      "art": "art/10120.webp",
+      "skill": "skill/10120.webp"
+    },
+    "10121": {
+      "card": "card/10121.webp",
+      "avatar": "avatar/10121.webp",
+      "art": null,
+      "skill": "skill/10121.webp"
+    },
+    "10201": {
+      "card": "card/10201.webp",
+      "avatar": "avatar/10201.webp",
+      "art": "art/10201.webp",
+      "skill": "skill/10201.webp"
+    },
+    "10202": {
+      "card": "card/10202.webp",
+      "avatar": "avatar/10202.webp",
+      "art": "art/10202.webp",
+      "skill": "skill/10202.webp"
+    },
+    "10203": {
+      "card": "card/10203.webp",
+      "avatar": "avatar/10203.webp",
+      "art": "art/10203.webp",
+      "skill": "skill/10203.webp"
+    },
+    "10204": {
+      "card": "card/10204.webp",
+      "avatar": "avatar/10204.webp",
+      "art": "art/10204.webp",
+      "skill": "skill/10204.webp"
+    },
+    "10205": {
+      "card": "card/10205.webp",
+      "avatar": "avatar/10205.webp",
+      "art": "art/10205.webp",
+      "skill": "skill/10205.webp"
+    },
+    "10206": {
+      "card": "card/10206.webp",
+      "avatar": "avatar/10206.webp",
+      "art": "art/10206.webp",
+      "skill": "skill/10206.webp"
+    },
+    "10207": {
+      "card": "card/10207.webp",
+      "avatar": "avatar/10207.webp",
+      "art": "art/10207.webp",
+      "skill": "skill/10207.webp"
+    },
+    "10208": {
+      "card": "card/10208.webp",
+      "avatar": "avatar/10208.webp",
+      "art": "art/10208.webp",
+      "skill": "skill/10208.webp"
+    },
+    "10209": {
+      "card": "card/10209.webp",
+      "avatar": "avatar/10209.webp",
+      "art": "art/10209.webp",
+      "skill": "skill/10209.webp"
+    },
+    "10210": {
+      "card": "card/10210.webp",
+      "avatar": "avatar/10210.webp",
+      "art": "art/10210.webp",
+      "skill": "skill/10210.webp"
+    },
+    "10211": {
+      "card": "card/10211.webp",
+      "avatar": "avatar/10211.webp",
+      "art": "art/10211.webp",
+      "skill": "skill/10211.webp"
+    },
+    "10212": {
+      "card": "card/10212.webp",
+      "avatar": "avatar/10212.webp",
+      "art": "art/10212.webp",
+      "skill": "skill/10212.webp"
+    },
+    "10213": {
+      "card": "card/10213.webp",
+      "avatar": "avatar/10213.webp",
+      "art": "art/10213.webp",
+      "skill": "skill/10213.webp"
+    },
+    "10214": {
+      "card": "card/10214.webp",
+      "avatar": "avatar/10214.webp",
+      "art": "art/10214.webp",
+      "skill": "skill/10214.webp"
+    },
+    "10215": {
+      "card": "card/10215.webp",
+      "avatar": "avatar/10215.webp",
+      "art": "art/10215.webp",
+      "skill": "skill/10215.webp"
+    },
+    "10217": {
+      "card": "card/10217.webp",
+      "avatar": "avatar/10217.webp",
+      "art": "art/10217.webp",
+      "skill": "skill/10217.webp"
+    },
+    "10218": {
+      "card": "card/10218.webp",
+      "avatar": "avatar/10218.webp",
+      "art": "art/10218.webp",
+      "skill": "skill/10218.webp"
+    },
+    "10219": {
+      "card": "card/10219.webp",
+      "avatar": "avatar/10219.webp",
+      "art": "art/10219.webp",
+      "skill": "skill/10219.webp"
+    },
+    "10220": {
+      "card": "card/10220.webp",
+      "avatar": "avatar/10220.webp",
+      "art": "art/10220.webp",
+      "skill": "skill/10220.webp"
+    },
+    "10221": {
+      "card": "card/10221.webp",
+      "avatar": "avatar/10221.webp",
+      "art": "art/10221.webp",
+      "skill": "skill/10221.webp"
+    },
+    "10222": {
+      "card": "card/10222.webp",
+      "avatar": "avatar/10222.webp",
+      "art": "art/10222.webp",
+      "skill": "skill/10222.webp"
+    },
+    "10301": {
+      "card": "card/10301.webp",
+      "avatar": "avatar/10301.webp",
+      "art": "art/10301.webp",
+      "skill": "skill/10301.webp"
+    },
+    "10302": {
+      "card": "card/10302.webp",
+      "avatar": "avatar/10302.webp",
+      "art": "art/10302.webp",
+      "skill": "skill/10302.webp"
+    },
+    "10304": {
+      "card": "card/10304.webp",
+      "avatar": "avatar/10304.webp",
+      "art": "art/10304.webp",
+      "skill": "skill/10304.webp"
+    },
+    "10305": {
+      "card": "card/10305.webp",
+      "avatar": "avatar/10305.webp",
+      "art": "art/10305.webp",
+      "skill": "skill/10305.webp"
+    },
+    "10306": {
+      "card": "card/10306.webp",
+      "avatar": "avatar/10306.webp",
+      "art": null,
+      "skill": null
+    },
+    "10307": {
+      "card": "card/10307.webp",
+      "avatar": "avatar/10307.webp",
+      "art": "art/10307.webp",
+      "skill": "skill/10307.webp"
+    },
+    "10308": {
+      "card": "card/10308.webp",
+      "avatar": "avatar/10308.webp",
+      "art": "art/10308.webp",
+      "skill": "skill/10308.webp"
+    },
+    "10309": {
+      "card": "card/10309.webp",
+      "avatar": "avatar/10309.webp",
+      "art": "art/10309.webp",
+      "skill": "skill/10309.webp"
+    },
+    "10310": {
+      "card": "card/10310.webp",
+      "avatar": "avatar/10310.webp",
+      "art": "art/10310.webp",
+      "skill": "skill/10310.webp"
+    },
+    "10311": {
+      "card": "card/10311.webp",
+      "avatar": "avatar/10311.webp",
+      "art": "art/10311.webp",
+      "skill": "skill/10311.webp"
+    },
+    "10312": {
+      "card": "card/10312.webp",
+      "avatar": "avatar/10312.webp",
+      "art": "art/10312.webp",
+      "skill": "skill/10312.webp"
+    },
+    "10313": {
+      "card": "card/10313.webp",
+      "avatar": "avatar/10313.webp",
+      "art": "art/10313.webp",
+      "skill": "skill/10313.webp"
+    },
+    "10314": {
+      "card": "card/10314.webp",
+      "avatar": "avatar/10314.webp",
+      "art": "art/10314.webp",
+      "skill": "skill/10314.webp"
+    },
+    "10315": {
+      "card": "card/10315.webp",
+      "avatar": "avatar/10315.webp",
+      "art": "art/10315.webp",
+      "skill": "skill/10315.webp"
+    },
+    "10316": {
+      "card": "card/10316.webp",
+      "avatar": "avatar/10316.webp",
+      "art": "art/10316.webp",
+      "skill": "skill/10316.webp"
+    },
+    "10317": {
+      "card": "card/10317.webp",
+      "avatar": "avatar/10317.webp",
+      "art": "art/10317.webp",
+      "skill": "skill/10317.webp"
+    },
+    "10318": {
+      "card": "card/10318.webp",
+      "avatar": "avatar/10318.webp",
+      "art": "art/10318.webp",
+      "skill": "skill/10318.webp"
+    },
+    "10319": {
+      "card": "card/10319.webp",
+      "avatar": "avatar/10319.webp",
+      "art": "art/10319.webp",
+      "skill": "skill/10319.webp"
+    },
+    "10320": {
+      "card": "card/10320.webp",
+      "avatar": "avatar/10320.webp",
+      "art": "art/10320.webp",
+      "skill": "skill/10320.webp"
+    },
+    "10321": {
+      "card": "card/10321.webp",
+      "avatar": "avatar/10321.webp",
+      "art": "art/10321.webp",
+      "skill": "skill/10321.webp"
+    },
+    "10401": {
+      "card": "card/10401.webp",
+      "avatar": "avatar/10401.webp",
+      "art": null,
+      "skill": null
+    },
+    "10404": {
+      "card": "card/10404.webp",
+      "avatar": "avatar/10404.webp",
+      "art": null,
+      "skill": null
+    },
+    "10405": {
+      "card": "card/10405.webp",
+      "avatar": "avatar/10405.webp",
+      "art": null,
+      "skill": null
+    },
+    "10408": {
+      "card": "card/10408.webp",
+      "avatar": "avatar/10408.webp",
+      "art": null,
+      "skill": null
+    },
+    "10409": {
+      "card": "card/10409.webp",
+      "avatar": "avatar/10409.webp",
+      "art": null,
+      "skill": null
+    },
+    "10410": {
+      "card": "card/10410.webp",
+      "avatar": "avatar/10410.webp",
+      "art": null,
+      "skill": null
+    },
+    "10413": {
+      "card": "card/10413.webp",
+      "avatar": "avatar/10413.webp",
+      "art": null,
+      "skill": null
+    },
+    "10415": {
+      "card": "card/10415.webp",
+      "avatar": "avatar/10415.webp",
+      "art": null,
+      "skill": null
+    }
+  },
+  "treasures": {
+    "11002": "treasure/11002.webp",
+    "11003": "treasure/11003.webp",
+    "11004": "treasure/11004.webp",
+    "11005": "treasure/11005.webp",
+    "11006": "treasure/11006.webp",
+    "11007": "treasure/11007.webp",
+    "11008": "treasure/11008.webp",
+    "11009": "treasure/11009.webp",
+    "11010": "treasure/11010.webp",
+    "11011": "treasure/11011.webp",
+    "11012": "treasure/11012.webp",
+    "11013": "treasure/11013.webp",
+    "11014": "treasure/11014.webp",
+    "11015": "treasure/11015.webp",
+    "11016": "treasure/11016.webp",
+    "11017": "treasure/11017.webp",
+    "11018": "treasure/11018.webp",
+    "11102": "treasure/11102.webp",
+    "11103": "treasure/11103.webp",
+    "11104": "treasure/11104.webp",
+    "11105": "treasure/11105.webp",
+    "11106": "treasure/11106.webp",
+    "11107": "treasure/11107.webp",
+    "11108": "treasure/11108.webp",
+    "11109": "treasure/11109.webp",
+    "11110": "treasure/11110.webp",
+    "11111": "treasure/11111.webp",
+    "11112": "treasure/11112.webp",
+    "11113": "treasure/11113.webp",
+    "11114": "treasure/11114.webp",
+    "11115": "treasure/11115.webp",
+    "11117": "treasure/11117.webp",
+    "11120": "treasure/11120.webp",
+    "11201": "treasure/11201.webp",
+    "11202": "treasure/11202.webp",
+    "11204": "treasure/11204.webp",
+    "11205": "treasure/11205.webp",
+    "11206": "treasure/11206.webp",
+    "11208": "treasure/11208.webp",
+    "11209": "treasure/11209.webp",
+    "11210": "treasure/11210.webp",
+    "11211": "treasure/11211.webp",
+    "11212": "treasure/11212.webp",
+    "11213": "treasure/11213.webp",
+    "11214": "treasure/11214.webp",
+    "11215": "treasure/11215.webp",
+    "11216": "treasure/11216.webp",
+    "11217": "treasure/11217.webp",
+    "11218": "treasure/11218.webp",
+    "11301": "treasure/11301.webp",
+    "11302": "treasure/11302.webp",
+    "11303": "treasure/11303.webp",
+    "11304": "treasure/11304.webp",
+    "11305": "treasure/11305.webp",
+    "11306": "treasure/11306.webp",
+    "11307": "treasure/11307.webp",
+    "11308": "treasure/11308.webp",
+    "11309": "treasure/11309.webp",
+    "11310": "treasure/11310.webp",
+    "11311": "treasure/11311.webp",
+    "11312": "treasure/11312.webp",
+    "11401": "treasure/11401.webp",
+    "11402": "treasure/11402.webp",
+    "11403": "treasure/11403.webp",
+    "11404": "treasure/11404.webp",
+    "11405": "treasure/11405.webp",
+    "11406": "treasure/11406.webp",
+    "11407": "treasure/11407.webp",
+    "11408": "treasure/11408.webp",
+    "11409": "treasure/11409.webp",
+    "11410": "treasure/11410.webp",
+    "11411": "treasure/11411.webp",
+    "11412": "treasure/11412.webp",
+    "11413": "treasure/11413.webp",
+    "11501": "treasure/11501.webp",
+    "11502": "treasure/11502.webp",
+    "11503": "treasure/11503.webp",
+    "11504": "treasure/11504.webp",
+    "11505": "treasure/11505.webp",
+    "11506": "treasure/11506.webp",
+    "11507": "treasure/11507.webp",
+    "11508": "treasure/11508.webp",
+    "11509": "treasure/11509.webp",
+    "11510": "treasure/11510.webp",
+    "11511": "treasure/11511.webp",
+    "11512": "treasure/11512.webp",
+    "11551": "treasure/11551.webp",
+    "11552": "treasure/11552.webp",
+    "11553": "treasure/11553.webp",
+    "11554": "treasure/11554.webp",
+    "11555": "treasure/11555.webp",
+    "11556": "treasure/11556.webp",
+    "11557": "treasure/11557.webp",
+    "11558": "treasure/11558.webp",
+    "11559": "treasure/11559.webp",
+    "11560": "treasure/11560.webp",
+    "11561": "treasure/11561.webp",
+    "11562": "treasure/11562.webp",
+    "11563": "treasure/11563.webp",
+    "11564": "treasure/11564.webp",
+    "11565": "treasure/11565.webp",
+    "11566": "treasure/11566.webp",
+    "11567": "treasure/11567.webp",
+    "11568": "treasure/11568.webp",
+    "11569": "treasure/11569.webp",
+    "11570": "treasure/11570.webp",
+    "11571": "treasure/11571.webp",
+    "11572": "treasure/11572.webp",
+    "11019": "treasure/11019.webp",
+    "11020": "treasure/11020.webp",
+    "11021": "treasure/11021.webp",
+    "11022": "treasure/11022.webp",
+    "11024": "treasure/11024.webp"
+  },
+  "tactics": {
+    "12001": "tactic/zf_icon_dj.webp",
+    "12002": "tactic/zf_icon_cs.webp",
+    "12003": "tactic/zf_icon_dj.webp",
+    "12004": "tactic/zf_icon_cs.webp",
+    "12005": "tactic/zf_icon_dj.webp",
+    "12006": "tactic/zf_icon_cs.webp",
+    "12007": "tactic/zf_icon_dj.webp",
+    "12008": "tactic/zf_icon_cs.webp",
+    "12009": "tactic/zf_icon_dj.webp",
+    "12010": "tactic/zf_icon_cs.webp",
+    "12011": "tactic/zf_icon_dj.webp",
+    "12012": "tactic/zf_icon_cs.webp",
+    "12015": "tactic/zf_icon_dj.webp",
+    "12016": "tactic/zf_icon_cs.webp",
+    "12017": "tactic/zf_icon_dj.webp",
+    "12018": "tactic/zf_icon_cs.webp",
+    "12019": "tactic/zf_icon_dj.webp",
+    "12020": "tactic/zf_icon_cs.webp",
+    "12021": "tactic/zf_icon_dj.webp",
+    "12023": "tactic/zf_icon_dj.webp",
+    "12101": "tactic/zf_icon_cs.webp",
+    "12102": "tactic/zf_icon_dj.webp",
+    "12103": "tactic/zf_icon_cs.webp",
+    "12104": "tactic/zf_icon_dj.webp",
+    "12105": "tactic/zf_icon_cs.webp",
+    "12106": "tactic/zf_icon_dj.webp",
+    "12107": "tactic/zf_icon_cs.webp",
+    "12108": "tactic/zf_icon_dj.webp",
+    "12109": "tactic/zf_icon_cs.webp",
+    "12110": "tactic/zf_icon_dj.webp",
+    "12111": "tactic/zf_icon_cs.webp",
+    "12112": "tactic/zf_icon_dj.webp",
+    "12115": "tactic/zf_icon_cs.webp",
+    "12116": "tactic/zf_icon_dj.webp",
+    "12117": "tactic/zf_icon_cs.webp",
+    "12118": "tactic/zf_icon_dj.webp",
+    "12119": "tactic/zf_icon_cs.webp",
+    "12120": "tactic/zf_icon_dj.webp",
+    "12121": "tactic/zf_icon_cs.webp",
+    "12201": "tactic/zf_icon_dj.webp",
+    "12202": "tactic/zf_icon_cs.webp",
+    "12203": "tactic/zf_icon_dj.webp",
+    "12204": "tactic/zf_icon_cs.webp",
+    "12205": "tactic/zf_icon_dj.webp",
+    "12206": "tactic/zf_icon_cs.webp",
+    "12207": "tactic/zf_icon_dj.webp",
+    "12208": "tactic/zf_icon_cs.webp",
+    "12209": "tactic/zf_icon_dj.webp",
+    "12210": "tactic/zf_icon_cs.webp",
+    "12211": "tactic/zf_icon_dj.webp",
+    "12212": "tactic/zf_icon_cs.webp",
+    "12213": "tactic/zf_icon_dj.webp",
+    "12214": "tactic/zf_icon_cs.webp",
+    "12215": "tactic/zf_icon_dj.webp",
+    "12217": "tactic/zf_icon_dj.webp",
+    "12218": "tactic/zf_icon_cs.webp",
+    "12219": "tactic/zf_icon_dj.webp",
+    "12220": "tactic/zf_icon_cs.webp",
+    "12221": "tactic/zf_icon_dj.webp",
+    "12222": "tactic/zf_icon_cs.webp",
+    "12301": "tactic/zf_icon_dj.webp",
+    "12302": "tactic/zf_icon_cs.webp",
+    "12304": "tactic/zf_icon_cs.webp",
+    "12305": "tactic/zf_icon_dj.webp",
+    "12307": "tactic/zf_icon_dj.webp",
+    "12308": "tactic/zf_icon_cs.webp",
+    "12309": "tactic/zf_icon_dj.webp",
+    "12310": "tactic/zf_icon_cs.webp",
+    "12311": "tactic/zf_icon_dj.webp",
+    "12312": "tactic/zf_icon_cs.webp",
+    "12313": "tactic/zf_icon_dj.webp",
+    "12314": "tactic/zf_icon_cs.webp",
+    "12315": "tactic/zf_icon_dj.webp",
+    "12316": "tactic/zf_icon_cs.webp",
+    "12317": "tactic/zf_icon_dj.webp",
+    "12318": "tactic/zf_icon_cs.webp",
+    "12319": "tactic/zf_icon_cs.webp",
+    "12320": "tactic/zf_icon_dj.webp",
+    "12321": "tactic/zf_icon_cs.webp",
+    "13001": "tactic/zf_icon_dj.webp",
+    "13002": "tactic/zf_icon_cs.webp",
+    "13003": "tactic/zf_icon_dj.webp",
+    "13004": "tactic/zf_icon_cs.webp",
+    "13005": "tactic/zf_icon_dj.webp",
+    "13006": "tactic/zf_icon_cs.webp",
+    "13007": "tactic/zf_icon_dj.webp",
+    "13008": "tactic/zf_icon_cs.webp",
+    "13009": "tactic/zf_icon_dj.webp",
+    "13010": "tactic/zf_icon_cs.webp",
+    "13011": "tactic/zf_icon_dj.webp",
+    "13012": "tactic/zf_icon_cs.webp",
+    "13015": "tactic/zf_icon_dj.webp",
+    "13016": "tactic/zf_icon_cs.webp",
+    "13017": "tactic/zf_icon_dj.webp",
+    "13018": "tactic/zf_icon_cs.webp",
+    "13019": "tactic/zf_icon_dj.webp",
+    "13020": "tactic/zf_icon_cs.webp",
+    "13021": "tactic/zf_icon_dj.webp",
+    "13023": "tactic/zf_icon_dj.webp",
+    "13101": "tactic/zf_icon_cs.webp",
+    "13102": "tactic/zf_icon_dj.webp",
+    "13103": "tactic/zf_icon_cs.webp",
+    "13104": "tactic/zf_icon_dj.webp",
+    "13105": "tactic/zf_icon_cs.webp",
+    "13106": "tactic/zf_icon_dj.webp",
+    "13107": "tactic/zf_icon_cs.webp",
+    "13108": "tactic/zf_icon_dj.webp",
+    "13109": "tactic/zf_icon_cs.webp",
+    "13110": "tactic/zf_icon_dj.webp",
+    "13111": "tactic/zf_icon_cs.webp",
+    "13112": "tactic/zf_icon_dj.webp",
+    "13115": "tactic/zf_icon_cs.webp",
+    "13116": "tactic/zf_icon_dj.webp",
+    "13117": "tactic/zf_icon_cs.webp",
+    "13118": "tactic/zf_icon_dj.webp",
+    "13119": "tactic/zf_icon_cs.webp",
+    "13120": "tactic/zf_icon_dj.webp",
+    "13121": "tactic/zf_icon_cs.webp",
+    "13201": "tactic/zf_icon_dj.webp",
+    "13202": "tactic/zf_icon_cs.webp",
+    "13203": "tactic/zf_icon_dj.webp",
+    "13204": "tactic/zf_icon_cs.webp",
+    "13205": "tactic/zf_icon_dj.webp",
+    "13206": "tactic/zf_icon_cs.webp",
+    "13207": "tactic/zf_icon_dj.webp",
+    "13208": "tactic/zf_icon_cs.webp",
+    "13209": "tactic/zf_icon_dj.webp",
+    "13210": "tactic/zf_icon_cs.webp",
+    "13211": "tactic/zf_icon_dj.webp",
+    "13212": "tactic/zf_icon_cs.webp",
+    "13213": "tactic/zf_icon_dj.webp",
+    "13214": "tactic/zf_icon_cs.webp",
+    "13215": "tactic/zf_icon_dj.webp",
+    "13217": "tactic/zf_icon_dj.webp",
+    "13218": "tactic/zf_icon_cs.webp",
+    "13219": "tactic/zf_icon_dj.webp",
+    "13220": "tactic/zf_icon_cs.webp",
+    "13221": "tactic/zf_icon_dj.webp",
+    "13222": "tactic/zf_icon_cs.webp",
+    "13301": "tactic/zf_icon_dj.webp",
+    "13302": "tactic/zf_icon_cs.webp",
+    "13304": "tactic/zf_icon_cs.webp",
+    "13305": "tactic/zf_icon_dj.webp",
+    "13307": "tactic/zf_icon_dj.webp",
+    "13308": "tactic/zf_icon_cs.webp",
+    "13309": "tactic/zf_icon_dj.webp",
+    "13310": "tactic/zf_icon_cs.webp",
+    "13311": "tactic/zf_icon_dj.webp",
+    "13312": "tactic/zf_icon_cs.webp",
+    "13313": "tactic/zf_icon_dj.webp",
+    "13314": "tactic/zf_icon_cs.webp",
+    "13315": "tactic/zf_icon_dj.webp",
+    "13316": "tactic/zf_icon_cs.webp",
+    "13317": "tactic/zf_icon_dj.webp",
+    "13318": "tactic/zf_icon_cs.webp",
+    "13319": "tactic/zf_icon_cs.webp",
+    "13320": "tactic/zf_icon_dj.webp",
+    "13321": "tactic/zf_icon_cs.webp",
+    "14001": "tactic/zf_icon_ty1.webp",
+    "14002": "tactic/zf_icon_ty2.webp",
+    "14003": "tactic/zf_icon_ty3.webp",
+    "14004": "tactic/zf_icon_ty1.webp",
+    "14005": "tactic/zf_icon_ty2.webp",
+    "14006": "tactic/zf_icon_ty3.webp",
+    "14007": "tactic/zf_icon_ty1.webp",
+    "14008": "tactic/zf_icon_ty2.webp",
+    "14009": "tactic/zf_icon_ty3.webp",
+    "14010": "tactic/zf_icon_ty1.webp",
+    "14011": "tactic/zf_icon_ty2.webp",
+    "14012": "tactic/zf_icon_ty3.webp",
+    "14013": "tactic/zf_icon_ty1.webp",
+    "14014": "tactic/zf_icon_ty2.webp",
+    "14015": "tactic/zf_icon_ty3.webp",
+    "14016": "tactic/zf_icon_ty1.webp",
+    "14017": "tactic/zf_icon_ty2.webp",
+    "14018": "tactic/zf_icon_ty3.webp",
+    "14019": "tactic/zf_icon_ty1.webp",
+    "14020": "tactic/zf_icon_ty2.webp",
+    "14021": "tactic/zf_icon_ty3.webp",
+    "14022": "tactic/zf_icon_ty1.webp",
+    "14023": "tactic/zf_icon_ty2.webp",
+    "14024": "tactic/zf_icon_ty3.webp",
+    "14025": "tactic/zf_icon_ty1.webp",
+    "14026": "tactic/zf_icon_ty2.webp",
+    "14027": "tactic/zf_icon_ty3.webp",
+    "14028": "tactic/zf_icon_ty1.webp",
+    "14029": "tactic/zf_icon_ty2.webp",
+    "14030": "tactic/zf_icon_ty3.webp",
+    "14031": "tactic/zf_icon_ty1.webp",
+    "14032": "tactic/zf_icon_ty2.webp",
+    "14033": "tactic/zf_icon_ty3.webp",
+    "14034": "tactic/zf_icon_ty1.webp",
+    "14035": "tactic/zf_icon_ty2.webp",
+    "14036": "tactic/zf_icon_ty3.webp",
+    "14037": "tactic/zf_icon_ty1.webp",
+    "14038": "tactic/zf_icon_ty2.webp",
+    "14039": "tactic/zf_icon_ty3.webp",
+    "14040": "tactic/zf_icon_ty1.webp",
+    "14041": "tactic/zf_icon_ty2.webp",
+    "14042": "tactic/zf_icon_ty3.webp",
+    "14043": "tactic/zf_icon_ty1.webp",
+    "14044": "tactic/zf_icon_ty2.webp",
+    "14045": "tactic/zf_icon_ty3.webp",
+    "14046": "tactic/zf_icon_ty1.webp",
+    "14047": "tactic/zf_icon_ty2.webp",
+    "14048": "tactic/zf_icon_ty3.webp",
+    "14049": "tactic/zf_icon_ty1.webp",
+    "14050": "tactic/zf_icon_ty2.webp",
+    "14051": "tactic/zf_icon_ty3.webp",
+    "14052": "tactic/zf_icon_ty1.webp",
+    "14053": "tactic/zf_icon_ty2.webp",
+    "14054": "tactic/zf_icon_ty3.webp",
+    "14055": "tactic/zf_icon_ty1.webp",
+    "14056": "tactic/zf_icon_ty2.webp",
+    "14057": "tactic/zf_icon_ty3.webp",
+    "14058": "tactic/zf_icon_ty1.webp",
+    "14059": "tactic/zf_icon_ty2.webp",
+    "14060": "tactic/zf_icon_ty3.webp",
+    "14061": "tactic/zf_icon_ty1.webp",
+    "14062": "tactic/zf_icon_ty2.webp",
+    "14501": "tactic/zf_icon_ty1.webp",
+    "14502": "tactic/zf_icon_ty2.webp",
+    "14503": "tactic/zf_icon_ty3.webp",
+    "14504": "tactic/zf_icon_ty1.webp",
+    "14505": "tactic/zf_icon_ty2.webp",
+    "14506": "tactic/zf_icon_ty3.webp",
+    "14507": "tactic/zf_icon_ty1.webp",
+    "14508": "tactic/zf_icon_ty2.webp",
+    "14509": "tactic/zf_icon_ty3.webp",
+    "14510": "tactic/zf_icon_ty1.webp",
+    "14511": "tactic/zf_icon_ty2.webp",
+    "14512": "tactic/zf_icon_ty3.webp",
+    "14513": "tactic/zf_icon_ty1.webp",
+    "14514": "tactic/zf_icon_ty2.webp",
+    "14515": "tactic/zf_icon_ty3.webp",
+    "14516": "tactic/zf_icon_ty1.webp",
+    "14517": "tactic/zf_icon_ty2.webp",
+    "14518": "tactic/zf_icon_ty3.webp",
+    "14519": "tactic/zf_icon_ty1.webp",
+    "14520": "tactic/zf_icon_ty2.webp",
+    "14521": "tactic/zf_icon_ty3.webp",
+    "14522": "tactic/zf_icon_ty1.webp",
+    "14523": "tactic/zf_icon_ty2.webp",
+    "14524": "tactic/zf_icon_ty3.webp",
+    "14525": "tactic/zf_icon_ty1.webp",
+    "14526": "tactic/zf_icon_ty2.webp",
+    "14527": "tactic/zf_icon_ty3.webp",
+    "14528": "tactic/zf_icon_ty1.webp",
+    "14529": "tactic/zf_icon_ty2.webp",
+    "14530": "tactic/zf_icon_ty3.webp",
+    "14531": "tactic/zf_icon_ty1.webp",
+    "14532": "tactic/zf_icon_ty2.webp",
+    "14533": "tactic/zf_icon_ty3.webp",
+    "14534": "tactic/zf_icon_ty1.webp",
+    "14535": "tactic/zf_icon_ty2.webp",
+    "14536": "tactic/zf_icon_ty3.webp",
+    "14537": "tactic/zf_icon_ty1.webp",
+    "14538": "tactic/zf_icon_ty2.webp",
+    "14539": "tactic/zf_icon_ty3.webp",
+    "14540": "tactic/zf_icon_ty1.webp",
+    "14601": "tactic/zf_icon_ty3.webp",
+    "14602": "tactic/zf_icon_ty1.webp",
+    "14603": "tactic/zf_icon_ty1.webp",
+    "14604": "tactic/zf_icon_ty1.webp",
+    "14605": "tactic/zf_icon_ty1.webp",
+    "14606": "tactic/zf_icon_ty1.webp",
+    "14607": "tactic/zf_icon_ty1.webp",
+    "14608": "tactic/zf_icon_ty1.webp",
+    "14609": "tactic/zf_icon_ty1.webp",
+    "14610": "tactic/zf_icon_ty1.webp"
+  },
+  "arms": {
+    "1": "arm-white/1.webp",
+    "2": "arm-white/2.webp",
+    "3": "arm-white/3.webp",
+    "4": "arm-white/4.webp"
+  },
+  "sources": {
+    "card/10001.webp": [
+      "assets/resources/ui/hero/pic/herocard/10001.png",
+      340,
+      524
+    ],
+    "card/10017.webp": [
+      "assets/resources/ui/hero/pic/herocard/10017.png",
+      340,
+      524
+    ],
+    "card/10208.webp": [
+      "assets/resources/ui/hero/pic/herocard/10208.png",
+      340,
+      524
+    ],
+    "avatar/10001.webp": [
+      "assets/resources/textures/playericon/10001.jpg",
+      300,
+      300
+    ],
+    "avatar/10002.webp": [
+      "assets/resources/textures/playericon/10002.jpg",
+      300,
+      300
+    ],
+    "avatar/10003.webp": [
+      "assets/resources/textures/playericon/10003.jpg",
+      300,
+      300
+    ],
+    "avatar/10004.webp": [
+      "assets/resources/textures/playericon/10004.jpg",
+      300,
+      300
+    ],
+    "avatar/10005.webp": [
+      "assets/resources/textures/playericon/10005.jpg",
+      300,
+      300
+    ],
+    "avatar/10006.webp": [
+      "assets/resources/textures/playericon/10006.jpg",
+      300,
+      300
+    ],
+    "avatar/10007.webp": [
+      "assets/resources/textures/playericon/10007.jpg",
+      300,
+      300
+    ],
+    "avatar/10008.webp": [
+      "assets/resources/textures/playericon/10008.jpg",
+      300,
+      300
+    ],
+    "avatar/10009.webp": [
+      "assets/resources/textures/playericon/10009.jpg",
+      300,
+      300
+    ],
+    "avatar/10010.webp": [
+      "assets/resources/textures/playericon/10010.jpg",
+      300,
+      300
+    ],
+    "avatar/10011.webp": [
+      "assets/resources/textures/playericon/10011.jpg",
+      300,
+      300
+    ],
+    "avatar/10012.webp": [
+      "assets/resources/textures/playericon/10012.jpg",
+      300,
+      300
+    ],
+    "avatar/10013.webp": [
+      "assets/resources/textures/playericon/10418.jpg",
+      150,
+      150
+    ],
+    "avatar/10014.webp": [
+      "assets/resources/textures/playericon/10418.jpg",
+      150,
+      150
+    ],
+    "avatar/10015.webp": [
+      "assets/resources/textures/playericon/10015.jpg",
+      300,
+      300
+    ],
+    "avatar/10016.webp": [
+      "assets/resources/textures/playericon/10016.jpg",
+      300,
+      300
+    ],
+    "avatar/10017.webp": [
+      "assets/resources/textures/playericon/10017.jpg",
+      300,
+      300
+    ],
+    "avatar/10018.webp": [
+      "assets/resources/textures/playericon/10018.jpg",
+      300,
+      300
+    ],
+    "avatar/10019.webp": [
+      "assets/resources/textures/playericon/10019.jpg",
+      300,
+      300
+    ],
+    "avatar/10020.webp": [
+      "assets/resources/textures/playericon/10020.jpg",
+      300,
+      300
+    ],
+    "avatar/10021.webp": [
+      "assets/resources/textures/playericon/10021.jpg",
+      300,
+      300
+    ],
+    "avatar/10022.webp": [
+      "assets/resources/textures/playericon/10418.jpg",
+      150,
+      150
+    ],
+    "avatar/10023.webp": [
+      "assets/resources/textures/playericon/10023.jpg",
+      300,
+      300
+    ],
+    "avatar/10101.webp": [
+      "assets/resources/textures/playericon/10101.jpg",
+      300,
+      300
+    ],
+    "avatar/10102.webp": [
+      "assets/resources/textures/playericon/10102.jpg",
+      300,
+      300
+    ],
+    "avatar/10103.webp": [
+      "assets/resources/textures/playericon/10103.jpg",
+      300,
+      300
+    ],
+    "avatar/10104.webp": [
+      "assets/resources/textures/playericon/10104.jpg",
+      300,
+      300
+    ],
+    "avatar/10105.webp": [
+      "assets/resources/textures/playericon/10105.jpg",
+      300,
+      300
+    ],
+    "avatar/10106.webp": [
+      "assets/resources/textures/playericon/10106.jpg",
+      300,
+      300
+    ],
+    "avatar/10107.webp": [
+      "assets/resources/textures/playericon/10107.jpg",
+      300,
+      300
+    ],
+    "avatar/10108.webp": [
+      "assets/resources/textures/playericon/10108.jpg",
+      300,
+      300
+    ],
+    "avatar/10109.webp": [
+      "assets/resources/textures/playericon/10109.jpg",
+      300,
+      300
+    ],
+    "avatar/10110.webp": [
+      "assets/resources/textures/playericon/10110.jpg",
+      300,
+      300
+    ],
+    "avatar/10111.webp": [
+      "assets/resources/textures/playericon/10111.jpg",
+      300,
+      300
+    ],
+    "avatar/10112.webp": [
+      "assets/resources/textures/playericon/10112.jpg",
+      300,
+      300
+    ],
+    "avatar/10115.webp": [
+      "assets/resources/textures/playericon/10115.jpg",
+      300,
+      300
+    ],
+    "avatar/10116.webp": [
+      "assets/resources/textures/playericon/10116.jpg",
+      300,
+      300
+    ],
+    "avatar/10117.webp": [
+      "assets/resources/textures/playericon/10117.jpg",
+      300,
+      300
+    ],
+    "avatar/10118.webp": [
+      "assets/resources/textures/playericon/10118.jpg",
+      300,
+      300
+    ],
+    "avatar/10119.webp": [
+      "assets/resources/textures/playericon/10119.jpg",
+      300,
+      300
+    ],
+    "avatar/10120.webp": [
+      "assets/resources/textures/playericon/10120.jpg",
+      300,
+      300
+    ],
+    "avatar/10121.webp": [
+      "assets/resources/textures/playericon/10121.jpg",
+      300,
+      300
+    ],
+    "avatar/10201.webp": [
+      "assets/resources/textures/playericon/10201.jpg",
+      300,
+      300
+    ],
+    "avatar/10202.webp": [
+      "assets/resources/textures/playericon/10202.jpg",
+      300,
+      300
+    ],
+    "avatar/10203.webp": [
+      "assets/resources/textures/playericon/10203.jpg",
+      300,
+      300
+    ],
+    "avatar/10204.webp": [
+      "assets/resources/textures/playericon/10204.jpg",
+      300,
+      300
+    ],
+    "avatar/10205.webp": [
+      "assets/resources/textures/playericon/10205.jpg",
+      300,
+      300
+    ],
+    "avatar/10206.webp": [
+      "assets/resources/textures/playericon/10206.jpg",
+      300,
+      300
+    ],
+    "avatar/10207.webp": [
+      "assets/resources/textures/playericon/10207.jpg",
+      300,
+      300
+    ],
+    "avatar/10208.webp": [
+      "assets/resources/textures/playericon/10208.jpg",
+      300,
+      300
+    ],
+    "avatar/10209.webp": [
+      "assets/resources/textures/playericon/10209.jpg",
+      300,
+      300
+    ],
+    "avatar/10210.webp": [
+      "assets/resources/textures/playericon/10210.jpg",
+      150,
+      150
+    ],
+    "avatar/10211.webp": [
+      "assets/resources/textures/playericon/10211.jpg",
+      300,
+      300
+    ],
+    "avatar/10212.webp": [
+      "assets/resources/textures/playericon/10212.jpg",
+      300,
+      300
+    ],
+    "avatar/10213.webp": [
+      "assets/resources/textures/playericon/10213.jpg",
+      300,
+      300
+    ],
+    "avatar/10214.webp": [
+      "assets/resources/textures/playericon/10214.jpg",
+      300,
+      300
+    ],
+    "avatar/10215.webp": [
+      "assets/resources/textures/playericon/10215.jpg",
+      300,
+      300
+    ],
+    "avatar/10217.webp": [
+      "assets/resources/textures/playericon/10217.jpg",
+      300,
+      300
+    ],
+    "avatar/10218.webp": [
+      "assets/resources/textures/playericon/10218.jpg",
+      300,
+      300
+    ],
+    "avatar/10219.webp": [
+      "assets/resources/textures/playericon/10219.jpg",
+      300,
+      300
+    ],
+    "avatar/10220.webp": [
+      "assets/resources/textures/playericon/10220.jpg",
+      300,
+      300
+    ],
+    "avatar/10221.webp": [
+      "assets/resources/textures/playericon/10221.jpg",
+      150,
+      150
+    ],
+    "avatar/10222.webp": [
+      "assets/resources/textures/playericon/10222.jpg",
+      300,
+      300
+    ],
+    "avatar/10301.webp": [
+      "assets/resources/textures/playericon/10301.jpg",
+      300,
+      300
+    ],
+    "avatar/10302.webp": [
+      "assets/resources/textures/playericon/10302.jpg",
+      300,
+      300
+    ],
+    "avatar/10304.webp": [
+      "assets/resources/textures/playericon/10304.jpg",
+      300,
+      300
+    ],
+    "avatar/10305.webp": [
+      "assets/resources/textures/playericon/10305.jpg",
+      300,
+      300
+    ],
+    "avatar/10306.webp": [
+      "assets/resources/textures/playericon/10418.jpg",
+      150,
+      150
+    ],
+    "avatar/10307.webp": [
+      "assets/resources/textures/playericon/10307.jpg",
+      300,
+      300
+    ],
+    "avatar/10308.webp": [
+      "assets/resources/textures/playericon/10308.jpg",
+      300,
+      300
+    ],
+    "avatar/10309.webp": [
+      "assets/resources/textures/playericon/10309.jpg",
+      300,
+      300
+    ],
+    "avatar/10310.webp": [
+      "assets/resources/textures/playericon/10310.jpg",
+      300,
+      300
+    ],
+    "avatar/10311.webp": [
+      "assets/resources/textures/playericon/10311.jpg",
+      300,
+      300
+    ],
+    "avatar/10312.webp": [
+      "assets/resources/textures/playericon/10312.jpg",
+      300,
+      300
+    ],
+    "avatar/10313.webp": [
+      "assets/resources/textures/playericon/10313.jpg",
+      300,
+      300
+    ],
+    "avatar/10314.webp": [
+      "assets/resources/textures/playericon/10314.jpg",
+      300,
+      300
+    ],
+    "avatar/10315.webp": [
+      "assets/resources/textures/playericon/10315.jpg",
+      300,
+      300
+    ],
+    "avatar/10316.webp": [
+      "assets/resources/textures/playericon/10316.jpg",
+      300,
+      300
+    ],
+    "avatar/10317.webp": [
+      "assets/resources/textures/playericon/10317.jpg",
+      300,
+      300
+    ],
+    "avatar/10318.webp": [
+      "assets/resources/textures/playericon/10318.jpg",
+      300,
+      300
+    ],
+    "avatar/10319.webp": [
+      "assets/resources/textures/playericon/10319.jpg",
+      300,
+      300
+    ],
+    "avatar/10320.webp": [
+      "assets/resources/textures/playericon/10320.jpg",
+      300,
+      300
+    ],
+    "avatar/10321.webp": [
+      "assets/resources/textures/playericon/10321.jpg",
+      300,
+      300
+    ],
+    "avatar/10401.webp": [
+      "assets/resources/textures/playericon/10418.jpg",
+      150,
+      150
+    ],
+    "avatar/10404.webp": [
+      "assets/resources/textures/playericon/10418.jpg",
+      150,
+      150
+    ],
+    "avatar/10405.webp": [
+      "assets/resources/textures/playericon/10418.jpg",
+      150,
+      150
+    ],
+    "avatar/10408.webp": [
+      "assets/resources/textures/playericon/10418.jpg",
+      150,
+      150
+    ],
+    "avatar/10409.webp": [
+      "assets/resources/textures/playericon/10418.jpg",
+      150,
+      150
+    ],
+    "avatar/10410.webp": [
+      "assets/resources/textures/playericon/10418.jpg",
+      150,
+      150
+    ],
+    "avatar/10413.webp": [
+      "assets/resources/textures/playericon/10418.jpg",
+      150,
+      150
+    ],
+    "avatar/10415.webp": [
+      "assets/resources/textures/playericon/10418.jpg",
+      150,
+      150
+    ],
+    "art/10001.webp": [
+      "assets/resources/textures/rolecardshare/10001.png",
+      454,
+      286
+    ],
+    "skill/10001.webp": [
+      "assets/resources/textures/skillicon/10001.png",
+      340,
+      524
+    ],
+    "card/10002.webp": [
+      "assets/resources/ui/hero/pic/herocard/10002.png",
+      340,
+      524
+    ],
+    "art/10002.webp": [
+      "assets/resources/textures/rolecardshare/10002.png",
+      454,
+      286
+    ],
+    "skill/10002.webp": [
+      "assets/resources/textures/skillicon/10002.png",
+      340,
+      524
+    ],
+    "card/10003.webp": [
+      "assets/resources/ui/hero/pic/herocard/10003.png",
+      340,
+      524
+    ],
+    "art/10003.webp": [
+      "assets/resources/textures/rolecardshare/10003.png",
+      454,
+      286
+    ],
+    "skill/10003.webp": [
+      "assets/resources/textures/skillicon/10003.png",
+      340,
+      524
+    ],
+    "card/10004.webp": [
+      "assets/resources/ui/hero/pic/herocard/10004.png",
+      340,
+      524
+    ],
+    "art/10004.webp": [
+      "assets/resources/textures/rolecardshare/10004.png",
+      454,
+      286
+    ],
+    "skill/10004.webp": [
+      "assets/resources/textures/skillicon/10004.png",
+      340,
+      524
+    ],
+    "card/10005.webp": [
+      "assets/resources/ui/hero/pic/herocard/10005.png",
+      340,
+      524
+    ],
+    "card/10022.webp": [
+      "assets/resources/ui/hero/pic/herocard/10005.png",
+      340,
+      524
+    ],
+    "card/10306.webp": [
+      "assets/resources/ui/hero/pic/herocard/10005.png",
+      340,
+      524
+    ],
+    "card/10401.webp": [
+      "assets/resources/ui/hero/pic/herocard/10005.png",
+      340,
+      524
+    ],
+    "card/10404.webp": [
+      "assets/resources/ui/hero/pic/herocard/10005.png",
+      340,
+      524
+    ],
+    "card/10405.webp": [
+      "assets/resources/ui/hero/pic/herocard/10005.png",
+      340,
+      524
+    ],
+    "card/10408.webp": [
+      "assets/resources/ui/hero/pic/herocard/10005.png",
+      340,
+      524
+    ],
+    "card/10409.webp": [
+      "assets/resources/ui/hero/pic/herocard/10005.png",
+      340,
+      524
+    ],
+    "card/10410.webp": [
+      "assets/resources/ui/hero/pic/herocard/10005.png",
+      340,
+      524
+    ],
+    "card/10413.webp": [
+      "assets/resources/ui/hero/pic/herocard/10005.png",
+      340,
+      524
+    ],
+    "card/10415.webp": [
+      "assets/resources/ui/hero/pic/herocard/10005.png",
+      340,
+      524
+    ],
+    "art/10005.webp": [
+      "assets/resources/textures/rolecardshare/10005.png",
+      454,
+      286
+    ],
+    "skill/10005.webp": [
+      "assets/resources/textures/skillicon/10005.png",
+      340,
+      524
+    ],
+    "card/10006.webp": [
+      "assets/resources/ui/hero/pic/herocard/10006.png",
+      340,
+      524
+    ],
+    "art/10006.webp": [
+      "assets/resources/textures/rolecardshare/10006.png",
+      454,
+      286
+    ],
+    "skill/10006.webp": [
+      "assets/resources/textures/skillicon/10006.png",
+      340,
+      524
+    ],
+    "card/10007.webp": [
+      "assets/resources/ui/hero/pic/herocard/10007.png",
+      340,
+      524
+    ],
+    "art/10007.webp": [
+      "assets/resources/textures/rolecardshare/10007.png",
+      454,
+      286
+    ],
+    "skill/10007.webp": [
+      "assets/resources/textures/skillicon/10007.png",
+      340,
+      524
+    ],
+    "card/10008.webp": [
+      "assets/resources/ui/hero/pic/herocard/10008.png",
+      340,
+      524
+    ],
+    "art/10008.webp": [
+      "assets/resources/textures/rolecardshare/10008.png",
+      454,
+      286
+    ],
+    "skill/10008.webp": [
+      "assets/resources/textures/skillicon/10008.png",
+      340,
+      524
+    ],
+    "card/10009.webp": [
+      "assets/resources/ui/hero/pic/herocard/10009.png",
+      340,
+      524
+    ],
+    "art/10009.webp": [
+      "assets/resources/textures/rolecardshare/10009.png",
+      454,
+      286
+    ],
+    "skill/10009.webp": [
+      "assets/resources/textures/skillicon/10009.png",
+      340,
+      524
+    ],
+    "card/10010.webp": [
+      "assets/resources/ui/hero/pic/herocard/10010.png",
+      340,
+      524
+    ],
+    "art/10010.webp": [
+      "assets/resources/textures/rolecardshare/10010.png",
+      454,
+      286
+    ],
+    "skill/10010.webp": [
+      "assets/resources/textures/skillicon/10010.png",
+      340,
+      524
+    ],
+    "card/10011.webp": [
+      "assets/resources/ui/hero/pic/herocard/10011.png",
+      340,
+      524
+    ],
+    "art/10011.webp": [
+      "assets/resources/textures/rolecardshare/10011.png",
+      454,
+      286
+    ],
+    "skill/10011.webp": [
+      "assets/resources/textures/skillicon/10011.png",
+      340,
+      524
+    ],
+    "card/10012.webp": [
+      "assets/resources/ui/hero/pic/herocard/10012.png",
+      340,
+      524
+    ],
+    "art/10012.webp": [
+      "assets/resources/textures/rolecardshare/10012.png",
+      454,
+      286
+    ],
+    "skill/10012.webp": [
+      "assets/resources/textures/skillicon/10012.png",
+      340,
+      524
+    ],
+    "card/10013.webp": [
+      "assets/resources/ui/hero/pic/herocard/10418.png",
+      340,
+      524
+    ],
+    "card/10014.webp": [
+      "assets/resources/ui/hero/pic/herocard/10418.png",
+      340,
+      524
+    ],
+    "card/10015.webp": [
+      "assets/resources/ui/hero/pic/herocard/10015.png",
+      340,
+      524
+    ],
+    "art/10015.webp": [
+      "assets/resources/textures/rolecardshare/10015.png",
+      454,
+      286
+    ],
+    "skill/10015.webp": [
+      "assets/resources/textures/skillicon/10015.png",
+      340,
+      524
+    ],
+    "card/10016.webp": [
+      "assets/resources/ui/hero/pic/herocard/10016.png",
+      340,
+      524
+    ],
+    "art/10016.webp": [
+      "assets/resources/textures/rolecardshare/10016.png",
+      454,
+      286
+    ],
+    "skill/10016.webp": [
+      "assets/resources/textures/skillicon/10016.png",
+      340,
+      524
+    ],
+    "art/10017.webp": [
+      "assets/resources/textures/rolecardshare/10017.png",
+      454,
+      286
+    ],
+    "skill/10017.webp": [
+      "assets/resources/textures/skillicon/10017.png",
+      340,
+      524
+    ],
+    "card/10018.webp": [
+      "assets/resources/ui/hero/pic/herocard/10018.png",
+      340,
+      524
+    ],
+    "art/10018.webp": [
+      "assets/resources/textures/rolecardshare/10018.png",
+      454,
+      286
+    ],
+    "skill/10018.webp": [
+      "assets/resources/textures/skillicon/10018.png",
+      340,
+      524
+    ],
+    "card/10019.webp": [
+      "assets/resources/ui/hero/pic/herocard/10019.png",
+      340,
+      524
+    ],
+    "art/10019.webp": [
+      "assets/resources/textures/rolecardshare/10019.png",
+      454,
+      286
+    ],
+    "skill/10019.webp": [
+      "assets/resources/textures/skillicon/10019.png",
+      340,
+      524
+    ],
+    "card/10020.webp": [
+      "assets/resources/ui/hero/pic/herocard/10020.png",
+      340,
+      524
+    ],
+    "art/10020.webp": [
+      "assets/resources/textures/rolecardshare/10020.png",
+      454,
+      286
+    ],
+    "skill/10020.webp": [
+      "assets/resources/textures/skillicon/10020.png",
+      340,
+      524
+    ],
+    "card/10021.webp": [
+      "assets/resources/ui/hero/pic/herocard/10021.png",
+      340,
+      524
+    ],
+    "skill/10021.webp": [
+      "assets/resources/textures/skillicon/10021.png",
+      340,
+      524
+    ],
+    "card/10023.webp": [
+      "assets/resources/ui/hero/pic/herocard/10023.png",
+      340,
+      524
+    ],
+    "skill/10023.webp": [
+      "assets/resources/textures/skillicon/10023.png",
+      340,
+      524
+    ],
+    "card/10101.webp": [
+      "assets/resources/ui/hero/pic/herocard/10101.png",
+      340,
+      524
+    ],
+    "art/10101.webp": [
+      "assets/resources/textures/rolecardshare/10101.png",
+      454,
+      286
+    ],
+    "skill/10101.webp": [
+      "assets/resources/textures/skillicon/10101.png",
+      340,
+      524
+    ],
+    "card/10102.webp": [
+      "assets/resources/ui/hero/pic/herocard/10102.png",
+      340,
+      524
+    ],
+    "art/10102.webp": [
+      "assets/resources/textures/rolecardshare/10102.png",
+      454,
+      286
+    ],
+    "skill/10102.webp": [
+      "assets/resources/textures/skillicon/10102.png",
+      340,
+      524
+    ],
+    "card/10103.webp": [
+      "assets/resources/ui/hero/pic/herocard/10103.png",
+      340,
+      524
+    ],
+    "art/10103.webp": [
+      "assets/resources/textures/rolecardshare/10103.png",
+      454,
+      286
+    ],
+    "skill/10103.webp": [
+      "assets/resources/textures/skillicon/10103.png",
+      340,
+      524
+    ],
+    "card/10104.webp": [
+      "assets/resources/ui/hero/pic/herocard/10104.png",
+      340,
+      524
+    ],
+    "art/10104.webp": [
+      "assets/resources/textures/rolecardshare/10104.png",
+      454,
+      286
+    ],
+    "skill/10104.webp": [
+      "assets/resources/textures/skillicon/10104.png",
+      340,
+      524
+    ],
+    "card/10105.webp": [
+      "assets/resources/ui/hero/pic/herocard/10105.png",
+      340,
+      524
+    ],
+    "art/10105.webp": [
+      "assets/resources/textures/rolecardshare/10105.png",
+      454,
+      286
+    ],
+    "skill/10105.webp": [
+      "assets/resources/textures/skillicon/10105.png",
+      340,
+      524
+    ],
+    "card/10106.webp": [
+      "assets/resources/ui/hero/pic/herocard/10106.png",
+      340,
+      524
+    ],
+    "art/10106.webp": [
+      "assets/resources/textures/rolecardshare/10106.png",
+      454,
+      286
+    ],
+    "skill/10106.webp": [
+      "assets/resources/textures/skillicon/10106.png",
+      340,
+      524
+    ],
+    "card/10107.webp": [
+      "assets/resources/ui/hero/pic/herocard/10107.png",
+      340,
+      524
+    ],
+    "art/10107.webp": [
+      "assets/resources/textures/rolecardshare/10107.png",
+      454,
+      286
+    ],
+    "skill/10107.webp": [
+      "assets/resources/textures/skillicon/10107.png",
+      340,
+      524
+    ],
+    "card/10108.webp": [
+      "assets/resources/ui/hero/pic/herocard/10108.png",
+      340,
+      524
+    ],
+    "art/10108.webp": [
+      "assets/resources/textures/rolecardshare/10108.png",
+      454,
+      286
+    ],
+    "skill/10108.webp": [
+      "assets/resources/textures/skillicon/10108.png",
+      340,
+      524
+    ],
+    "card/10109.webp": [
+      "assets/resources/ui/hero/pic/herocard/10109.png",
+      340,
+      524
+    ],
+    "art/10109.webp": [
+      "assets/resources/textures/rolecardshare/10109.png",
+      454,
+      286
+    ],
+    "skill/10109.webp": [
+      "assets/resources/textures/skillicon/10109.png",
+      340,
+      524
+    ],
+    "card/10110.webp": [
+      "assets/resources/ui/hero/pic/herocard/10110.png",
+      340,
+      524
+    ],
+    "art/10110.webp": [
+      "assets/resources/textures/rolecardshare/10110.png",
+      454,
+      286
+    ],
+    "skill/10110.webp": [
+      "assets/resources/textures/skillicon/10110.png",
+      340,
+      524
+    ],
+    "card/10111.webp": [
+      "assets/resources/ui/hero/pic/herocard/10111.png",
+      340,
+      524
+    ],
+    "art/10111.webp": [
+      "assets/resources/textures/rolecardshare/10111.png",
+      454,
+      286
+    ],
+    "skill/10111.webp": [
+      "assets/resources/textures/skillicon/10111.png",
+      340,
+      524
+    ],
+    "card/10112.webp": [
+      "assets/resources/ui/hero/pic/herocard/10112.png",
+      340,
+      524
+    ],
+    "art/10112.webp": [
+      "assets/resources/textures/rolecardshare/10112.png",
+      454,
+      286
+    ],
+    "skill/10112.webp": [
+      "assets/resources/textures/skillicon/10112.png",
+      340,
+      524
+    ],
+    "card/10115.webp": [
+      "assets/resources/ui/hero/pic/herocard/10115.png",
+      340,
+      524
+    ],
+    "art/10115.webp": [
+      "assets/resources/textures/rolecardshare/10115.png",
+      454,
+      286
+    ],
+    "skill/10115.webp": [
+      "assets/resources/textures/skillicon/10115.png",
+      340,
+      524
+    ],
+    "card/10116.webp": [
+      "assets/resources/ui/hero/pic/herocard/10116.png",
+      340,
+      524
+    ],
+    "art/10116.webp": [
+      "assets/resources/textures/rolecardshare/10116.png",
+      454,
+      286
+    ],
+    "skill/10116.webp": [
+      "assets/resources/textures/skillicon/10116.png",
+      340,
+      524
+    ],
+    "card/10117.webp": [
+      "assets/resources/ui/hero/pic/herocard/10117.png",
+      340,
+      524
+    ],
+    "skill/10117.webp": [
+      "assets/resources/textures/skillicon/10117.png",
+      340,
+      524
+    ],
+    "card/10118.webp": [
+      "assets/resources/ui/hero/pic/herocard/10118.png",
+      340,
+      524
+    ],
+    "art/10118.webp": [
+      "assets/resources/textures/rolecardshare/10118.png",
+      454,
+      286
+    ],
+    "skill/10118.webp": [
+      "assets/resources/textures/skillicon/10118.png",
+      340,
+      524
+    ],
+    "card/10119.webp": [
+      "assets/resources/ui/hero/pic/herocard/10119.png",
+      340,
+      524
+    ],
+    "art/10119.webp": [
+      "assets/resources/textures/rolecardshare/10119.png",
+      454,
+      286
+    ],
+    "skill/10119.webp": [
+      "assets/resources/textures/skillicon/10119.png",
+      340,
+      524
+    ],
+    "card/10120.webp": [
+      "assets/resources/ui/hero/pic/herocard/10120.png",
+      340,
+      524
+    ],
+    "art/10120.webp": [
+      "assets/resources/textures/rolecardshare/10120.png",
+      454,
+      286
+    ],
+    "skill/10120.webp": [
+      "assets/resources/textures/skillicon/10120.png",
+      340,
+      524
+    ],
+    "card/10121.webp": [
+      "assets/resources/ui/hero/pic/herocard/10121.png",
+      340,
+      524
+    ],
+    "skill/10121.webp": [
+      "assets/resources/textures/skillicon/10121.png",
+      340,
+      524
+    ],
+    "card/10201.webp": [
+      "assets/resources/ui/hero/pic/herocard/10201.png",
+      340,
+      524
+    ],
+    "art/10201.webp": [
+      "assets/resources/textures/rolecardshare/10201.png",
+      454,
+      286
+    ],
+    "skill/10201.webp": [
+      "assets/resources/textures/skillicon/10201.png",
+      340,
+      524
+    ],
+    "card/10202.webp": [
+      "assets/resources/ui/hero/pic/herocard/10202.png",
+      340,
+      524
+    ],
+    "art/10202.webp": [
+      "assets/resources/textures/rolecardshare/10202.png",
+      454,
+      286
+    ],
+    "skill/10202.webp": [
+      "assets/resources/textures/skillicon/10202.png",
+      340,
+      524
+    ],
+    "card/10203.webp": [
+      "assets/resources/ui/hero/pic/herocard/10203.png",
+      340,
+      524
+    ],
+    "art/10203.webp": [
+      "assets/resources/textures/rolecardshare/10203.png",
+      454,
+      286
+    ],
+    "skill/10203.webp": [
+      "assets/resources/textures/skillicon/10203.png",
+      340,
+      524
+    ],
+    "card/10204.webp": [
+      "assets/resources/ui/hero/pic/herocard/10204.png",
+      340,
+      524
+    ],
+    "art/10204.webp": [
+      "assets/resources/textures/rolecardshare/10204.png",
+      454,
+      286
+    ],
+    "skill/10204.webp": [
+      "assets/resources/textures/skillicon/10204.png",
+      340,
+      524
+    ],
+    "card/10205.webp": [
+      "assets/resources/ui/hero/pic/herocard/10205.png",
+      340,
+      524
+    ],
+    "art/10205.webp": [
+      "assets/resources/textures/rolecardshare/10205.png",
+      454,
+      286
+    ],
+    "skill/10205.webp": [
+      "assets/resources/textures/skillicon/10205.png",
+      340,
+      524
+    ],
+    "card/10206.webp": [
+      "assets/resources/ui/hero/pic/herocard/10206.png",
+      340,
+      524
+    ],
+    "art/10206.webp": [
+      "assets/resources/textures/rolecardshare/10206.png",
+      454,
+      286
+    ],
+    "skill/10206.webp": [
+      "assets/resources/textures/skillicon/10206.png",
+      340,
+      524
+    ],
+    "card/10207.webp": [
+      "assets/resources/ui/hero/pic/herocard/10207.png",
+      340,
+      524
+    ],
+    "art/10207.webp": [
+      "assets/resources/textures/rolecardshare/10207.png",
+      454,
+      286
+    ],
+    "skill/10207.webp": [
+      "assets/resources/textures/skillicon/10207.png",
+      340,
+      524
+    ],
+    "art/10208.webp": [
+      "assets/resources/textures/rolecardshare/10208.png",
+      454,
+      286
+    ],
+    "skill/10208.webp": [
+      "assets/resources/textures/skillicon/10208.png",
+      340,
+      524
+    ],
+    "card/10209.webp": [
+      "assets/resources/ui/hero/pic/herocard/10209.png",
+      340,
+      524
+    ],
+    "art/10209.webp": [
+      "assets/resources/textures/rolecardshare/10209.png",
+      454,
+      286
+    ],
+    "skill/10209.webp": [
+      "assets/resources/textures/skillicon/10209.png",
+      340,
+      524
+    ],
+    "card/10210.webp": [
+      "assets/resources/ui/hero/pic/herocard/10210.png",
+      340,
+      524
+    ],
+    "art/10210.webp": [
+      "assets/resources/textures/rolecardshare/10210.png",
+      454,
+      286
+    ],
+    "skill/10210.webp": [
+      "assets/resources/textures/skillicon/10210.png",
+      340,
+      524
+    ],
+    "card/10211.webp": [
+      "assets/resources/ui/hero/pic/herocard/10211.png",
+      340,
+      524
+    ],
+    "art/10211.webp": [
+      "assets/resources/textures/rolecardshare/10211.png",
+      454,
+      286
+    ],
+    "skill/10211.webp": [
+      "assets/resources/textures/skillicon/10211.png",
+      340,
+      524
+    ],
+    "card/10212.webp": [
+      "assets/resources/ui/hero/pic/herocard/10212.png",
+      340,
+      524
+    ],
+    "art/10212.webp": [
+      "assets/resources/textures/rolecardshare/10212.png",
+      454,
+      286
+    ],
+    "skill/10212.webp": [
+      "assets/resources/textures/skillicon/10212.png",
+      340,
+      524
+    ],
+    "card/10213.webp": [
+      "assets/resources/ui/hero/pic/herocard/10213.png",
+      340,
+      524
+    ],
+    "art/10213.webp": [
+      "assets/resources/textures/rolecardshare/10213.png",
+      454,
+      286
+    ],
+    "skill/10213.webp": [
+      "assets/resources/textures/skillicon/10213.png",
+      340,
+      524
+    ],
+    "card/10214.webp": [
+      "assets/resources/ui/hero/pic/herocard/10214.png",
+      340,
+      524
+    ],
+    "art/10214.webp": [
+      "assets/resources/textures/rolecardshare/10214.png",
+      454,
+      286
+    ],
+    "skill/10214.webp": [
+      "assets/resources/textures/skillicon/10214.png",
+      340,
+      524
+    ],
+    "card/10215.webp": [
+      "assets/resources/ui/hero/pic/herocard/10215.png",
+      340,
+      524
+    ],
+    "art/10215.webp": [
+      "assets/resources/textures/rolecardshare/10215.png",
+      454,
+      286
+    ],
+    "skill/10215.webp": [
+      "assets/resources/textures/skillicon/10215.png",
+      340,
+      524
+    ],
+    "card/10217.webp": [
+      "assets/resources/ui/hero/pic/herocard/10217.png",
+      340,
+      524
+    ],
+    "art/10217.webp": [
+      "assets/resources/textures/rolecardshare/10217.png",
+      454,
+      286
+    ],
+    "skill/10217.webp": [
+      "assets/resources/textures/skillicon/10217.png",
+      340,
+      524
+    ],
+    "card/10218.webp": [
+      "assets/resources/ui/hero/pic/herocard/10218.png",
+      340,
+      524
+    ],
+    "art/10218.webp": [
+      "assets/resources/textures/rolecardshare/10218.png",
+      454,
+      286
+    ],
+    "skill/10218.webp": [
+      "assets/resources/textures/skillicon/10218.png",
+      340,
+      524
+    ],
+    "card/10219.webp": [
+      "assets/resources/ui/hero/pic/herocard/10219.png",
+      340,
+      524
+    ],
+    "art/10219.webp": [
+      "assets/resources/textures/rolecardshare/10219.png",
+      454,
+      286
+    ],
+    "skill/10219.webp": [
+      "assets/resources/textures/skillicon/10219.png",
+      340,
+      524
+    ],
+    "card/10220.webp": [
+      "assets/resources/ui/hero/pic/herocard/10220.png",
+      340,
+      524
+    ],
+    "art/10220.webp": [
+      "assets/resources/textures/rolecardshare/10220.png",
+      454,
+      286
+    ],
+    "skill/10220.webp": [
+      "assets/resources/textures/skillicon/10220.png",
+      340,
+      524
+    ],
+    "card/10221.webp": [
+      "assets/resources/ui/hero/pic/herocard/10221.png",
+      340,
+      524
+    ],
+    "art/10221.webp": [
+      "assets/resources/textures/rolecardshare/10221.png",
+      454,
+      286
+    ],
+    "skill/10221.webp": [
+      "assets/resources/textures/skillicon/10221.png",
+      340,
+      524
+    ],
+    "card/10222.webp": [
+      "assets/resources/ui/hero/pic/herocard/10222.png",
+      340,
+      524
+    ],
+    "art/10222.webp": [
+      "assets/resources/textures/rolecardshare/10222.png",
+      454,
+      286
+    ],
+    "skill/10222.webp": [
+      "assets/resources/textures/skillicon/10222.png",
+      340,
+      524
+    ],
+    "card/10301.webp": [
+      "assets/resources/ui/hero/pic/herocard/10301.png",
+      340,
+      524
+    ],
+    "art/10301.webp": [
+      "assets/resources/textures/rolecardshare/10301.png",
+      454,
+      286
+    ],
+    "skill/10301.webp": [
+      "assets/resources/textures/skillicon/10301.png",
+      340,
+      524
+    ],
+    "card/10302.webp": [
+      "assets/resources/ui/hero/pic/herocard/10302.png",
+      340,
+      524
+    ],
+    "art/10302.webp": [
+      "assets/resources/textures/rolecardshare/10302.png",
+      454,
+      286
+    ],
+    "skill/10302.webp": [
+      "assets/resources/textures/skillicon/10302.png",
+      340,
+      524
+    ],
+    "card/10304.webp": [
+      "assets/resources/ui/hero/pic/herocard/10304.png",
+      340,
+      524
+    ],
+    "art/10304.webp": [
+      "assets/resources/textures/rolecardshare/10304.png",
+      454,
+      286
+    ],
+    "skill/10304.webp": [
+      "assets/resources/textures/skillicon/10304.png",
+      340,
+      524
+    ],
+    "card/10305.webp": [
+      "assets/resources/ui/hero/pic/herocard/10305.png",
+      340,
+      524
+    ],
+    "art/10305.webp": [
+      "assets/resources/textures/rolecardshare/10305.png",
+      454,
+      286
+    ],
+    "skill/10305.webp": [
+      "assets/resources/textures/skillicon/10305.png",
+      340,
+      524
+    ],
+    "card/10307.webp": [
+      "assets/resources/ui/hero/pic/herocard/10307.png",
+      340,
+      524
+    ],
+    "art/10307.webp": [
+      "assets/resources/textures/rolecardshare/10307.png",
+      454,
+      286
+    ],
+    "skill/10307.webp": [
+      "assets/resources/textures/skillicon/10307.png",
+      340,
+      524
+    ],
+    "card/10308.webp": [
+      "assets/resources/ui/hero/pic/herocard/10308.png",
+      340,
+      524
+    ],
+    "art/10308.webp": [
+      "assets/resources/textures/rolecardshare/10308.png",
+      454,
+      286
+    ],
+    "skill/10308.webp": [
+      "assets/resources/textures/skillicon/10308.png",
+      340,
+      524
+    ],
+    "card/10309.webp": [
+      "assets/resources/ui/hero/pic/herocard/10309.png",
+      340,
+      524
+    ],
+    "art/10309.webp": [
+      "assets/resources/textures/rolecardshare/10309.png",
+      454,
+      286
+    ],
+    "skill/10309.webp": [
+      "assets/resources/textures/skillicon/10309.png",
+      340,
+      524
+    ],
+    "card/10310.webp": [
+      "assets/resources/ui/hero/pic/herocard/10310.png",
+      340,
+      524
+    ],
+    "art/10310.webp": [
+      "assets/resources/textures/rolecardshare/10310.png",
+      454,
+      286
+    ],
+    "skill/10310.webp": [
+      "assets/resources/textures/skillicon/10310.png",
+      340,
+      524
+    ],
+    "card/10311.webp": [
+      "assets/resources/ui/hero/pic/herocard/10311.png",
+      340,
+      524
+    ],
+    "art/10311.webp": [
+      "assets/resources/textures/rolecardshare/10311.png",
+      454,
+      286
+    ],
+    "skill/10311.webp": [
+      "assets/resources/textures/skillicon/10311.png",
+      340,
+      524
+    ],
+    "card/10312.webp": [
+      "assets/resources/ui/hero/pic/herocard/10312.png",
+      340,
+      524
+    ],
+    "art/10312.webp": [
+      "assets/resources/textures/rolecardshare/10312.png",
+      454,
+      286
+    ],
+    "skill/10312.webp": [
+      "assets/resources/textures/skillicon/10312.png",
+      340,
+      524
+    ],
+    "card/10313.webp": [
+      "assets/resources/ui/hero/pic/herocard/10313.png",
+      340,
+      524
+    ],
+    "art/10313.webp": [
+      "assets/resources/textures/rolecardshare/10313.png",
+      454,
+      286
+    ],
+    "skill/10313.webp": [
+      "assets/resources/textures/skillicon/10313.png",
+      340,
+      524
+    ],
+    "card/10314.webp": [
+      "assets/resources/ui/hero/pic/herocard/10314.png",
+      340,
+      524
+    ],
+    "art/10314.webp": [
+      "assets/resources/textures/rolecardshare/10314.png",
+      454,
+      286
+    ],
+    "skill/10314.webp": [
+      "assets/resources/textures/skillicon/10314.png",
+      340,
+      524
+    ],
+    "card/10315.webp": [
+      "assets/resources/ui/hero/pic/herocard/10315.png",
+      340,
+      524
+    ],
+    "art/10315.webp": [
+      "assets/resources/textures/rolecardshare/10315.png",
+      454,
+      286
+    ],
+    "skill/10315.webp": [
+      "assets/resources/textures/skillicon/10315.png",
+      340,
+      524
+    ],
+    "card/10316.webp": [
+      "assets/resources/ui/hero/pic/herocard/10316.png",
+      340,
+      524
+    ],
+    "art/10316.webp": [
+      "assets/resources/textures/rolecardshare/10316.png",
+      454,
+      286
+    ],
+    "skill/10316.webp": [
+      "assets/resources/textures/skillicon/10316.png",
+      340,
+      524
+    ],
+    "card/10317.webp": [
+      "assets/resources/ui/hero/pic/herocard/10317.png",
+      340,
+      524
+    ],
+    "art/10317.webp": [
+      "assets/resources/textures/rolecardshare/10317.png",
+      454,
+      286
+    ],
+    "skill/10317.webp": [
+      "assets/resources/textures/skillicon/10317.png",
+      340,
+      524
+    ],
+    "card/10318.webp": [
+      "assets/resources/ui/hero/pic/herocard/10318.png",
+      340,
+      524
+    ],
+    "art/10318.webp": [
+      "assets/resources/textures/rolecardshare/10318.png",
+      454,
+      286
+    ],
+    "skill/10318.webp": [
+      "assets/resources/textures/skillicon/10318.png",
+      340,
+      524
+    ],
+    "card/10319.webp": [
+      "assets/resources/ui/hero/pic/herocard/10319.png",
+      340,
+      524
+    ],
+    "art/10319.webp": [
+      "assets/resources/textures/rolecardshare/10319.png",
+      454,
+      286
+    ],
+    "skill/10319.webp": [
+      "assets/resources/textures/skillicon/10319.png",
+      340,
+      524
+    ],
+    "card/10320.webp": [
+      "assets/resources/ui/hero/pic/herocard/10320.png",
+      340,
+      524
+    ],
+    "art/10320.webp": [
+      "assets/resources/textures/rolecardshare/10320.png",
+      454,
+      286
+    ],
+    "skill/10320.webp": [
+      "assets/resources/textures/skillicon/10320.png",
+      340,
+      524
+    ],
+    "card/10321.webp": [
+      "assets/resources/ui/hero/pic/herocard/10321.png",
+      340,
+      524
+    ],
+    "art/10321.webp": [
+      "assets/resources/textures/rolecardshare/10321.png",
+      454,
+      286
+    ],
+    "skill/10321.webp": [
+      "assets/resources/textures/skillicon/10321.png",
+      340,
+      524
+    ],
+    "treasure/11002.webp": [
+      "assets/resources/textures/treasurebigicon/11002.png",
+      340,
+      524
+    ],
+    "treasure/11003.webp": [
+      "assets/resources/textures/treasurebigicon/11003.png",
+      340,
+      524
+    ],
+    "treasure/11004.webp": [
+      "assets/resources/textures/treasurebigicon/11004.png",
+      340,
+      524
+    ],
+    "treasure/11005.webp": [
+      "assets/resources/textures/treasurebigicon/11005.png",
+      340,
+      524
+    ],
+    "treasure/11006.webp": [
+      "assets/resources/textures/treasurebigicon/11006.png",
+      340,
+      524
+    ],
+    "treasure/11007.webp": [
+      "assets/resources/textures/treasurebigicon/11007.png",
+      340,
+      524
+    ],
+    "treasure/11008.webp": [
+      "assets/resources/textures/treasurebigicon/11008.png",
+      340,
+      524
+    ],
+    "treasure/11009.webp": [
+      "assets/resources/textures/treasurebigicon/11009.png",
+      340,
+      524
+    ],
+    "treasure/11010.webp": [
+      "assets/resources/textures/treasurebigicon/11010.png",
+      340,
+      524
+    ],
+    "treasure/11011.webp": [
+      "assets/resources/textures/treasurebigicon/11011.png",
+      340,
+      524
+    ],
+    "treasure/11012.webp": [
+      "assets/resources/textures/treasurebigicon/11012.png",
+      340,
+      524
+    ],
+    "treasure/11013.webp": [
+      "assets/resources/textures/treasurebigicon/11013.png",
+      340,
+      524
+    ],
+    "treasure/11014.webp": [
+      "assets/resources/textures/treasurebigicon/11014.png",
+      340,
+      524
+    ],
+    "treasure/11015.webp": [
+      "assets/resources/textures/treasurebigicon/11015.png",
+      340,
+      524
+    ],
+    "treasure/11016.webp": [
+      "assets/resources/textures/treasurebigicon/11016.png",
+      340,
+      524
+    ],
+    "treasure/11017.webp": [
+      "assets/resources/textures/treasurebigicon/11017.png",
+      340,
+      524
+    ],
+    "treasure/11018.webp": [
+      "assets/resources/textures/treasurebigicon/11018.png",
+      340,
+      524
+    ],
+    "treasure/11102.webp": [
+      "assets/resources/textures/treasurebigicon/11102.png",
+      340,
+      524
+    ],
+    "treasure/11103.webp": [
+      "assets/resources/textures/treasurebigicon/11103.png",
+      340,
+      524
+    ],
+    "treasure/11104.webp": [
+      "assets/resources/textures/treasurebigicon/11104.png",
+      340,
+      524
+    ],
+    "treasure/11105.webp": [
+      "assets/resources/textures/treasurebigicon/11105.png",
+      340,
+      524
+    ],
+    "treasure/11106.webp": [
+      "assets/resources/textures/treasurebigicon/11106.png",
+      340,
+      524
+    ],
+    "treasure/11107.webp": [
+      "assets/resources/textures/treasurebigicon/11107.png",
+      340,
+      524
+    ],
+    "treasure/11108.webp": [
+      "assets/resources/textures/treasurebigicon/11108.png",
+      340,
+      524
+    ],
+    "treasure/11109.webp": [
+      "assets/resources/textures/treasurebigicon/11109.png",
+      340,
+      524
+    ],
+    "treasure/11110.webp": [
+      "assets/resources/textures/treasurebigicon/11110.png",
+      340,
+      524
+    ],
+    "treasure/11111.webp": [
+      "assets/resources/textures/treasurebigicon/11111.png",
+      340,
+      524
+    ],
+    "treasure/11112.webp": [
+      "assets/resources/textures/treasurebigicon/11112.png",
+      340,
+      524
+    ],
+    "treasure/11113.webp": [
+      "assets/resources/textures/treasurebigicon/11113.png",
+      340,
+      524
+    ],
+    "treasure/11114.webp": [
+      "assets/resources/textures/treasurebigicon/11114.png",
+      340,
+      524
+    ],
+    "treasure/11115.webp": [
+      "assets/resources/textures/treasurebigicon/11115.png",
+      340,
+      524
+    ],
+    "treasure/11117.webp": [
+      "assets/resources/textures/treasurebigicon/11117.png",
+      340,
+      524
+    ],
+    "treasure/11120.webp": [
+      "assets/resources/textures/treasurebigicon/11120.png",
+      340,
+      524
+    ],
+    "treasure/11201.webp": [
+      "assets/resources/textures/treasurebigicon/11201.png",
+      340,
+      524
+    ],
+    "treasure/11202.webp": [
+      "assets/resources/textures/treasurebigicon/11202.png",
+      340,
+      524
+    ],
+    "treasure/11204.webp": [
+      "assets/resources/textures/treasurebigicon/11204.png",
+      340,
+      524
+    ],
+    "treasure/11205.webp": [
+      "assets/resources/textures/treasurebigicon/11205.png",
+      340,
+      524
+    ],
+    "treasure/11206.webp": [
+      "assets/resources/textures/treasurebigicon/11206.png",
+      340,
+      524
+    ],
+    "treasure/11208.webp": [
+      "assets/resources/textures/treasurebigicon/11208.png",
+      340,
+      524
+    ],
+    "treasure/11209.webp": [
+      "assets/resources/textures/treasurebigicon/11209.png",
+      340,
+      524
+    ],
+    "treasure/11210.webp": [
+      "assets/resources/textures/treasurebigicon/11210.png",
+      340,
+      524
+    ],
+    "treasure/11211.webp": [
+      "assets/resources/textures/treasurebigicon/11211.png",
+      340,
+      524
+    ],
+    "treasure/11212.webp": [
+      "assets/resources/textures/treasurebigicon/11212.png",
+      340,
+      524
+    ],
+    "treasure/11213.webp": [
+      "assets/resources/textures/treasurebigicon/11213.png",
+      340,
+      524
+    ],
+    "treasure/11214.webp": [
+      "assets/resources/textures/treasurebigicon/11214.png",
+      340,
+      524
+    ],
+    "treasure/11215.webp": [
+      "assets/resources/textures/treasurebigicon/11215.png",
+      340,
+      524
+    ],
+    "treasure/11216.webp": [
+      "assets/resources/textures/treasurebigicon/11216.png",
+      340,
+      524
+    ],
+    "treasure/11217.webp": [
+      "assets/resources/textures/treasurebigicon/11217.png",
+      340,
+      524
+    ],
+    "treasure/11218.webp": [
+      "assets/resources/textures/treasurebigicon/11218.png",
+      340,
+      524
+    ],
+    "treasure/11301.webp": [
+      "assets/resources/textures/treasurebigicon/11301.png",
+      340,
+      524
+    ],
+    "treasure/11302.webp": [
+      "assets/resources/textures/treasurebigicon/11302.png",
+      340,
+      524
+    ],
+    "treasure/11303.webp": [
+      "assets/resources/textures/treasurebigicon/11303.png",
+      340,
+      524
+    ],
+    "treasure/11304.webp": [
+      "assets/resources/textures/treasurebigicon/11304.png",
+      340,
+      524
+    ],
+    "treasure/11305.webp": [
+      "assets/resources/textures/treasurebigicon/11305.png",
+      340,
+      524
+    ],
+    "treasure/11306.webp": [
+      "assets/resources/textures/treasurebigicon/11306.png",
+      340,
+      524
+    ],
+    "treasure/11307.webp": [
+      "assets/resources/textures/treasurebigicon/11307.png",
+      340,
+      524
+    ],
+    "treasure/11308.webp": [
+      "assets/resources/textures/treasurebigicon/11308.png",
+      340,
+      524
+    ],
+    "treasure/11309.webp": [
+      "assets/resources/textures/treasurebigicon/11309.png",
+      340,
+      524
+    ],
+    "treasure/11310.webp": [
+      "assets/resources/textures/treasurebigicon/11310.png",
+      340,
+      524
+    ],
+    "treasure/11311.webp": [
+      "assets/resources/textures/treasurebigicon/11311.png",
+      340,
+      524
+    ],
+    "treasure/11312.webp": [
+      "assets/resources/textures/treasurebigicon/11312.png",
+      340,
+      524
+    ],
+    "treasure/11401.webp": [
+      "assets/resources/textures/treasurebigicon/11401.png",
+      340,
+      524
+    ],
+    "treasure/11402.webp": [
+      "assets/resources/textures/treasurebigicon/11402.png",
+      340,
+      524
+    ],
+    "treasure/11403.webp": [
+      "assets/resources/textures/treasurebigicon/11403.png",
+      340,
+      524
+    ],
+    "treasure/11404.webp": [
+      "assets/resources/textures/treasurebigicon/11404.png",
+      340,
+      524
+    ],
+    "treasure/11405.webp": [
+      "assets/resources/textures/treasurebigicon/11405.png",
+      340,
+      524
+    ],
+    "treasure/11406.webp": [
+      "assets/resources/textures/treasurebigicon/11406.png",
+      340,
+      524
+    ],
+    "treasure/11407.webp": [
+      "assets/resources/textures/treasurebigicon/11407.png",
+      340,
+      524
+    ],
+    "treasure/11408.webp": [
+      "assets/resources/textures/treasurebigicon/11408.png",
+      340,
+      524
+    ],
+    "treasure/11409.webp": [
+      "assets/resources/textures/treasurebigicon/11409.png",
+      340,
+      524
+    ],
+    "treasure/11410.webp": [
+      "assets/resources/textures/treasurebigicon/11410.png",
+      340,
+      524
+    ],
+    "treasure/11411.webp": [
+      "assets/resources/textures/treasurebigicon/11411.png",
+      340,
+      524
+    ],
+    "treasure/11412.webp": [
+      "assets/resources/textures/treasurebigicon/11412.png",
+      340,
+      524
+    ],
+    "treasure/11413.webp": [
+      "assets/resources/textures/treasurebigicon/11413.png",
+      340,
+      524
+    ],
+    "treasure/11501.webp": [
+      "assets/resources/textures/treasurebigicon/11501.png",
+      340,
+      524
+    ],
+    "treasure/11502.webp": [
+      "assets/resources/textures/treasurebigicon/11502.png",
+      340,
+      524
+    ],
+    "treasure/11503.webp": [
+      "assets/resources/textures/treasurebigicon/11503.png",
+      340,
+      524
+    ],
+    "treasure/11504.webp": [
+      "assets/resources/textures/treasurebigicon/11504.png",
+      340,
+      524
+    ],
+    "treasure/11505.webp": [
+      "assets/resources/textures/treasurebigicon/11505.png",
+      340,
+      524
+    ],
+    "treasure/11506.webp": [
+      "assets/resources/textures/treasurebigicon/11506.png",
+      340,
+      524
+    ],
+    "treasure/11507.webp": [
+      "assets/resources/textures/treasurebigicon/11507.png",
+      340,
+      524
+    ],
+    "treasure/11508.webp": [
+      "assets/resources/textures/treasurebigicon/11508.png",
+      340,
+      524
+    ],
+    "treasure/11509.webp": [
+      "assets/resources/textures/treasurebigicon/11509.png",
+      340,
+      524
+    ],
+    "treasure/11510.webp": [
+      "assets/resources/textures/treasurebigicon/11510.png",
+      340,
+      524
+    ],
+    "treasure/11511.webp": [
+      "assets/resources/textures/treasurebigicon/11511.png",
+      340,
+      524
+    ],
+    "treasure/11512.webp": [
+      "assets/resources/textures/treasurebigicon/11512.png",
+      340,
+      524
+    ],
+    "treasure/11551.webp": [
+      "assets/resources/textures/treasurebigicon/11551.png",
+      340,
+      524
+    ],
+    "treasure/11552.webp": [
+      "assets/resources/textures/treasurebigicon/11552.png",
+      340,
+      524
+    ],
+    "treasure/11553.webp": [
+      "assets/resources/textures/treasurebigicon/11553.png",
+      340,
+      524
+    ],
+    "treasure/11554.webp": [
+      "assets/resources/textures/treasurebigicon/11554.png",
+      340,
+      524
+    ],
+    "treasure/11555.webp": [
+      "assets/resources/textures/treasurebigicon/11555.png",
+      340,
+      524
+    ],
+    "treasure/11556.webp": [
+      "assets/resources/textures/treasurebigicon/11556.png",
+      340,
+      524
+    ],
+    "treasure/11557.webp": [
+      "assets/resources/textures/treasurebigicon/11557.png",
+      340,
+      524
+    ],
+    "treasure/11558.webp": [
+      "assets/resources/textures/treasurebigicon/11558.png",
+      340,
+      524
+    ],
+    "treasure/11559.webp": [
+      "assets/resources/textures/treasurebigicon/11559.png",
+      340,
+      524
+    ],
+    "treasure/11560.webp": [
+      "assets/resources/textures/treasurebigicon/11560.png",
+      340,
+      524
+    ],
+    "treasure/11561.webp": [
+      "assets/resources/textures/treasurebigicon/11561.png",
+      340,
+      524
+    ],
+    "treasure/11562.webp": [
+      "assets/resources/textures/treasurebigicon/11562.png",
+      340,
+      524
+    ],
+    "treasure/11563.webp": [
+      "assets/resources/textures/treasurebigicon/11563.png",
+      340,
+      524
+    ],
+    "treasure/11564.webp": [
+      "assets/resources/textures/treasurebigicon/11564.png",
+      340,
+      524
+    ],
+    "treasure/11565.webp": [
+      "assets/resources/textures/treasurebigicon/11565.png",
+      340,
+      524
+    ],
+    "treasure/11566.webp": [
+      "assets/resources/textures/treasurebigicon/11566.png",
+      340,
+      524
+    ],
+    "treasure/11567.webp": [
+      "assets/resources/textures/treasurebigicon/11567.png",
+      340,
+      524
+    ],
+    "treasure/11568.webp": [
+      "assets/resources/textures/treasurebigicon/11568.png",
+      340,
+      524
+    ],
+    "treasure/11569.webp": [
+      "assets/resources/textures/treasurebigicon/11569.png",
+      340,
+      524
+    ],
+    "treasure/11570.webp": [
+      "assets/resources/textures/treasurebigicon/11570.png",
+      340,
+      524
+    ],
+    "treasure/11571.webp": [
+      "assets/resources/textures/treasurebigicon/11571.png",
+      340,
+      524
+    ],
+    "treasure/11572.webp": [
+      "assets/resources/textures/treasurebigicon/11572.png",
+      340,
+      524
+    ],
+    "treasure/11019.webp": [
+      "assets/resources/textures/treasurebigicon/11019.png",
+      340,
+      524
+    ],
+    "treasure/11020.webp": [
+      "assets/resources/textures/treasurebigicon/11020.png",
+      340,
+      524
+    ],
+    "treasure/11021.webp": [
+      "assets/resources/textures/treasurebigicon/11021.png",
+      340,
+      524
+    ],
+    "treasure/11022.webp": [
+      "assets/resources/textures/treasurebigicon/11022.png",
+      340,
+      524
+    ],
+    "treasure/11024.webp": [
+      "assets/resources/textures/treasurebigicon/11024.png",
+      340,
+      524
+    ],
+    "tactic/zf_icon_dj.webp": [
+      "assets/resources/textures/tacticsicon/zf_icon_dj.png",
+      150,
+      150
+    ],
+    "tactic/zf_icon_cs.webp": [
+      "assets/resources/textures/tacticsicon/zf_icon_cs.png",
+      150,
+      150
+    ],
+    "tactic/zf_icon_ty1.webp": [
+      "assets/resources/textures/tacticsicon/zf_icon_ty1.png",
+      150,
+      150
+    ],
+    "tactic/zf_icon_ty2.webp": [
+      "assets/resources/textures/tacticsicon/zf_icon_ty2.png",
+      150,
+      150
+    ],
+    "tactic/zf_icon_ty3.webp": [
+      "assets/resources/textures/tacticsicon/zf_icon_ty3.png",
+      150,
+      150
+    ],
+    "arm-white/3.webp": [
+      "assets/resources/ui/common/atlas/atlas_common/zr_icon_tag03.png",
+      102,
+      114
+    ],
+    "arm-white/2.webp": [
+      "assets/resources/ui/common/atlas/atlas_common/zr_icon_tag04.png",
+      126,
+      118
+    ],
+    "arm/1.webp": [
+      "assets/resources/ui/common/atlas/atlas_common/zr_icon_tag01gold.png",
+      107,
+      145
+    ],
+    "arm/4.webp": [
+      "assets/resources/ui/common/atlas/atlas_common/zr_icon_tag02gold.png",
+      103,
+      138
+    ],
+    "arm/3.webp": [
+      "assets/resources/ui/common/atlas/atlas_common/zr_icon_tag03gold.png",
+      111,
+      118
+    ],
+    "arm-white/4.webp": [
+      "assets/resources/ui/common/atlas/atlas_common/zr_icon_tag02.png",
+      98,
+      133
+    ],
+    "arm/2.webp": [
+      "assets/resources/ui/common/atlas/atlas_common/zr_icon_tag04gold.png",
+      128,
+      123
+    ],
+    "arm-white/1.webp": [
+      "assets/resources/ui/common/atlas/atlas_common/zr_icon_tag01.png",
+      103,
+      141
+    ]
+  },
+  "armsGold": {
+    "1": "arm/1.webp",
+    "2": "arm/2.webp",
+    "3": "arm/3.webp",
+    "4": "arm/4.webp"
+  }
+}
