@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import hero_kit
 import slg_local  # Prepares the project-local psycopg path, like check_export.py.
 from mail_config import Problem
-from player_backup import check_collection, check_file, check_history, check_plan, replace_player
+from player_backup import check_collection, check_file, check_history, check_plan, drop_unavailable_heroes, replace_player
 
 
 def sample_envelope():
@@ -151,6 +151,45 @@ class HistoryChecks(unittest.TestCase):
             with self.subTest(change=change):
                 with self.assertRaises(Problem):
                     check_history(db, bad_plan, bad_notes, self.base, self.limits)
+
+
+class LegacyHeroChecks(unittest.TestCase):
+    def test_unused_hidden_hero_is_removed_from_old_backup(self):
+        pool, base, limits, allowed, rules = sample_pool()
+        pool['heroes']['99'] = 1
+        pool['training']['99'] = {'tier': 4, 'stars': 0, 'points': [0, 0, 0, 0], 'innateLevel': 1}
+        pool['equipment']['99'] = [61, 62]
+        pool['tacticSlots']['99'] = [7, None, None]
+        pool['heroKit']['99'] = {'mount': pool['kitLibrary']['test-mount']['piece']}
+        pool['kitLibrary']['test-mount']['owner'] = '99'
+        pool['tacit']['0']['99'] = 30
+        roster = ['甲', '乙', '丙', '旧武将']
+        self.assertEqual(drop_unavailable_heroes(pool, roster, base, {'99': '旧武将'}), 1)
+        self.assertNotIn('99', pool['heroes'])
+        self.assertNotIn('99', pool['training'])
+        self.assertNotIn('99', pool['equipment'])
+        self.assertNotIn('99', pool['tacticSlots'])
+        self.assertNotIn('99', pool['heroKit'])
+        self.assertIsNone(pool['kitLibrary']['test-mount']['owner'])
+        self.assertIn('test-mount', pool['kitLibrary'])
+        self.assertNotIn('99', pool['tacit']['0'])
+        self.assertEqual(roster, ['甲', '乙', '丙'])
+        check_collection(pool, base, limits, allowed, rules)
+
+    def test_active_hidden_hero_is_rejected_without_mutation(self):
+        pool, base, _, _, _ = sample_pool()
+        pool['heroes']['99'] = 1
+        pool['teams'] = [{'level': 30, 'members': [11, 99, None]}]
+        before = copy.deepcopy(pool)
+        with self.assertRaises(Problem):
+            drop_unavailable_heroes(pool, ['甲', '旧武将'], base, {'99': '旧武将'})
+        self.assertEqual(pool, before)
+
+    def test_no_hidden_heroes_is_noop(self):
+        pool, base, _, _, _ = sample_pool()
+        roster = ['甲', '乙', '丙']
+        self.assertEqual(drop_unavailable_heroes(pool, roster, base, {}), 0)
+        self.assertEqual(roster, ['甲', '乙', '丙'])
 
 
 class ReplacementChecks(unittest.TestCase):

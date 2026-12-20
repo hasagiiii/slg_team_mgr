@@ -269,6 +269,8 @@ def export_player(db,player):
     # Only gameplay data for the authenticated player. Never serialize the account row.
     uid,_,avatar=player
     pool,heroes=personal(db,uid)
+    # Match the catalog/UI: legacy rows may still name heroes hidden from this build.
+    pool=available_pool(db,pool)
     plans=db.execute('''SELECT id,title,created,body FROM squad_plans
                         WHERE player=%s ORDER BY id DESC''',(uid,))
     return {
@@ -289,6 +291,8 @@ def import_player(db,uid,data):
         base[str(i)]=(h['byQuality'][0]['quality'],name)
         allowed[str(i)]=set(h['exclusive']+h['common'])
     limits={str(i):n for i,n in db.execute('SELECT id,jsonb_array_length(levels) FROM treasure_levels')}
+    names_by_id={str(i):name for i,name in db.execute('SELECT id,name FROM heroes')}
+    player_backup.drop_unavailable_heroes(pool,data['savedRoster'],base,names_by_id)
     player_backup.check_collection(pool,base,limits,allowed,ARMY['treasureRules']['items'])
     require(sorted(data['savedRoster'])==sorted(base[i][1] for i in pool['heroes']),'备份中的武将名单与武将池不一致。')
     levels=pool['heroes'].copy()

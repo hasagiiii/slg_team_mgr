@@ -42,6 +42,44 @@ def check_file(data):
     return pool
 
 
+def drop_unavailable_heroes(pool, saved_roster, base, names_by_id):
+    """Drop hidden legacy rows from backups made before exports matched the catalog.
+
+    Unavailable heroes in an active team cannot be restored safely. Unused legacy
+    metadata is discarded; owned equipment and visible roster entries are kept.
+    """
+    gone = set(pool['heroes']) - set(base)
+    if not gone:
+        return 0
+    for team in pool['teams']:
+        if not isinstance(team, dict):
+            continue
+        members = team.get('members')
+        if isinstance(members, list) and any(i is not None and str(i) in gone for i in members):
+            raise Problem('备份中的当前队伍使用了当前图鉴不可用的武将，无法导入。')
+    for key in list(pool['heroes']):
+        if key in gone:
+            pool['heroes'].pop(key)
+    keep_names = {base[i][1] for i in pool['heroes'] if i in base}
+    removable = {names_by_id.get(i) for i in gone} - keep_names
+    removable.discard(None)
+    if removable:
+        saved_roster[:] = [name for name in saved_roster if name not in removable]
+    for field in ('training', 'equipment', 'tacticSlots', 'heroKit'):
+        for key in gone:
+            pool[field].pop(key, None)
+    for entry in pool['kitLibrary'].values():
+        if isinstance(entry, dict) and entry.get('owner') is not None and str(entry.get('owner')) in gone:
+            entry['owner'] = None
+    for index, rows in list(pool['tacit'].items()):
+        if isinstance(rows, dict):
+            for key in gone:
+                rows.pop(key, None)
+            if not rows:
+                pool['tacit'].pop(index, None)
+    return len(gone)
+
+
 def check_collection(pool, base, limits, allowed, rules):
     owned = pool['heroes']
     require(owned.keys() <= base.keys(), '备份包含当前图鉴中不可用的武将。')

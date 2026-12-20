@@ -11,12 +11,16 @@ import slg_local as app
 
 
 class Snapshot:
+    unlocked = [(10001,), (10002,)]
+
     def execute(self, query, args=None):
         if query.startswith('SET TRANSACTION'):
             assert 'REPEATABLE READ, READ ONLY' in query
             return
         if query == 'SELECT id,name FROM heroes':
             return [(10001, '曹操'), (10002, '郭嘉')]
+        if query.startswith('SELECT id FROM heroes'):
+            return self.unlocked
         assert args == (17,) and 'WHERE ' in query, (query, args)
         if 'FROM squad_plans' in query:
             return [(9, '方案', datetime(2026, 1, 1, tzinfo=timezone.utc), {'teams': [{'members': []}]}),
@@ -69,6 +73,13 @@ class ExportTest(unittest.TestCase):
         self.assertIn('spare', pool['kitLibrary'])
         self.assertEqual(pool['treasureStars'], {'i11002': 2})
         self.assertEqual(pool['teamNotes']['0']['id'], 9)
+
+    def test_hidden_legacy_hero_not_exported(self):
+        with patch.object(Snapshot, 'unlocked', [(10001,)]):
+            code, data = self.request((17, 'owner', 10001))
+        self.assertEqual(code, 200)
+        self.assertEqual(data['personalPool']['heroes'], {'10001': 42})
+        self.assertEqual(data['savedRoster'], ['曹操'])
 
 
 if __name__ == '__main__':
