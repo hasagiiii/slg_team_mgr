@@ -27,7 +27,7 @@ KEY=PRIVATE/'app.dpapi'
 ASSETS=ROOT/'apk-1.0.7.0'
 ARMY=json.loads((ASSETS/'army-rules.json').read_bytes())
 ARMY['statTech']=stat_tech.RULES
-ARMY.update(json.loads((ASSETS/'formation-boards.json').read_bytes()))
+ARMY.update(team_ai.FORMATION_BOARDS)
 SHAPE_MEDIA={}
 for sid,ref in team_ai.ARMY_EYES.items():
     ARMY['shapes'][sid].update(icon=ref['icon'],defaultEyes=ref['order'])
@@ -126,6 +126,7 @@ def accounts(db):
     db.execute('ALTER TABLE players ADD COLUMN IF NOT EXISTS avatar_id int')
     db.execute('ALTER TABLE players ADD COLUMN IF NOT EXISTS formations jsonb')
     db.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS team_notes jsonb NOT NULL DEFAULT '{}'")
+    db.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS saved_foes jsonb NOT NULL DEFAULT '[]'")
     db.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS equipment jsonb NOT NULL DEFAULT '{}'")
     db.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS tactic_slots jsonb NOT NULL DEFAULT '{}'")
     hero_kit.install(db)
@@ -210,16 +211,22 @@ def available_pool(db,pool):
 def check_stones(team):
     from mail_config import Problem
     board=ARMY['boards'][str(team.get('shape') or 15501)]
+    occupied=set()
+    if 'cells' in team:
+        cells=team['cells']
+        if not isinstance(cells,list) or len(cells)!=3 or any(
+                type(p) is not int or not 0<=p<72 or board['matrix'][p//9][p%9]=='0' for p in cells) or len(set(cells))!=3:
+            raise Problem('三个队位必须分别放在当前阵型的不同格子上。')
+        occupied={divmod(p,9) for p in cells}
     stones=team.get('stones',{})
     if not isinstance(stones,dict) or len(stones)>len(board['stones']):raise Problem('阵石配置不正确。')
-    occupied=set()
     for sid,anchor in stones.items():
         if sid not in {str(k) for k in board['stones']} or type(anchor) is not int or not 0<=anchor<72:raise Problem('阵石不属于当前阵型或已越界。')
         y,x=divmod(anchor,9)
         for dy,dx in ARMY['pieces'][sid]['cells']:
             r,c=y+dy,x+dx
             if not (0<=r<8 and 0<=c<9 and board['matrix'][r][c]=='1') or (r,c) in occupied:
-                raise Problem('阵石不能越界、重叠或覆盖阵眼。')
+                raise Problem('阵石不能越界、重叠或覆盖阵眼和武将。')
             occupied.add((r,c))
 
 def assign_levels(pool):
@@ -228,7 +235,7 @@ def assign_levels(pool):
     if not isinstance(teams,list) or len(teams)!=5:raise Problem('需要五个队伍列。')
     for i in pool['heroes']:pool['heroes'][i]=1
     for team in teams:
-        if not isinstance(team,dict) or not {'level','members'}<=team.keys() or team.keys()-{'level','members','troop','shape','positions','stones'}:raise Problem('队伍信息不完整。')
+        if not isinstance(team,dict) or not {'level','members'}<=team.keys() or team.keys()-{'level','members','troop','shape','positions','cells','stones'}:raise Problem('队伍信息不完整。')
         order=team.get('positions',[0,1,2])
         if not isinstance(order,list) or any(type(n) is not int for n in order) or sorted(order)!=[0,1,2]:
             raise Problem('三个阵眼必须各对应一个不同的队伍位置。')
@@ -265,6 +272,132 @@ def personal(db,uid,lock=False):
     assign_levels(pool)
     return pool,ids
 
+def read_foes(db,uid,lock=False):
+    return db.execute('SELECT saved_foes FROM players WHERE id=%s'+(' FOR UPDATE' if lock else ''),(uid,)).fetchone()[0]
+
+def check_foe_team(team,base,allowed,limits):
+    # Drill copies use the full catalog, not the account's current collection.
+    from player_backup import require,integer
+    require(isinstance(team,dict) and isinstance(team.get('config'),dict),'缺少敌队配置。')
+    config=team['config']
+    require(isinstance(team.get('members'),list) and len(team['members'])==3 and any(team['members']),'敌队需要至少一名武将。')
+    formation={k:v for k,v in team.items() if k!='config'}
+    pool={'heroes':dict.fromkeys(base,1),'teams':[formation]+[dict(level=1,members=[]) for _ in range(4)]}
+    assign_levels(pool)
+    fields={'training','equipment','items','treasureQuality','treasureStars','tacticSlots','heroKit','kitKeys','research','familiarity','customKits'}
+    require(config.keys()<=fields|{'peak','otherPeak','copied','prefix'} and integer(config.get('peak'),1,50) and
+            integer(config.get('otherPeak',1),1,50) and type(config.get('copied',False)) is bool,'敌队等级或配置有误。')
+    config.pop('prefix',None)  # UI-only field, regenerated when the deck is shown.
+    for key in fields:
+        require(isinstance(config.setdefault(key,{}),dict),'敌队配置格式有误。')
+    rules=ARMY['treasureRules']['items']
+    # The editor can explicitly select base quality, personal collections omit it.
+    quality={k:q for k,q in config['treasureQuality'].items() if type(q) is not int or q!=rules.get(k,{}).get('quality')}
+    pool.update({k:config[k] for k in ['training','equipment','items','treasureStars','tacticSlots','research']})
+    pool.update(treasureQuality=quality,tacit={'0':config['familiarity']},kitLibrary={},heroKit={})
+    # Legacy drill slots may be the only record of a treasure in this squad.
+    check_equipment(pool,base,foe_limits=limits)
+    player_backup.check_collection(pool,base,limits,allowed,rules)
+    pool['teams'][1]['level']=config['peak']
+    validate_training(pool,base,pool['training'])
+    check_foe_kits(config,base)
+
+def check_foe_kits(config,base):
+    from player_backup import require,integer
+    def check_piece(piece,kind=None):
+        require(isinstance(piece,dict),'敌队装备配置有误。')
+        item=hero_kit.CATALOG['items'].get(str(piece.get('id')))
+        require(item and (kind is None or item['kind']==kind),'敌队装备与槽位不匹配。')
+        require(integer(piece.get('level',1),1,10) and integer(piece.get('stars',0),0,item['quality']+1),'敌队装备等级或星级无效。')
+        hero_kit.checked({item['kind']:{k:v for k,v in piece.items() if k not in ('level','stars')}})
+    def kit_key(key):return isinstance(key,str) and re.fullmatch(r'[A-Za-z0-9-]{1,64}',key)
+    for key,slots in config['kitKeys'].items():
+        require(key in base and isinstance(slots,dict) and slots.keys()<={'weapon','mount'} and
+                all(k in (None,'') or kit_key(k) for k in slots.values()),'敌队装备槽位有误。')
+    library=config['customKits'];used=set()
+    for key,piece in library.items():
+        require(kit_key(key),'自定义装备无效。')
+        check_piece(piece)
+    for owner,kit in config['heroKit'].items():
+        require(owner in base and isinstance(kit,dict) and kit.keys()<={'weapon','mount'},'敌队装备配置有误。')
+        for kind,piece in kit.items():
+            if piece is None:continue
+            check_piece(piece,kind)
+            # Old copies only stored worn pieces. Keep them in the squad after unequipping.
+            slots=config['kitKeys'].setdefault(owner,{})
+            key=slots[kind]=slots.get(kind) or f'foe-{owner}-{kind}'
+            require(key not in used and library.get(key,piece)==piece,'敌队装备重复穿戴或与本队装备库不一致。')
+            used.add(key);library[key]=piece
+
+def check_foes(db,foes):
+    from player_backup import require,integer
+    require(isinstance(foes,list) and len(foes)<=500,'敌队列表格式有误或超过 500 队。')
+    names=set();guards={};base=None
+    for row in foes:
+        require(isinstance(row,dict) and isinstance(row.get('name'),str),'敌队名称无效。')
+        name=row['name']=row['name'].strip()
+        require(0<len(name)<=40 and '\0' not in name and name not in names,'敌队名称须为 1～40 字且不能重复。')
+        names.add(name)
+        require(integer(row.get('morale'),0,100),'战意应为 0～100。')
+        if 'npc' in row:
+            require(set(row)=={'name','morale','npc','npcSpeed'} and type(row['npcSpeed']) is bool and isinstance(row['npc'],dict),'NPC 配置无效。')
+            # Reconstruct read-only guards; never render stats or markup supplied by a file.
+            key=row['npc'].get('id')
+            require(integer(key,1,2147483647),'NPC 编号无效。')
+            if key not in guards:
+                team=db.execute('SELECT body FROM npc_teams WHERE id=%s',(key,)).fetchone()
+                require(team,'当前 NPC 库中没有该敌队。')
+                members=team[0]['members']
+                units=dict(db.execute('SELECT id,body FROM npc_units WHERE id=ANY(%s)',([m['npcId'] for m in members],)))
+                guards[key]=dict(team[0],units=[dict(units[m['npcId']],slot=m['slot']) for m in members])
+            # Only non-land squads can carry player-selected bonus levels. Never
+            # mutate the catalog record shared by other snapshots of this NPC.
+            levels=row['npc'].get('research',{})
+            row['npc']=dict(guards[key])
+            if not row['npc'].get('land'):
+                player_backup.check_research(levels)
+                if levels:row['npc']['research']=levels
+        else:
+            require(set(row)=={'name','morale','enemy','hp'} and isinstance(row['hp'],list) and len(row['hp'])==3 and
+                    all(integer(n,1,50000) for n in row['hp']),'请检查敌队配置及三名武将的兵力。')
+            if base is None:base,allowed,limits=collection_rules(db)
+            check_foe_team(row['enemy'],base,allowed,limits)
+    return foes
+
+def store_foes(db,uid,rows):
+    player_backup.require(len(rows)<=500 and len(encode(rows))<=4*1024*1024,'敌队库最多保存 500 队、4 MB 数据。')
+    db.execute('UPDATE players SET saved_foes=%s WHERE id=%s',(Jsonb(rows),uid))
+
+def merge_legacy_foes(rows,legacy):
+    # Retrying a migration after a lost response must not create more copies.
+    by_name={r['name']:r for r in rows}
+    for row in legacy:
+        original=row['name'];n=1
+        while row['name'] in by_name and by_name[row['name']]!=row:
+            n+=1;suffix=f' ({n})';row['name']=original[:40-len(suffix)]+suffix
+        by_name[row['name']]=row
+    return list(by_name.values())
+
+def manage_foes(db,uid,data):
+    action=data.get('action')
+    if action=='list':return {'savedFoes':read_foes(db,uid)}
+    if action=='delete':
+        current_rows=read_foes(db,uid,True)
+        rows=[r for r in current_rows if r['name']!=data['name']]
+    elif action in ('merge','migrate'):
+        incoming=check_foes(db,data['savedFoes'])
+        player_backup.require(incoming,'没有可导入的敌队。')
+        current_rows=read_foes(db,uid,True)
+        if action=='migrate':rows=merge_legacy_foes(current_rows,incoming)
+        else:
+            names={r['name'] for r in incoming}
+            conflicts=names.intersection(r['name'] for r in current_rows)
+            player_backup.require(conflicts<=set(data.get('overwrite',[])),'数据库中有同名敌队，请刷新后确认覆盖。')
+            rows=incoming+[r for r in current_rows if r['name'] not in names]
+    else:raise ValueError()
+    store_foes(db,uid,rows)
+    return {'savedFoes':rows}
+
 def export_player(db,player):
     # Only gameplay data for the authenticated player. Never serialize the account row.
     uid,_,avatar=player
@@ -277,20 +410,25 @@ def export_player(db,player):
         'avatarId':avatar,
         'savedRoster':[heroes[i] for i in pool['heroes']],
         'personalPool':pool,
+        'savedFoes':read_foes(db,uid),
         'plans':[{'id':i,'title':title,'created':created.isoformat(),'body':body}
                  for i,title,created,body in plans],
     }
+
+def collection_rules(db):
+    base={};allowed={}
+    for i,name,h in db.execute("SELECT id,name,body FROM heroes WHERE body->>'isUnlock'='true'"):
+        base[str(i)]=(h['byQuality'][0]['quality'],name)
+        allowed[str(i)]=set(h['exclusive']+h['common'])
+    limits={str(i):n for i,n in db.execute('SELECT id,jsonb_array_length(levels) FROM treasure_levels')}
+    return base,allowed,limits
 
 def import_player(db,uid,data):
     from player_backup import require
     pool=player_backup.check_file(data)
     avatar=data['avatarId']
     require(avatar is None or type(avatar) is int and avatar in avatar_options(db),'备份中的头像当前不可用。')
-    base={};allowed={}
-    for i,name,h in db.execute("SELECT id,name,body FROM heroes WHERE body->>'isUnlock'='true'"):
-        base[str(i)]=(h['byQuality'][0]['quality'],name)
-        allowed[str(i)]=set(h['exclusive']+h['common'])
-    limits={str(i):n for i,n in db.execute('SELECT id,jsonb_array_length(levels) FROM treasure_levels')}
+    base,allowed,limits=collection_rules(db)
     names_by_id={str(i):name for i,name in db.execute('SELECT id,name FROM heroes')}
     player_backup.drop_unavailable_heroes(pool,data['savedRoster'],base,names_by_id)
     player_backup.check_collection(pool,base,limits,allowed,ARMY['treasureRules']['items'])
@@ -302,8 +440,14 @@ def import_player(db,uid,data):
     validate_training(pool,base,pool['training'])
     check_equipment(pool,base)
     player_backup.check_history(db,data['plans'],pool['teamNotes'],base,limits)
+    browser=data.get('browser');drill=browser.get('drill') if isinstance(browser,dict) else None
+    legacy=drill.get('savedFoes') if isinstance(drill,dict) else None
+    if 'savedFoes' in data or legacy:
+        rows=check_foes(db,data['savedFoes']) if 'savedFoes' in data else read_foes(db,uid,True)
+        if legacy:rows=merge_legacy_foes(rows,check_foes(db,legacy))
+        store_foes(db,uid,rows)
     player_backup.replace_player(db,uid,data)
-    return {'imported':True}
+    return {'imported':True,'foesRestored':True}
 
 def validate_training(pool,base,previous):
     from mail_config import Problem
@@ -324,15 +468,20 @@ def validate_training(pool,base,previous):
         budget=10*(peak//10+s+sum(t+2 for t in range(start,q)))
         if sum(p)>budget:raise Problem(f'{name} 的加点超出 {sum(p)-budget} 点，请先收回对应点数或设置最高队伍等级。')
 
-def check_equipment(pool,base):
+def check_equipment(pool,base,*,foe_limits=None):
     from mail_config import Problem
     used=set()
     for hero,pair in list(pool['equipment'].items()):
-        if hero not in pool['heroes'] or hero not in base:raise Problem('请先将武将加入个人武将池。')
+        if hero not in pool['heroes'] or hero not in base:raise Problem('敌队武将不可用。' if foe_limits is not None else '请先将武将加入个人武将池。')
         if not isinstance(pair,list) or len(pair)!=2:raise Problem('每名武将有两个自由宝物槽。')
-        for item in pair:
+        for slot,item in enumerate(pair):
             if item is None:continue
-            if type(item) is not int or str(item) not in pool['items']:raise Problem('只能佩戴个人宝物库内的宝物。')
+            if foe_limits is not None:
+                if type(item) is int and item==0:
+                    pair[slot]=None;continue
+                if type(item) is not int or str(item) not in foe_limits:raise Problem('敌队宝物不在当前图鉴中。')
+                pool['items'].setdefault(str(item),foe_limits[str(item)])
+            elif type(item) is not int or str(item) not in pool['items']:raise Problem('只能佩戴个人宝物库内的宝物。')
             if item in used:raise Problem('同一件宝物只能佩戴一次，请刷新后重新选择。')
             used.add(item)
         if pair==[None,None]:del pool['equipment'][hero]
@@ -373,7 +522,11 @@ def apply_squad(db,uid,data):
     eye_ids=ARMY['shapes'][str(shape)]['defaultEyes']
     eyes=[('左前','中前','右前','左后','中后','右后')[i-1] for i in eye_ids]
     if all(r.get('eye') in eyes for r in rows):team['positions']=[eyes.index(r['eye']) for r in rows]
+    elif rec.get('cells') is not None:
+        team['cells']=rec['cells']
+        team['positions']=rec.get('positions',[0,1,2])
     elif not rec.get('shape'):
+        if 'cells' in old:team['cells']=old['cells']
         team['positions']=old.get('positions',[0,1,2]);warnings.append('旧方案无阵型数据，沿用目标队伍阵型与兵种。')
     teams[target]=team
     gear=deepcopy(pool['equipment']);item_names=dict(db.execute('SELECT id,name FROM treasures'))
@@ -535,7 +688,7 @@ def catalog(db,player):
         result[table]=[r[0] for r in db.execute(f'SELECT body FROM {table} ORDER BY id')]
     result['defaultAvatarFace']=next(h['face'] for h in result['heroes'] if h['id']==10014)
     result['heroes']=[h for h in result['heroes'] if h['isUnlock']]
-    result.update(playerName=None,isAdmin=False,personalPool={'heroes':{},'items':{}},savedRoster=[],avatarId=None,avatarOptions=[])
+    result.update(playerName=None,isAdmin=False,personalPool={'heroes':{},'items':{}},savedRoster=[],avatarId=None,avatarOptions=[],foeArchiveVersion=2,formationCellsVersion=1)
     if player:
         import mail_config
         result['isAdmin']=mail_config.admin(db,player)
@@ -627,21 +780,29 @@ class Web(BaseHTTPRequestHandler):
                     if scanning:config=kit_scan.config(db)
                     else:
                         existing,_=personal(db,who[0],True)
-                        changes=kit_scan.import_changes(data,existing)
-                        result=change_pool(db,{'kind':'kitLibrary','changes':changes},who[0])
+                        if 'pieces' in data:
+                            changes,keys=kit_scan.equip_panel(data,existing)
+                            pool=change_pool(db,{'kind':'kitLibrary','changes':changes},who[0]) if changes else available_pool(db,existing)
+                            result={'pool':pool,'keys':keys}
+                        else:
+                            changes=kit_scan.import_changes(data,existing)
+                            result=change_pool(db,{'kind':'kitLibrary','changes':changes},who[0])
                 if scanning:
                     with team_ai.one_request(who[0]):result=kit_scan.recognize(config,data,protect)
                 return self.reply(encode(result))
             except mail.Problem as exc:return self.reply(encode({'message':str(exc)}),code=400)
             except (ValueError,KeyError,TypeError,AttributeError,IndexError):return self.reply(encode({'message':'无法解析图片或识别结果，请检查图片和模型的识图能力。'}),code=400)
-        ai_paths=('/api/team-ai','/api/team-consult','/api/test-ai','/api/ai-models')
-        if self.headers.get('Host')!=HOST or self.headers.get('Origin')!=ORIGIN or self.path not in ('/api/roster','/api/pool','/api/export','/api/import','/api/register','/api/login','/api/logout','/api/avatar','/api/settings','/api/send-code','/api/reveal-ai-key','/api/plans',*ai_paths) or self.headers.get_content_type()!='application/json':return self.send_error(403)
+        ai_paths=('/api/team-ai','/api/team-consult','/api/drill-analysis','/api/test-ai','/api/ai-models')
+        if self.headers.get('Host')!=HOST or self.headers.get('Origin')!=ORIGIN or self.path not in ('/api/roster','/api/pool','/api/foes','/api/export','/api/import','/api/register','/api/login','/api/logout','/api/avatar','/api/settings','/api/send-code','/api/reveal-ai-key','/api/plans',*ai_paths) or self.headers.get_content_type()!='application/json':return self.send_error(403)
         try:
             consulting=self.path=='/api/team-consult'
+            analyzing=self.path=='/api/drill-analysis'
             n=int(self.headers.get('Content-Length','0'))
             if self.path=='/api/import':
                 if not 0<n<=48*1024*1024:raise mail.Problem('备份为空或文件过大。')
-            elif not 0<n<=(49152 if consulting else 16384):raise ValueError()
+            elif self.path=='/api/foes':
+                if not 0<n<=8*1024*1024:raise mail.Problem('敌队数据为空或文件过大。')
+            elif not 0<n<=(131072 if analyzing else 49152 if consulting else 16384):raise ValueError()
             data=json.loads(self.rfile.read(n))
             if not isinstance(data,dict):raise ValueError()
             if self.path in ai_paths:
@@ -654,6 +815,7 @@ class Web(BaseHTTPRequestHandler):
                     if (test or listing) and not mail.admin(db,who):return self.reply(encode({'message':'仅管理员可用。'}),code=403)
                     if listing:request=team_ai.model_request(db,data,protect)
                     elif consulting:config,plan=team_ai.prepare_consult(db,personal(db,who[0])[0],data)
+                    elif analyzing:config,plan=team_ai.prepare_drill(db,data)
                     elif test and 'endpoint' in data:config,plan=team_ai.test_config(db,data,protect)
                     else:config,plan=team_ai.prepare(db,None if test else available_pool(db,personal(db,who[0])[0]),data,test)
                 if self.path=='/api/team-ai' and data.get('preview') is True:
@@ -661,8 +823,8 @@ class Web(BaseHTTPRequestHandler):
                 with team_ai.one_request(who[0]):
                     if consulting or (self.path=='/api/team-ai' and data.get('stream') is True):
                         return self.stream_team(who[0],config,plan)
-                    result=team_ai.list_models(request) if listing else team_ai.run(config,plan,protect)
-                if not listing and not test:
+                    result=team_ai.list_models(request) if listing else team_ai.analyze_drill(config,plan,protect) if analyzing else team_ai.run(config,plan,protect)
+                if not listing and not test and not analyzing:
                     with connect() as db:team_ai.remember(db,who[0],result)
                 return self.reply(encode(result))
             if self.path=='/api/send-code':
@@ -681,6 +843,7 @@ class Web(BaseHTTPRequestHandler):
                     if not mail.admin(db,who):return self.reply(encode({'message':'仅管理员可查看密钥。'}),code=403)
                     return self.reply(encode({'key':team_ai.stored_key(db,protect)}),cache='private, no-store')
                 if self.path=='/api/export':result=export_player(db,who)
+                elif self.path=='/api/foes':result=manage_foes(db,who[0],data)
                 elif self.path=='/api/import':
                     if data.get('replace') is not True:raise mail.Problem('请确认覆盖当前账号的游戏数据。')
                     with team_ai.one_request(who[0]):result=import_player(db,who[0],data.get('backup'))
@@ -718,6 +881,7 @@ class Web(BaseHTTPRequestHandler):
             message='备份格式或数据有误，请选择完整的导出文件。' if self.path=='/api/import' else '请求内容有误。'
             return self.reply(encode({'message':message}),code=400)
         except psycopg.Error:
+            if self.path=='/api/foes':return self.reply(encode({'message':'数据库未能完成敌队操作，请重试。'}),code=500)
             if self.path!='/api/import':raise
             return self.reply(encode({'message':'数据库未能完成导入，请检查服务后重试。'}),code=500)
 

@@ -82,7 +82,7 @@ function notice(text,error=false){
  clearTimeout(noticeTimer);const box=$('poolStatus');box.hidden=false;box.className=error?'error':'';box.textContent=text;
  if(!error)noticeTimer=setTimeout(()=>box.hidden=true,1800);
 }
-function syncPool(){
+function syncPool(keepDrillReport=false){
  poolState.treasureStars??={};
  poolState.treasureQuality??={};
  poolState.kitLibrary??={};
@@ -96,7 +96,11 @@ function syncPool(){
  for(const id of Object.keys(poolState.heroes))if(!byHero.has(+id))delete poolState.heroes[id];
  owned.clear();for(const h of heroes)if(poolState.heroes[h.id])owned.add(h.name);
  $('myHeroes').textContent=`武将池 · ${owned.size}`;$('myItems').textContent=`宝物库 · ${Object.keys(poolState.items).length}`;
- if(!$('mine').hidden){updatePeak(true);renderPool()}else if(tab==='item')renderLibrary();else if(tab==='hero')render();
+ if(!$('mine').hidden){updatePeak(true);renderPool()}
+ else if($('drill')&&!$('drill').hidden){
+  for(const id of Object.keys(poolState.heroes))poolState.heroes[id]=poolState.teams[teamOf(+id)]?.level||1;
+  window.syncDrillAlly?.(keepDrillReport);
+ }else if(tab==='item')renderLibrary();else if(tab==='hero')render();
 }
 function saveChanges(kind,changes){
  if(!permitted())return;
@@ -141,7 +145,7 @@ function saveChanges(kind,changes){
     const res=await fetch('/api/pool',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,changes,account:playerName}),keepalive:true});
    if(res.status===401||res.status===409){location.reload();return}
    if(!res.ok)throw Error((await res.json()).message);const result=await res.json();
-   if(pendingWrites===1){poolState=result;syncPool();notice('已保存到我的收藏')}
+   if(pendingWrites===1){poolState=result;syncPool(true);notice('已保存到我的收藏')}
   }catch(error){
    if(pendingWrites===1){
     try{const r=await fetch('/api/catalog');if(r.ok){poolState=(await r.json()).personalPool;syncPool()}}catch{}
@@ -179,8 +183,8 @@ for(const id of ['hero','tactic','item'])$(id+'Tab').onclick=()=>goLibrary(id);
 function optionsFor(max,value){
  return Array.from({length:max},(_,i)=>`<option value="${i+1}"${i+1===value?' selected':''}>${i+1} 级</option>`).join('');
 }
-function levelField(hero,n,name,id){
- const attrs=`${id?`data-level="${id}"`:'id="batchLevel"'} aria-label="${esc(name)}等级"`;
+function levelField(hero,n,name,id,inputId){
+ const attrs=`${inputId?`id="${inputId}"`:id?`data-level="${id}"`:'id="batchLevel"'} aria-label="${esc(name)}等级"`;
  const step=x=>`<button type="button" data-step="${x}" aria-label="${name}${x>0?'增加':'减少'}${Math.abs(x)}级">${x>0?'+':''}${x}</button>`;
  return hero?`<span class="levelPad">${step(-10)}${step(-1)}<span class="heroLevel"><input ${attrs} type="number" inputmode="numeric" min="1" max="50" step="1" required value="${n}" title="输入 1～50 级"><button type="button" class="scrub" title="按住上拖或右拖升级，下拖或左拖降级" aria-label="拖动调节等级">↕</button></span>${step(1)}${step(10)}</span>`:`<select ${attrs}>${optionsFor(10,n)}</select>`;
 }
@@ -256,21 +260,27 @@ function updateChecked(){
   button.textContent=picked?'已选':'选择';
  }
 }
-function gearPair(id){return poolState.equipment?.[id]??[null,null]}
-function wornBy(item){
- for(const [id,pair] of Object.entries(poolState.equipment||{})){
+function gearPair(id,pool=poolState){return pool.equipment?.[id]??[null,null]}
+function wornBy(item,pool=poolState){
+ for(const [id,pair] of Object.entries(pool.equipment||{})){
   const slot=pair.indexOf(item);if(slot!==-1)return {hero:+id,slot};
  }
  return null;
 }
-function treasureQuality(id){return poolState.treasureQuality?.[id]??Number(armyRules.treasureRules.items[id].quality)}
-function personalTreasureLevel(id,level){
- const q=poolState.treasureQuality?.[id],rules=armyRules.treasureRules;
+function treasureQuality(id,pool=poolState){return pool.treasureQuality?.[id]??Number(armyRules.treasureRules.items[id].quality)}
+function personalTreasureLevel(id,level,pool=poolState){
+ const q=pool.treasureQuality?.[id],rules=armyRules.treasureRules;
  const promoted=q===4?rules.orangeLevels?.[id]:q===3?rules.purpleLevels?.[id]:null;
  const base=(promoted||treasureLevels[id])?.[level-1],rule=rules.starBonuses?.[id];
  if(!base||!rule)return base;
  // stepParameter 是该星级的累计加成。只修改个人副本，不污染守军或图鉴基础值。
- const stars=poolState.treasureStars?.['i'+id]??0;
+ const stars=pool.treasureStars?.['i'+id]??0;
+ if(rule.guardByStar){
+  const add=(n,values)=>Math.round((Number(n)+(values[stars]||0))*100)/100;
+  const effect=base.effect.replace(/([\d.]+)%免伤增加状态/,(_,n)=>`${add(n,rule.guardByStar)}%免伤增加状态`)
+   .replace(/恢复率([\d.]+)%/,(_,n)=>`恢复率${add(n,rule.healByStar)}%`);
+  return {...base,stars,effect};
+ }
  if(rule.chanceByStar){
   const bonus=rule.chanceByStar[stars]??0;
   return {...base,stars,effect:base.effect.replace(/([\d.]+)%几率/,(_,n)=>`${Math.round((Number(n)+bonus)*10)/10}%几率`)};
@@ -280,9 +290,9 @@ function personalTreasureLevel(id,level){
   text.slice(0,offset).endsWith(rule.attribute)?`${Math.round((Number(n)+bonus)*10)/10}点`:full);
  return {...base,stars,effect};
 }
-function qualityField(t){
+function qualityField(t,pool=poolState){
  if(!armyRules.treasureRules.orangeLevels?.[t.id])return '';
- const q=treasureQuality(t.id);
+ const q=treasureQuality(t.id,pool);
  const grades=armyRules.treasureRules.purpleLevels?.[t.id]?[2,3,4]:[3,4];
  const options=grades.map(n=>`<option value="${n}"${q===n?' selected':''}>${kitGrades[n]}色</option>`).join('');
  return `<span class="wearLevel treasureQuality" data-grade="${kitGrades[q]}"><select data-treasure-quality="${t.id}" aria-label="${esc(t.name)}品质" title="切换品质后星级归零，保留等级与佩戴位置">${options}</select></span>`;
@@ -297,10 +307,10 @@ function changeTreasureQuality(field){
  }
  refresh();writeQueue.then(()=>{if(treasureQuality(id)!==quality)refresh()});
 }
-function treasureStarField(t,compact=false){
+function treasureStarField(t,compact=false,pool=poolState){
  const key='i'+t.id;
- const cap=treasureQuality(t.id)+1,name=t.name;
- const stars=Math.min(poolState.treasureStars?.[key]||0,cap);
+ const cap=treasureQuality(t.id,pool)+1,name=t.name;
+ const stars=Math.min(pool.treasureStars?.[key]||0,cap);
  if(compact){
   const buttons=Array.from({length:cap},(_,i)=>{
    const n=i+1,current=n===stars,action=current?'再次点击清零':`设为 ${n} 星`;
@@ -326,16 +336,16 @@ function changeTreasureStars(field){
  }
  sync();writeQueue.then(()=>{if((poolState.treasureStars?.[key]??0)!==n)sync()});
 }
-function treasureLevelField(t){
- return `<span class="wearLevel">${levelField(false,poolState.items[t.id],t.name,t.id)}</span>`;
+function treasureLevelField(t,pool=poolState){
+ return `<span class="wearLevel">${levelField(false,pool.items[t.id],t.name,t.id)}</span>`;
 }
-function wearLevel(t){
- return qualityField(t)+treasureLevelField(t)+treasureStarField(t);
+function wearLevel(t,pool=poolState){
+ return qualityField(t,pool)+treasureLevelField(t,pool)+treasureStarField(t,false,pool);
 }
-function innateLevelField(h){
- const levels=trainedQuality(h).skillLevels;
+function innateLevelField(h,pool=poolState){
+ const levels=trainedQuality(h,training(h,pool)).skillLevels;
  if(!levels.length)return '';
- const n=Math.min(training(h).innateLevel??levels.length,levels.length);
+ const n=Math.min(training(h,pool).innateLevel??levels.length,levels.length);
  return `<span class="wearLevel innateLevel"><select data-innate-level="${h.id}" aria-label="${esc(h.name+' · '+h.mainSkill.name)}等级" title="${esc(levels[n-1].description||'调整专属宝物等级')}">${optionsFor(levels.length,n)}</select></span>`;
 }
 function changeInnateLevel(field){
@@ -356,18 +366,18 @@ function changeInnateLevel(field){
  refresh();
  writeQueue.then(()=>{if(training(h).innateLevel!==n)refresh()});
 }
-function gearSlots(id,compact=false,editLevels=false){
- const pair=gearPair(id),hero=byHero.get(id);
+function gearSlots(id,compact=false,editLevels=false,pool=poolState){
+ const pair=gearPair(id,pool),hero=byHero.get(id);
  const buttons=pair.map((item,i)=>{
-  const t=byItem.get(item),unlock=i?20:5,locked=peakLevel()<unlock;
-  const stars=poolState.treasureStars?.['i'+item]||0;
-  const grade=t?kitGrades[treasureQuality(item)]:'';
-  const label=`自由宝物 ${i+1} · ${t?t.name+' '+grade+' '+poolState.items[item]+' 级 · '+stars+' 星':'选择宝物'}${locked?' · '+unlock+' 级解锁':''}`;
+  const t=byItem.get(item),unlock=i?20:5,locked=peakLevel(pool)<unlock;
+  const stars=pool.treasureStars?.['i'+item]||0;
+  const grade=t?kitGrades[treasureQuality(item,pool)]:'';
+  const label=`自由宝物 ${i+1} · ${t?t.name+' '+grade+' '+pool.items[item]+' 级 · '+stars+' 星':'选择宝物'}${locked?' · '+unlock+' 级解锁':''}`;
   const hint=compact&&t?`data-deck-item="${item}" data-grade="${grade}" title=""`:`title="${esc(label)}"`;
-  const button=`<button type="button" class="wearSlot ${t?'filled':''}" data-wear="${id}" data-index="${i}" ${hint} aria-label="${esc(hero.name+' '+label)}">${t?img(t.icon,t.name,'wearIcon'):'<b>＋</b>'}<span>${t?esc(t.name):'自由宝物 '+(i+1)}${compact?'':`<small>${locked?unlock+' 级解锁 · 预配':t?'槽 '+(i+1)+' · '+poolState.items[item]+' 级':'点击佩戴'}</small>`}</span></button>`;
-  if(compact&&t)return `<div class="deckTreasure" data-grade="${grade}">${button}${treasureStarField(t,true)}<div class="deckTreasureFields">${qualityField(t)}${treasureLevelField(t)}</div></div>`;
+  const button=`<button type="button" class="wearSlot ${t?'filled':''}" data-wear="${id}" data-index="${i}" ${hint} aria-label="${esc(hero.name+' '+label)}">${t?img(t.icon,t.name,'wearIcon'):'<b>＋</b>'}<span>${t?esc(t.name):'自由宝物 '+(i+1)}${compact?'':`<small>${locked?unlock+' 级解锁 · 预配':t?'槽 '+(i+1)+' · '+pool.items[item]+' 级':'点击佩戴'}</small>`}</span></button>`;
+  if(compact&&t)return `<div class="deckTreasure" data-grade="${grade}">${button}${treasureStarField(t,true,pool)}<div class="deckTreasureFields">${qualityField(t,pool)}${treasureLevelField(t,pool)}</div></div>`;
   if(!editLevels||!t)return button;
-  return `<div class="wearEquipped">${img(t.icon,t.name,'wearIcon')}<div class="wearName"><strong>${esc(t.name)}</strong>${wearLevel(t)}</div><small>${locked?unlock+' 级解锁 · 预配':'自由宝物 '+(i+1)}</small><button type="button" data-wear="${id}" data-index="${i}" aria-label="${esc(label)}"></button></div>`;
+  return `<div class="wearEquipped">${img(t.icon,t.name,'wearIcon')}<div class="wearName"><strong>${esc(t.name)}</strong>${wearLevel(t,pool)}</div><small>${locked?unlock+' 级解锁 · 预配':'自由宝物 '+(i+1)}</small><button type="button" data-wear="${id}" data-index="${i}" aria-label="${esc(label)}"></button></div>`;
  });
  return `<div class="wearRow${compact?' wearCompact':''}">${buttons[0]}${compact?'':`<button type="button" data-flip="${id}" aria-label="交换两件宝物顺序" title="交换顺序" ${pair.some(Boolean)?'':'disabled'}>⇄</button>`}${buttons[1]}</div>`;
 }
@@ -375,18 +385,18 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="wearDialog" aria-label
 let wearing=null;
 const skillUnlock=[15,25,35];
 $('wearChoices').insertAdjacentHTML('beforebegin',`<div id="recommendTools"><div class="wearRankHead"><span id="wearSource"></span><label><input id="onlyRecommended" type="checkbox"> 只看推荐</label></div><details id="wearSkills"><summary>设置已装备战法</summary><div id="wearSkillFields"></div><small>按最高队伍等级解锁。按槽位顺序，第一条有推荐名单的已解锁战法替换武将推荐。</small></details></div>`);
-function recommendFor(id){
- const rules=armyRules.treasureRules,base=rules.heroes[id],slots=poolState.tacticSlots?.[id]||[];
+function recommendFor(id,pool=poolState){
+ const rules=armyRules.treasureRules,base=rules.heroes[id]||{list:[],tags:[]},slots=pool.tacticSlots?.[id]||[];
  for(let i=0;i<3;i++){
   const list=rules.tactics[slots[i]];
-  if(peakLevel()>=skillUnlock[i]&&list?.length)return {list,tags:base.tags,source:`战法 ${i+1} · ${byTactic.get(slots[i]).name}`};
+  if(peakLevel(pool)>=skillUnlock[i]&&list?.length)return {list,tags:base.tags,source:`战法 ${i+1} · ${byTactic.get(slots[i]).name}`};
  }
  return {list:base.list,tags:base.tags,source:`${byHero.get(id).name} · 武将推荐`};
 }
-function tacticFields(h,compact=false){
- const chosen=poolState.tacticSlots?.[h.id]||[null,null,null];
+function tacticFields(h,compact=false,pool=poolState){
+ const chosen=pool.tacticSlots?.[h.id]||[null,null,null];
  const candidates=[...new Set([...h.exclusive,...h.common])].filter(id=>byTactic.has(id));
- const level=peakLevel();
+ const level=peakLevel(pool);
  return skillUnlock.map((required,i)=>{
   const locked=level<required,current=byTactic.get(chosen[i]);
   const label=`战法 ${i+1}`,hint=locked?`最高队伍 ${required} 级解锁`:current?.effect||'选择战法后自动保存';
@@ -395,7 +405,7 @@ function tacticFields(h,compact=false){
    return `<option value="${id}" ${chosen[i]===id?'selected':''} title="${esc(t.effect||'')}">${esc(t.name+suffix)}</option>`;
   }).join('');
   const empty=locked&&compact?`${required}级解锁`:'未装备';
-  const listId=`tactic-${compact?'deck':'wear'}-${h.id}-${i}`;
+  const listId=`tactic-${compact?pool.prefix||'deck':'wear'}-${h.id}-${i}`;
   return `<label title="${esc(hint)}"><span>${label}${locked&&!compact?' · '+required+' 级解锁':''}</span><span class="tacticCombo">
    <input type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${listId}" aria-label="${esc(h.name)} ${label}" autocomplete="off" spellcheck="false" value="${esc(current?.name||'')}" placeholder="${empty}" ${locked?'disabled':''}>
    <select hidden aria-hidden="true" data-tactic-hero="${h.id}" data-wear-skill="${i}">${opt('',empty)}${options}</select>
@@ -403,23 +413,23 @@ function tacticFields(h,compact=false){
   </span></label>`;
  }).join('');
 }
-function deckInnate(h,levelFieldHtml='',inDeck=false){
+function deckInnate(h,levelFieldHtml='',inDeck=false,pool=poolState){
  const skill=h.mainSkill;
- if(inDeck)return `<span class="deckInnate" data-deck-innate="${h.id}" data-grade="${kitGrades[trainedQuality(h).quality]}" title=""><span class="innateName">${img(h.skill,skill.name,'wearIcon')}<strong>${esc(skill.name)}</strong></span>${levelFieldHtml}</span>`;
+ if(inDeck)return `<span class="deckInnate" data-deck-innate="${h.id}" data-grade="${kitGrades[trainedQuality(h,training(h,pool)).quality]}" title=""><span class="innateName">${img(h.skill,skill.name,'wearIcon')}<strong>${esc(skill.name)}</strong></span>${levelFieldHtml}</span>`;
  const hint=`title="${esc(skill.type||'专属宝物')} · 固定"`;
  return `<span class="deckInnate" ${hint}>${img(h.skill,skill.name,'wearIcon')}<span>专属宝物</span><strong>${esc(skill.name)}</strong>${levelFieldHtml}<small>固定</small></span>`;
 }
-function deckTreasureInfo(el){
+function deckTreasureInfo(el,pool=poolState){
  if(el.dataset.deckInnate){
-  const h=byHero.get(+el.dataset.deckInnate),levels=trainedQuality(h).skillLevels;
-  const n=Math.min(training(h).innateLevel??levels.length,levels.length),lv=levels[n-1];
+  const h=byHero.get(+el.dataset.deckInnate),levels=trainedQuality(h,training(h,pool)).skillLevels;
+  const n=Math.min(training(h,pool).innateLevel??levels.length,levels.length),lv=levels[n-1];
   return {name:h.mainSkill.name,level:n,meta:['专属宝物',el.dataset.grade,h.mainSkill.type],chance:lv?.chancePct,text:lv?.description};
  }
- const id=+el.dataset.deckItem,t=byItem.get(id),n=poolState.items[id],lv=personalTreasureLevel(id,n);
- const unlock=+el.dataset.index?20:5,stars=poolState.treasureStars?.['i'+id]||0;
- const grade=kitGrades[treasureQuality(id)];
+ const id=+el.dataset.deckItem,t=byItem.get(id),n=pool.items[id],lv=personalTreasureLevel(id,n,pool);
+ const unlock=+el.dataset.index?20:5,stars=pool.treasureStars?.['i'+id]||0;
+ const grade=kitGrades[treasureQuality(id,pool)];
  const promotion=grade==='蓝'?'蓝 3 星满星。升阶后为紫 0 星，紫 4 星可升橙 0 星，等级保留。':grade==='紫'?'紫 4 星满星。升阶后为橙 0 星，等级保留，橙色最高 5 星。':'';
- return {name:t.name,level:n,meta:['自由宝物',t.type,t.category,`${grade} ${stars} 星`,peakLevel()<unlock?`预配 · ${unlock} 级解锁`:''],chance:lv?.chance,text:lv?.effect,promotion};
+ return {name:t.name,level:n,meta:['自由宝物',t.type,t.category,`${grade} ${stars} 星`,peakLevel(pool)<unlock?`预配 · ${unlock} 级解锁`:''],chance:lv?.chance,text:lv?.effect,promotion};
 }
 // Center the visible pixels rather than the padded portrait. Sample once per asset.
 function setupDeckArt(root){
@@ -446,9 +456,9 @@ function setupDeckArt(root){
  },true);
 }
 setupDeckArt($('mine'));
-function setupDeckTreasureTip(root){
+function setupDeckTreasureTip(root,poolFor=()=>poolState){
  const tip=document.createElement('div');
- tip.id='deckTreasureTip';tip.hidden=true;tip.setAttribute('role','tooltip');
+ tip.id=root.id==='mine'?'deckTreasureTip':root.id+'TreasureTip';tip.hidden=true;tip.setAttribute('role','tooltip');
  tip.style.cssText='position:fixed;z-index:1000;pointer-events:none;box-sizing:border-box;width:min(340px,calc(100vw - 16px));padding:12px 15px;background:#1b2524fa;color:#fff8e9;border:1px solid #a18a5b;border-radius:8px;box-shadow:0 6px 24px #0004;font-size:14px;line-height:1.65;overflow-wrap:anywhere;white-space:pre-line';
  document.body.append(tip);
  let active=null;
@@ -460,7 +470,7 @@ function setupDeckTreasureTip(root){
   const el=e.target.closest('[data-deck-item],[data-deck-innate]');
   if(!el||active===el||e.pointerType==='touch')return;
   hide();
-  const {name,level,meta,chance,text,promotion}=deckTreasureInfo(el);
+  const {name,level,meta,chance,text,promotion}=deckTreasureInfo(el,poolFor(el));
   if(chance!=null)meta.push(`发动概率 ${chance}%`);
   tip.innerHTML=`<strong style="color:#ffe1a2;font-size:16px">${esc(name)}${level?' · '+level+' 级':''}</strong><div style="color:#bcd9ce;margin:2px 0 6px">${esc(meta.filter(Boolean).join(' · '))}</div>${text?effect(text):'暂无效果说明'}`;
   if(promotion)tip.insertAdjacentHTML('beforeend',`<div class="promotionNote">${esc(promotion)}</div>`);
@@ -563,48 +573,88 @@ function setupTacticSearch(root){
  document.addEventListener('scroll',e=>{if(active&&e.target!==active.menu)position()},true);
 }
 $('wearSkillFields').onchange=e=>{
- if(!e.target.matches('[data-wear-skill]')||!changeTactic(e.target))return;
+ if(wearing.draft||!e.target.matches('[data-wear-skill]')||!changeTactic(e.target))return;
  const id=wearing.id;renderWear();$('wearChoices').scrollTop=0;
  writeQueue.then(()=>{if($('wearDialog').open&&wearing.id===id)renderWear()});
 };
 setupTacticSearch($('wearSkillFields'));
 $('onlyRecommended').onchange=()=>{renderWear();$('wearChoices').scrollTop=0};
-// Normal equip mode: inventory is already restricted to owned treasures.
-function rankedTreasures(id,query){
- const {list,tags,source}=recommendFor(id),rank=new Map();
+// Only materialize an item's values in the draft when it is edited or equipped.
+function wearPool(draft){
+ if(!draft)return poolState;
+ const pool=draft.team.config;
+ if(draft.away){
+  const items={...pool.items};
+  for(const t of treasures)items[t.id]??=10;
+  return {...pool,items};
+ }
+ const items={...poolState.items,...pool.items},treasureQuality={...poolState.treasureQuality},treasureStars={...poolState.treasureStars};
+ for(const id of Object.keys(pool.items)){
+  treasureQuality[id]=pool.treasureQuality[id];treasureStars['i'+id]=pool.treasureStars['i'+id]||0;
+ }
+ return {...pool,items,treasureQuality,treasureStars};
+}
+function initDraftItem(pool,id,away){
+ if(!id||pool.items[id])return;
+ if(away){pool.items[id]=10;return}
+ pool.items[id]=poolState.items[id]||10;
+ pool.treasureQuality[id]=poolState.treasureQuality?.[id];
+ pool.treasureStars['i'+id]=poolState.treasureStars?.['i'+id]||0;
+}
+function editDraftField(draft,field){
+ const pool=draft.team.config;
+ const d=field.dataset,v=+field.value;
+ const item=d.treasureQuality||d.level||d.treasureStars?.slice(1);
+ if(item)initDraftItem(pool,item,draft.away);
+ if(d.treasureQuality){pool.treasureQuality[item]=v;delete pool.treasureStars['i'+item]}
+ else if(d.treasureStars)pool.treasureStars[d.treasureStars]=v;
+ else if(d.level)pool.items[item]=v;
+ else if(d.innateLevel){const id=+d.innateLevel;pool.training[id]={...training(byHero.get(id),pool),innateLevel:v}}
+ else if(d.wearSkill!==undefined)(pool.tacticSlots[d.tacticHero]??=[null,null,null])[+d.wearSkill]=v||null;
+ else return false;
+ return true;
+}
+function rankedTreasures(id,query,pool=poolState){
+ const {list,tags,source}=recommendFor(id,pool),rank=new Map();
  list.forEach((sid,i)=>{if(!rank.has(sid))rank.set(sid,i)});
  const entries=[];
  for(const t of treasures){
-  const level=poolState.items[t.id];if(!level)continue;
-  const cfg=armyRules.treasureRules.items[t.id],owner=wornBy(t.id);
+  const level=pool.items[t.id];if(!level)continue;
+  const cfg=armyRules.treasureRules.items[t.id],owner=wornBy(t.id,pool);
   const recommended=rank.has(t.id),tag=tags.indexOf(cfg.category);
-  const score=[+recommended,owner?-1:0,Number(owner?.hero===id),recommended?-rank.get(t.id):0,tag<0?-99:-tag,level,treasureQuality(t.id),-cfg.order];
+  const score=[+recommended,owner?-1:0,Number(owner?.hero===id),recommended?-rank.get(t.id):0,tag<0?-99:-tag,level,treasureQuality(t.id,pool),-cfg.order];
   entries.push({t,score,recommended});
  }
  entries.sort((a,b)=>{for(let i=0;i<a.score.length;i++){const delta=b.score[i]-a.score[i];if(delta)return delta}return a.t.id-b.t.id});
  const hits=entries.filter(x=>x.recommended).length;
- $('wearSource').textContent=`${source} · 已有 ${hits}/${rank.size} 件`;
- return entries.filter(({t,recommended})=>(!$('onlyRecommended').checked||recommended)&&[t.name,personalTreasureLevel(t.id,poolState.items[t.id]).effect].some(x=>x.includes(query)));
+ $('wearSource').textContent=`${source} · ${pool===poolState?'已有':'可选'} ${hits}/${rank.size} 件`;
+ return entries.filter(({t,recommended})=>(!$('onlyRecommended').checked||recommended)&&[t.name,personalTreasureLevel(t.id,pool.items[t.id],pool).effect].some(x=>x.includes(query)));
 }
 function renderWear(){
- const {id,index}=wearing,h=byHero.get(id),pair=gearPair(id);
- $('wearTitle').textContent=`${h.name} · 自由宝物 ${index+1}`;
- $('wearInnate').innerHTML=deckInnate(h,innateLevelField(h));
- $('wearCurrent').innerHTML=gearSlots(id,false,true);
+ const {id,index,draft}=wearing,h=byHero.get(id),pool=wearPool(draft),pair=gearPair(id,pool);
+ $('wearTitle').textContent=`${draft?draft.title+' · ':''}${h.name} · 自由宝物 ${index+1}`;
+ $('wearInnate').innerHTML=deckInnate(h,innateLevelField(h,pool));
+ $('wearCurrent').innerHTML=gearSlots(id,false,true,pool);
  $('wearCurrent').querySelector(`[data-index="${index}"]`).ariaPressed='true';
  $('wearOff').disabled=!pair[index];
  const query=$('wearSearch').value.trim();
- $('wearSkillFields').innerHTML=tacticFields(h);
- const rows=rankedTreasures(id,query);
- $('wearInfo').textContent=(peakLevel()<(index?20:5)?`当前槽位为预配，最高队伍达到 ${index?20:5} 级后解锁。`:'点击宝物即可佩戴。')+'修改等级会自动同步到宝物库。';
+ $('wearSkillFields').innerHTML=tacticFields(h,false,pool);
+ const rows=rankedTreasures(id,query,pool);
+ $('wearInfo').textContent=(peakLevel(pool)<(index?20:5)?`当前槽位为预配，最高队伍达到 ${index?20:5} 级后解锁。`:'点击宝物即可佩戴。')+(draft?'仅修改当前演练队伍。':'修改等级会自动同步到宝物库。');
  $('wearChoices').innerHTML=rows.map(({t,recommended})=>{
-  const n=poolState.items[t.id],lv=personalTreasureLevel(t.id,n),owner=wornBy(t.id),same=pair[index]===t.id;
+  const n=pool.items[t.id],lv=personalTreasureLevel(t.id,n,pool),owner=wornBy(t.id,pool),same=pair[index]===t.id;
   const action=same?'已佩戴':owner?.hero===id?'交换槽位':owner?`从${byHero.get(owner.hero)?.name||'其他武将'}调入`:'佩戴';
-  return `<div class="wearChoiceRow">${img(t.icon,t.name,'wearIcon')}<div class="wearDetails"><div class="wearName"><strong>${esc(t.name)}</strong>${wearLevel(t)}${recommended?'<em class="wearRecommended">推荐</em>':''}</div><small>${esc(t.type)} · ${lv.chance}%</small><div>${effect(lv.effect)}</div></div><button type="button" class="wearAction" data-equip="${t.id}" aria-label="${esc(action+' · '+t.name)}" ${same?'disabled':''}>${esc(action)}</button></div>`;
- }).join('')||`<p>${query?'没有匹配的宝物。':$('onlyRecommended').checked?'个人宝物库暂无推荐宝物，取消「只看推荐」可查看其他宝物。':'个人宝物库为空，请先在「宝物库」点击「加入我的」。'}</p>`;
+  return `<div class="wearChoiceRow">${img(t.icon,t.name,'wearIcon')}<div class="wearDetails"><div class="wearName"><strong>${esc(t.name)}</strong>${wearLevel(t,pool)}${recommended?'<em class="wearRecommended">推荐</em>':''}</div><small>${esc(t.type)} · ${lv.chance}%</small><div>${effect(lv.effect)}</div></div><button type="button" class="wearAction" data-equip="${t.id}" aria-label="${esc(action+' · '+t.name)}" ${same?'disabled':''}>${esc(action)}</button></div>`;
+ }).join('')||`<p>${query?'没有匹配的宝物。':$('onlyRecommended').checked?'暂无可选的推荐宝物，取消「只看推荐」可查看其他宝物。':'个人宝物库为空，请先在「宝物库」点击「加入我的」。'}</p>`;
 }
 $('wearDialog').addEventListener('change',e=>{
  const field=e.target;
+ if(wearing.draft){
+  const {draft}=wearing;
+  if(!editDraftField(draft,field))return;
+  const top=field.dataset.wearSkill!==undefined?0:$('wearChoices').scrollTop;
+  draft.commit();renderWear();$('wearChoices').scrollTop=top;return;
+ }
  if(field.matches('[data-treasure-quality]'))return changeTreasureQuality(field);
  if(field.matches('[data-treasure-stars]'))return changeTreasureStars(field);
  if(field.matches('[data-innate-level]'))return changeInnateLevel(field);
@@ -625,36 +675,42 @@ $('wearDialog').addEventListener('change',e=>{
  const pending=writeQueue;
  pending.then(()=>{if(pending===writeQueue&&poolState.items[item]!==level)refresh()});
 });
-function openWear(id,index){
+function openWear(id,index,draft=null){
  if(!$('wearDialog').open||wearing?.id!==id){$('onlyRecommended').checked=false;$('wearSkills').open=false}
- wearing={id,index};$('wearSearch').value='';renderWear();
+ wearing={id,index,draft};$('wearSearch').value='';$('wearSearch').setAttribute('aria-label',draft?.away?'搜索全部宝物':'搜索个人宝物');renderWear();
  if(!$('wearDialog').open)$('wearDialog').showModal();
  $('wearChoices').scrollTop=0;
 }
-function saveWear(changes){
+function saveWear(changes,draft=null){
+ if(draft){
+  const pool=draft.team.config;
+  for(const pair of Object.values(changes))for(const item of pair)initDraftItem(pool,item,draft.away);
+  Object.assign(pool.equipment,changes);draft.commit();$('wearDialog').close();return;
+ }
  if(!saveChanges('equipment',changes))return;
  if($('trainingBox').open)$('trainingGear').innerHTML=gearSlots(editor.h.id);
  if($('wearDialog').open)$('wearDialog').close();
 }
 function wearItem(item){
- const {id,index}=wearing,pair=[...gearPair(id)],changes={};
+ const {id,index,draft}=wearing,pool=draft?.team.config||poolState,pair=[...gearPair(id,pool)],changes={};
  if(item===pair[index])return;
- const previous=item&&wornBy(item);
- if(previous?.hero===id){saveWear({[id]:pair.reverse()});return}
+ const previous=item&&wornBy(item,pool);
+ if(previous?.hero===id){saveWear({[id]:pair.reverse()},draft);return}
  if(previous){
   if(!confirm(`将「${byItem.get(item).name}」从${byHero.get(previous.hero).name}转给${byHero.get(id).name}？`))return;
-  const other=[...gearPair(previous.hero)];other[previous.slot]=null;changes[previous.hero]=other;
+  const other=[...gearPair(previous.hero,pool)];other[previous.slot]=null;changes[previous.hero]=other;
  }
- pair[index]=item;changes[id]=pair;saveWear(changes);
+ pair[index]=item;changes[id]=pair;saveWear(changes,draft);
 }
 $('wearClose').onclick=()=>$('wearDialog').close();$('wearSearch').oninput=renderWear;
 $('wearOff').onclick=()=>wearItem(null);
 $('wearChoices').onclick=e=>{const btn=e.target.closest('[data-equip]');if(btn)wearItem(+btn.dataset.equip)};
 document.addEventListener('click',e=>{
- const btn=e.target.closest('[data-wear],[data-flip]');if(!btn)return;
+ const btn=e.target.closest('[data-wear],[data-flip]');if(!btn||btn.closest('#drill'))return;
  e.stopPropagation();
- if(btn.dataset.wear)openWear(+btn.dataset.wear,+btn.dataset.index);
- else saveWear({[btn.dataset.flip]:[...gearPair(btn.dataset.flip)].reverse()});
+ const draft=btn.closest('#wearDialog')?wearing?.draft:null;
+ if(btn.dataset.wear)openWear(+btn.dataset.wear,+btn.dataset.index,draft);
+ else saveWear({[btn.dataset.flip]:[...gearPair(btn.dataset.flip,draft?.team.config)].reverse()},draft);
 },true);
 function renderPool(){
  if(kitKinds[poolKind])return renderKitLibrary();
@@ -843,17 +899,20 @@ function marquee(root,selector,kind){
 }
 const kitKinds={weapon:'战具',mount:'坐骑'},kitGrades=['','','蓝','紫','橙','红'];
 const kitStats=['武力','智力','统率','先攻','攻城'];
-function kitRow(id,compact=false){
+function kitRow(id,compact=false,pool=poolState){
+ const label=esc(`${byHero.get(+id).name} · 从图片导入战具和坐骑`);
+ // Lucide image-up, ISC license in kit-scan.css.
+ const scan=compact?`<button type="button" data-scan-kit="${id}" aria-label="${label}" title="${label}"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10l-3.1-3.1a2 2 0 0 0-2.814.014L6 21"/><path d="m14 19.5 3-3 3 3"/><path d="M17 22v-5.5"/><circle cx="9" cy="9" r="2"/></svg></button>`:'';
  return `<div class="kitRow${compact?' kitCompact':''}">${Object.entries(kitKinds).map(([kind,title])=>{
-  const worn=poolState.heroKit?.[id]?.[kind],item=heroGear.items[worn?.id];
+  const worn=pool.heroKit?.[id]?.[kind],item=heroGear.items[worn?.id];
   const summary=worn?Object.entries(worn.stats).map(([k,v])=>`${esc(k)} +${(v/100).toFixed(2)}`).join(' · '):'';
   const effects=(worn?.skills||[]).filter(Boolean).map(s=>heroGear.skills[s].name).join('、');
-  const detail=[item&&peakLevel()<30?'预配':'',summary,esc(effects)].filter(Boolean).join(' · ');
+  const detail=[item&&peakLevel(pool)<30?'预配':'',worn?.level!=null?`${worn.level} 级 ${worn.stars??0} 星`:'',summary,esc(effects)].filter(Boolean).join(' · ');
   const label=title+' · '+(item?esc(item.name):'未穿戴')+(detail?' · '+detail:'');
   return `<button type="button" data-kit="${kind}" data-owner="${id}" title="${label}" aria-label="${label}">${item?img(item.icon,item.name,'kitIcon'):'<b>＋</b>'}<span>${item?esc(item.name):title}${compact?'':`<small>${item?title+(detail?' · '+detail:''):'点击选择'}</small>`}</span></button>`;
- }).join('')}</div>`;
+ }).join('')}${scan}</div>`;
 }
-function kitAmount(id,kind,attr){return poolState.heroKit?.[id]?.[kind]?.stats?.[attr]||0}
+function kitAmount(id,kind,attr,pool=poolState){return pool.heroKit?.[id]?.[kind]?.stats?.[attr]||0}
 function refreshKit(){
  if(!$('trainingBox').open)return;
  $('trainBody').querySelector('.kitRow').outerHTML=kitRow(editor.h.id);drawTraining();
@@ -864,7 +923,7 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="kitBox" aria-labelledb
  <div id="kitFields"></div><p id="kitMessage" role="status"></p>
  <details id="kitLibrary"><summary></summary><input type="search" id="kitQuery" placeholder="搜索技能名称或效果" aria-label="搜索装备技能"><div id="kitResults"></div></details></div>
   <div class="kitFoot"><button type="button" id="kitRemove">卸下</button><button class="primary" id="kitSave">保存</button></div></form></dialog>`);
- let kitOwner,kitKind,kitKey,editingKit=false;
+ let kitOwner,kitKind,kitKey,editingKit=false,kitDraft=null;
  function kitEntries(kind){return Object.entries(poolState.kitLibrary||{}).filter(([,x])=>heroGear.items[x.piece.id]?.kind===kind)}
  function kitSummary(piece){return [...Object.entries(piece.stats).map(([k,n])=>`${k} +${(n/100).toFixed(2)}`),...piece.skills.filter(Boolean).map(id=>heroGear.skills[id].name)].join(' · ')}
  function kitOwnerName(x){return x.owner?byHero.get(+x.owner)?.name||'已佩戴':'闲置'}
@@ -896,15 +955,19 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="kitBox" aria-labelledb
  });
   function kitOptions(value='',refresh=false){
   const q=$('kitSearch').value,name=kitKinds[kitKind],select=$('kitItem');
-  const saved=editingKit?kitEntries(kitKind).filter(([key])=>key===kitKey):[];
+  const saved=editingKit&&!kitDraft?kitEntries(kitKind).filter(([key])=>key===kitKey):[];
   // Only a saved instance has rolled traits. The catalog lists templates by name/grade.
   const models=editingKit?[]:Object.entries(heroGear.items).filter(([id,t])=>t.kind===kitKind&&(fuzzyMatch(itemLabel(id,t),q)||fuzzyMatch(kitGrades[t.quality]+'品'+t.name,q)));
   const group=(label,opts)=>opts.length?`<optgroup label="${label}">${opts.join('')}</optgroup>`:'';
-  select.innerHTML=opt('','请选择'+name)+group('我的'+name+'库',saved.map(([k,x])=>opt('owned:'+k,[itemLabel(x.piece.id,heroGear.items[x.piece.id]),kitSummary(x.piece),kitOwnerName(x)].filter(Boolean).join(' · '))))+group('新增'+name,models.map(([id,t])=>opt(id,itemLabel(id,t))));
+  if(kitDraft&&editingKit){
+   const piece=kitDraft.team.config.heroKit[kitOwner][kitKind];
+   select.innerHTML=opt('','请选择'+name)+opt('draft',itemLabel(piece.id,heroGear.items[piece.id]));
+  }else select.innerHTML=opt('','请选择'+name)+group('我的'+name+'库',saved.map(([k,x])=>opt('owned:'+k,[itemLabel(x.piece.id,heroGear.items[x.piece.id]),kitSummary(x.piece),kitOwnerName(x)].filter(Boolean).join(' · '))))+group('新增'+name,models.map(([id,t])=>opt(id,itemLabel(id,t))));
   const options=[...select.options].slice(1);
   const next=options.some(o=>o.value===value)?value:options.length===1?options[0].value:'';
   select.value=next;
-  $('kitMatch').textContent=editingKit?'修改会同步到当前佩戴者。':options.length?`匹配 ${options.length} 项 · ${kitOwner?'保存后自动穿戴并加入个人库。':'每次添加都会单独保存，同名可有不同属性。'}`:'没有匹配项，请换个关键词。';
+  if(kitDraft)$('kitMatch').textContent=options.length?`${kitDraft.title} · 保存后自动穿戴，仅用于此队，不写入个人库。`:'没有匹配项，请换个关键词。';
+  else $('kitMatch').textContent=editingKit?'修改会同步到当前佩戴者。':options.length?`匹配 ${options.length} 项 · ${kitOwner?'保存后自动穿戴并加入个人库。':'每次添加都会单独保存，同名可有不同属性。'}`:'没有匹配项，请换个关键词。';
   if(refresh||!value||value!==next||!$('kitFields').childElementCount)showKitItem();
  }
  $('kitSearch').oninput=()=>kitOptions($('kitItem').value);
@@ -930,9 +993,13 @@ function listKitSkills(){
   return `<article><strong>${esc(label)}</strong> <small>${tag}${kitSkillGrade(id)}</small><p>${esc(s.desc)}</p></article>`;
  }).join('')||'没有匹配的技能';
 }
+function selectedKit(){
+ const value=$('kitItem').value;
+ if(value==='draft')return kitDraft.team.config.heroKit[kitOwner][kitKind];
+ return value.startsWith('owned:')?poolState.kitLibrary[value.slice(6)]?.piece:null;
+}
 function showKitItem(){
- const value=$('kitItem').value,entry=value.startsWith('owned:')?poolState.kitLibrary[value.slice(6)]:null;
- const worn=entry?.piece,id=worn?.id||+value,t=heroGear.items[id];
+ const worn=selectedKit(),id=worn?.id||+$('kitItem').value,t=heroGear.items[id];
  $('kitSave').textContent=kitOwner?(worn?'保存修改':'新增并穿戴'):'保存'+kitKinds[kitKind];
  $('kitFields').innerHTML='';$('kitInfo').textContent='';$('kitMessage').textContent='';$('kitSave').disabled=!t;
  if(!t)return;
@@ -940,19 +1007,24 @@ function showKitItem(){
  $('kitInfo').innerHTML=`${img(t.icon,t.name,'kitIcon')}<div><strong>${esc(t.name)}</strong>${t.genus?' · '+esc(t.genus)+'系':''}<p>${esc(t.desc)}</p></div>`;
  $('kitFields').innerHTML=`<h4>基础属性</h4><small>按游戏面板填写，最多两条不同属性。只填实际拥有的数值。</small>`+['主属性','副属性'].map((title,i)=>`<div class="kitField"><label>${title}<select id="kitStat${i}">${opt('','无')}${kitStats.map(n=>opt(n,n)).join('')}</select></label><label>加成数值<input id="kitAmount${i}" type="number" min="0.01" max="9999.99" step="0.01" inputmode="decimal" placeholder="0.00" value="${attrs[i]?(attrs[i][1]/100).toFixed(2):''}"></label></div>`).join('')+
  `<h4>技能词条</h4>`+(t.pools.some(p=>p.length)?t.pools.map((pool,i)=>`<label>${traitLabels()[i]}<select id="kitSkill${i}">${opt('','无')}${pool.map(s=>opt(s,kitSkillLabel(s)+kitSkillGrade(s))).join('')}</select></label><p class="kitEffect" id="kitEffect${i}"></p>`).join(''):'<small>该战具没有可选技能词条。</small>');
+ if(kitDraft?.away){
+  const stars=Array.from({length:t.quality+2},(_,n)=>`<option value="${n}"${n===(saved?.stars??0)?' selected':''}>${n} 星</option>`).join('');
+  $('kitFields').insertAdjacentHTML('afterbegin',`<div class="kitField"><label>等级<select id="kitLevel">${optionsFor(10,saved?.level??1)}</select></label><label>星级<select id="kitStars">${stars}</select></label></div>`);
+ }
  for(let i=0;i<2;i++){
   $('kitStat'+i).value=attrs[i]?.[0]||'';
   const skill=$('kitSkill'+i);if(!skill)continue;
   skill.value=String(saved?.skills[i]||'');skill.onchange=()=>{$('kitEffect'+i).textContent=heroGear.skills[skill.value]?.desc||''};skill.onchange();
  }
 }
-function openKit(id,kind,key=null){
- kitOwner=id;kitKind=kind;editingKit=!!key;kitKey=key||kitEntries(kind).find(([,v])=>v.owner===String(id))?.[0];
+function openKit(id,kind,key=null,draft=null){
+ kitDraft=draft;kitOwner=id;kitKind=kind;editingKit=!!key;
+ kitKey=draft?draft.team.config.kitKeys[id]?.[kind]:key||kitEntries(kind).find(([,v])=>v.owner===String(id))?.[0];
  const title=kitKinds[kind];$('kitTitle').textContent=(id?byHero.get(id).name+' · ':'')+(editingKit?'编辑':'新增')+title;
  $('kitLabel').textContent='选择'+title;$('kitItem').setAttribute('aria-label','选择'+title);
  $('kitSearch').value='';$('kitSearch').placeholder=`搜索${title}名称或品质`;$('kitSearch').hidden=editingKit;$('kitItem').disabled=editingKit;
  $('kitRemove').hidden=true;$('kitQuery').value='';$('kitLibrary').open=false;
- kitOptions(editingKit?'owned:'+kitKey:'',true);listKitSkills();$('kitBox').showModal();$('kitBox').scrollTop=0;
+ kitOptions(editingKit?(draft?'draft':'owned:'+kitKey):'',true);listKitSkills();$('kitBox').showModal();$('kitBox').scrollTop=0;
 }
 document.body.insertAdjacentHTML('beforeend',`<dialog id="kitPicker" aria-labelledby="kitPickTitle">
  <div class="top"><h3 id="kitPickTitle"></h3><button type="button" id="kitPickClose">关闭</button></div>
@@ -960,40 +1032,78 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="kitPicker" aria-labell
  <small id="kitPickHint"></small><div id="kitPickList"></div>
  <div class="kitFoot" id="kitWornActions"><button id="kitTakeOff" type="button">卸下</button><button id="kitEditWorn" type="button">编辑当前物品</button></div>
 </dialog>`);
+function draftKitEntries(draft,kind){
+ const pool=draft.team.config;
+ const entries=new Map(draft.away?[]:kitEntries(kind).map(([key,x])=>[key,{piece:x.piece,owner:null}]));
+ for(const [key,piece] of Object.entries(pool.customKits||{})){
+  if(heroGear.items[piece.id]?.kind===kind)entries.set(key,{piece,owner:null,custom:true});
+ }
+ for(const [owner,keys] of Object.entries(pool.kitKeys)){
+  const key=keys[kind],piece=pool.heroKit[owner]?.[kind];
+  if(key&&piece)entries.set(key,{piece,owner,custom:!!pool.customKits?.[key]});
+ }
+ return [...entries];
+}
+function equipDraftKit(draft,id,kind,piece,key=null,edit=false,commit=true){
+ const pool=draft.team.config,keys=pool.kitKeys[id]??={},gear=pool.heroKit[id]??={};
+ if(piece&&!key){
+  // Editing a personal item creates a local copy instead of mutating the library.
+  const custom=pool.customKits??={};
+  key=edit&&custom[keys[kind]]?keys[kind]:'drill-'+crypto.randomUUID();
+  custom[key]=structuredClone(piece);
+ }
+ if(key)for(const [owner,worn] of Object.entries(pool.kitKeys)){
+  if(+owner===id||worn[kind]!==key)continue;
+  worn[kind]=keys[kind];pool.heroKit[owner][kind]=gear[kind];break;
+ }
+ keys[kind]=key;gear[kind]=piece?structuredClone(piece):null;
+ if(commit)draft.commit();
+}
 function drawKitPicker(){
  const title=kitKinds[kitKind],q=$('kitPickSearch').value.trim();
- const list=kitEntries(kitKind).filter(([,entry])=>fuzzyMatch(kitText(entry.piece.id,entry),q));
- const priority=([key,x])=>key===kitKey?0:x.owner?2:1;
+ const pool=kitDraft?.team.config;
+ const entries=pool?draftKitEntries(kitDraft,kitKind):kitEntries(kitKind);
+ const list=entries.filter(([,entry])=>fuzzyMatch(kitText(entry.piece.id,entry),q));
+ const priority=([key,x])=>key===kitKey?0:x.custom?1:x.owner?3:2;
  list.sort((a,b)=>priority(a)-priority(b));
- $('kitPickHint').textContent=`我的${title}库 · ${list.length} 件${peakLevel()<30?' · 最高队伍 30 级后生效':''}`;
+ $('kitPickHint').textContent=`${kitDraft?.title||'我的'}${title}库 · ${list.length} 件${peakLevel(pool)<30?' · 最高队伍 30 级后生效':''}`;
  $('kitPickList').innerHTML=list.map(([key,x])=>{
   const p=x.piece,t=heroGear.items[p.id],worn=key===kitKey;
   const action=worn?'已穿戴':x.owner?'调入':'穿戴';
   const traits=p.skills.filter(Boolean).map(s=>`<small>${esc(heroGear.skills[s].name)} · ${esc(heroGear.skills[s].desc)}</small>`).join('');
-  const stats=Object.entries(p.stats).map(([k,v])=>`${esc(k)} +${(v/100).toFixed(2)}`).join('　');
-  return `<button type="button" class="kitChoice" data-choose-kit="${key}" ${worn?'disabled':''}>${img(t.icon,t.name,'kitIcon')}<span><strong>${esc(t.name)}</strong> <small>${kitGrades[t.quality]}品 · ${esc(kitOwnerName(x))}</small><span>${stats||'未填写属性'}</span>${traits}</span><b>${action}</b></button>`;
- }).join('')||`<p>${q?'没有匹配的物品，请更换关键词。':`还没有${title}，点击「新增${title}」即可入库并穿戴。`}</p>`;
+  const stats=[kitDraft?.away?`${p.level??1} 级 ${p.stars??0} 星`:'',...Object.entries(p.stats).map(([k,v])=>`${esc(k)} +${(v/100).toFixed(2)}`)].filter(Boolean).join('　');
+  return `<button type="button" class="kitChoice" data-choose-kit="${esc(key)}" ${worn?'disabled':''}>${img(t.icon,t.name,'kitIcon')}<span><strong>${esc(t.name)}</strong> <small>${kitGrades[t.quality]}品 · ${x.custom?'演练专用 · ':''}${esc(kitOwnerName(x))}</small><span>${stats||'未填写属性'}</span>${traits}</span><b>${action}</b></button>`;
+ }).join('')||`<p>${q?'没有匹配的物品，请更换关键词。':kitDraft?.away?`点击「新增${title}」可为当前敌队直接创建并穿戴。`:kitDraft?`请先在「我的」中添加${title}。`:`还没有${title}，点击「新增${title}」即可入库并穿戴。`}</p>`;
  $('kitPickList').scrollTop=0;
 }
-function chooseKit(id,kind){
- kitOwner=id;kitKind=kind;kitKey=kitEntries(kind).find(([,x])=>x.owner===String(id))?.[0];
+function chooseKit(id,kind,draft=null){
+ kitDraft=draft;kitOwner=id;kitKind=kind;editingKit=false;
+ kitKey=draft?draft.team.config.kitKeys[id]?.[kind]:kitEntries(kind).find(([,x])=>x.owner===String(id))?.[0];
  $('kitPickTitle').textContent=byHero.get(id).name+' · 选择'+kitKinds[kind];
  $('kitCreate').textContent='＋ 新增'+kitKinds[kind];$('kitPickSearch').value='';
- $('kitWornActions').hidden=!kitKey;drawKitPicker();$('kitPicker').showModal();
+ $('kitPickSearch').setAttribute('aria-label',draft?.away?'搜索本队'+kitKinds[kind]+'库':'搜索个人库');
+ $('kitCreate').hidden=$('kitEditWorn').hidden=!!draft&&!draft.away;
+ $('kitWornActions').hidden=draft?!draft.team.config.heroKit[id]?.[kind]:!kitKey;drawKitPicker();$('kitPicker').showModal();
 }
 $('kitPickClose').onclick=()=>$('kitPicker').close();
 $('kitPickSearch').oninput=drawKitPicker;
-$('kitCreate').onclick=()=>openKit(kitOwner,kitKind);
-$('kitEditWorn').onclick=()=>openKit(kitOwner,kitKind,kitKey);
-$('kitTakeOff').onclick=()=>storeKit(null);
+$('kitCreate').onclick=()=>openKit(kitOwner,kitKind,null,kitDraft);
+$('kitEditWorn').onclick=()=>openKit(kitOwner,kitKind,kitDraft?'draft':kitKey,kitDraft);
+$('kitTakeOff').onclick=()=>storeKit(null,null,kitDraft);
 $('kitPickList').onclick=e=>{
  const key=e.target.closest('[data-choose-kit]')?.dataset.chooseKit;
  if(!key||key===kitKey)return;
- const x=poolState.kitLibrary[key];if(x)storeKit(x.piece,key);
+ const x=kitDraft?draftKitEntries(kitDraft,kitKind).find(([k])=>k===key)?.[1]:poolState.kitLibrary[key];
+ if(x)storeKit(x.piece,key,kitDraft);
 };
-document.addEventListener('click',e=>{const b=e.target.closest('[data-kit]');if(!b)return;e.stopPropagation();chooseKit(+b.dataset.owner,b.dataset.kit)},true);
+document.addEventListener('click',e=>{const b=e.target.closest('[data-kit]');if(!b||b.closest('#drill'))return;e.stopPropagation();chooseKit(+b.dataset.owner,b.dataset.kit)},true);
 $('kitItem').onchange=showKitItem;$('kitQuery').oninput=listKitSkills;$('kitCancel').onclick=()=>$('kitBox').close();
-function storeKit(piece,selectedKey=null){
+function storeKit(piece,selectedKey=null,draft=null){
+ if(draft){
+  equipDraftKit(draft,kitOwner,kitKind,piece,selectedKey,editingKit);
+  if($('kitBox').open)$('kitBox').close();
+  $('kitPicker').close();return;
+ }
  const key=selectedKey||(editingKit&&piece?kitKey:crypto.randomUUID());
  const current=poolState.kitLibrary[key],changes={};
  if(piece&&kitOwner&&current?.owner&&current.owner!==String(kitOwner)&&!confirm(`将${heroGear.items[piece.id].name}从${kitOwnerName(current)}转给${byHero.get(kitOwner).name}？`))return;
@@ -1007,7 +1117,7 @@ function storeKit(piece,selectedKey=null){
 }
 $('kitRemove').onclick=()=>storeKit(null);
 $('kitForm').onsubmit=e=>{
- e.preventDefault();const value=$('kitItem').value,id=value.startsWith('owned:')?poolState.kitLibrary[value.slice(6)].piece.id:+value,t=heroGear.items[id];if(!t)return;
+ e.preventDefault();const id=selectedKit()?.id||+$('kitItem').value,t=heroGear.items[id];if(!t||t.kind!==kitKind)return;
  const stats={},skills=[];
  for(let i=0;i<2;i++){
   const name=$('kitStat'+i).value,n=$('kitAmount'+i).value;
@@ -1016,12 +1126,14 @@ $('kitForm').onsubmit=e=>{
   skills.push(+$('kitSkill'+i)?.value||null);
  }
  if(kitKind==='weapon'&&t.quality===3&&skills.every(Boolean))return $('kitMessage').textContent='紫色战具只能选择一条特技或特效。';
- storeKit({id,stats,skills});
+ const piece={id,stats,skills};
+ if(kitDraft?.away){piece.level=+$('kitLevel').value;piece.stars=+$('kitStars').value}
+ storeKit(piece,null,kitDraft);
 };
-function training(h){return poolState.training?.[h.id]??{tier:h.byQuality[0].quality,stars:0,points:[0,0,0,0]}}
+function training(h,pool=poolState){return pool.training?.[h.id]??{tier:h.byQuality[0].quality,stars:0,points:[0,0,0,0]}}
 function trainedQuality(h,b=training(h)){return h.byQuality.find(q=>q.quality===b.tier)||h.byQuality[0]}
 const spent=b=>b.points.reduce((a,n)=>a+n,0);
-const peakLevel=()=>Math.max(...poolState.teams.map(t=>t.level));
+const peakLevel=(pool=poolState)=>pool.peak??Math.max(...pool.teams.map(t=>t.level));
 function teamOf(id){return poolState.teams.findIndex(t=>t.members.includes(id))}
 function teamOptions(current){
  return [{level:1},...poolState.teams].map((t,i)=>`<option value="${i-1}" ${current===i-1?'selected':''}>${i?`第 ${i} 队 · ${t.level} 级`:'未入队'}</option>`).join('');
@@ -1031,14 +1143,44 @@ const defaultEyes=[0,1,2];
 const eyeMap=Object.fromEntries(Object.entries(armyRules.shapes).map(([id,s])=>[id,s.defaultEyes]));
 const eyeNames=['左前','中前','右前','左后','中后','右后'];
 function battleOrder(team){return team.positions||defaultEyes}
+function boardFor(shape){return armyRules.boards[shape||15501]}
+// positions 是旧版的阵眼排列；只要有人站在阵台上，就以 cells 中的棋盘坐标为准。
+function teamCells(team){
+ return team.cells?[...team.cells]:battleOrder(team).map(eye=>boardFor(team.shape).eyes[eye]);
+}
+function setTeamCells(team,cells){
+ const eyes=boardFor(team.shape).eyes,order=cells.map(p=>eyes.indexOf(p));
+ const free=defaultEyes.filter(eye=>!order.includes(eye));
+ team.positions=order.map(eye=>eye<0?free.shift():eye);
+ if(order.includes(-1))team.cells=[...cells];else delete team.cells;
+}
+function moveCell(cells,j,to){
+ const other=cells.indexOf(to);
+ if(other>=0)cells[other]=cells[j];
+ cells[j]=to;
+}
+function formationSpot(team,j){
+ const shape=armyRules.shapes[team.shape||15501],p=team.cells?.[j];
+ const slot=p==null?battleOrder(team)[j]:boardFor(team.shape).eyes.indexOf(p);
+ if(slot>=0){
+  const cell=shape.defaultEyes[slot],[row,bonus]=shape.rows[slot];
+  return {slot,cell,row,bonus,label:eyeNames[cell-1]};
+ }
+ // 演练只有两排三列：按阵眼行的中线分前后，棋盘每三列对应一条战斗纵列。
+ const rows=boardFor(team.shape).eyes.map(pos=>Math.floor(pos/9));
+ const front=Math.floor(p/9)<=(Math.min(...rows)+Math.max(...rows))/2;
+ const cell=(front?1:4)+Math.floor(p%9/3);
+ return {slot,cell,row:front?'前排':'后排',bonus:'无阵眼加成',label:`阵台 ${p+1} · ${eyeNames[cell-1]}`};
+}
 function positionState(team){
  const s=armyState(team);
- return {...s,shape:{...s.shape,rows:battleOrder(team).map(eye=>s.shape.rows[eye])}};
+ const rows=defaultEyes.map(j=>{const {row,bonus}=formationSpot(team,j);return [row,bonus]});
+ return {...s,shape:{...s.shape,rows}};
 }
 function armyState(t){
  const troop=armyRules.troops[t.troop],family=troop?.arm,rule=armyRules.arms[family];
  const shape=armyRules.shapes[t.shape||15501];
- const trained=poolState.research[family]||0;
+ const trained=(t.config||poolState).research?.[family]||0;
  const matches=t.members.filter(id=>id&&byHero.get(id).arms.includes(family)).length;
  const techActive=matches===3&&trained>0;
  return {troop,family,rule,shape,trained,matches,techActive};
@@ -1054,17 +1196,18 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="troopDialog" aria-labe
  <div id="troopPanel"></div></div>
  <div class="troopFooter"><button type="button" id="troopClear">清除兵种</button><small id="troopCurrent"></small><button type="button" class="primary" id="troopUse">确认使用</button></div>
 </dialog>`);
-let troopTeam=0,previewTroop=1000;
-function openTroops(index,preview){
- troopTeam=index;const team=poolState.teams[index];
+let troopTeam=0,previewTroop=1000,troopDraft;
+const currentTroopTeam=()=>troopDraft?.team??poolState.teams[troopTeam];
+function openTroops(index,preview,draft=null){
+ troopTeam=index;troopDraft=draft;const team=currentTroopTeam();
  previewTroop=armyRules.troops[preview]?+preview:team.troop||1000;
- $('troopHeading').textContent=`第 ${index+1} 队 · 选择兵种`;
+ $('troopHeading').textContent=`${draft?.title||'第 '+(index+1)+' 队'} · 选择兵种`;
  $('troopCurrent').textContent='当前：'+(armyRules.troops[team.troop]?.name||'未选择');
  $('troopClear').disabled=!team.troop;
  paintTroops();$('troopDialog').showModal();$('troopBrowser').scrollTop=0;
 }
 function paintTroops(){
- const team=poolState.teams[troopTeam];
+ const team=currentTroopTeam();
  const {troop:t,rule,trained,matches,techActive}=armyState({...team,troop:previewTroop});
  const players=team.members.filter(Boolean).map(id=>byHero.get(id));
  const eligible=players.filter(h=>h.arms.includes(t.arm));
@@ -1086,7 +1229,7 @@ function paintTroops(){
 $('mine').addEventListener('click',e=>{const b=e.target.closest('[data-pick-troop]');if(b)openTroops(+b.dataset.pickTroop)});
 $('troopFamilies').onclick=e=>{
  const b=e.target.closest('[data-family]');if(!b||b.ariaPressed==='true')return;
- const current=poolState.teams[troopTeam].troop;
+ const current=currentTroopTeam().troop;
  previewTroop=armyRules.troops[current]?.arm===+b.dataset.family?current:+b.dataset.family*1000;
  paintTroops();$('troopFamilies').querySelector('[aria-pressed="true"]').focus({preventScroll:true});
 };
@@ -1095,8 +1238,8 @@ $('troopChoices').onclick=e=>{
  $('troopChoices').querySelector('[aria-pressed="true"]').focus({preventScroll:true});
 };
 function confirmTroop(id){
- const next={...poolState.teams[troopTeam],troop:id};
- if(saveChanges('teams',{[troopTeam]:next}))$('troopDialog').close();
+ const next={...currentTroopTeam(),troop:id};
+ if(troopDraft?troopDraft.commit(next):saveChanges('teams',{[troopTeam]:next}))$('troopDialog').close();
 }
 $('troopClose').onclick=()=>$('troopDialog').close();
 $('troopUse').onclick=()=>confirmTroop(previewTroop);
@@ -1115,31 +1258,37 @@ function armySummary(t,s){
  return `<div class="armySummary">${troop?`<b>${rule.name} ${matches}/3</b> · 匹配者先攻 +${rule.initiative}%<div>${rule.tech} ${trained} 级 · ${tech}</div>`:'选择兵种查看天赋匹配'}</div>
  <details class="formationInfo"><summary>加成详情</summary><b>${shape.name}</b><p>${shape.desc}</p>${unlock}${troop?`<b>${troop.name} · 兵种特性</b>${troop.talents.map(v=>`<p>${esc(v)}</p>`).join('')}<b>${rule.tech} · ${techActive?'已满足条件':'未激活'}</b><p>${esc(rule.techText)}</p><small>${techActive&&trained===10?'满级效果生效':'满级效果未激活'}</small>`:''}</details>`;
 }
-function statBonuses(){
- return Object.fromEntries(Object.entries(armyRules.statTech||{}).map(([id,r])=>[r.stat,(poolState.research[id]||0)*r.perLevel]));
+function statBonuses(pool=poolState){
+ return Object.fromEntries(Object.entries(armyRules.statTech||{}).map(([id,r])=>[r.stat,(pool.research?.[id]||0)*r.perLevel]));
 }
-function statTechPanel(){
- const bonus=statBonuses();
- const controls=Object.entries(armyRules.statTech||{}).map(([id,r])=>`<label>${r.name}<select aria-label="${r.name}等级" data-research="${id}">${opt(0,'未研究')}${optionsFor(r.maxLv,poolState.research[id])}</select><b>${r.stat} +${bonus[r.stat]}</b></label>`).join('');
- return `<div class="statTechBlock"><b>全体武将 · 属性科技</b><small>每级固定 +2 点，满级 +20 点，五队共用。</small><div class="researchLine">${controls}</div></div>`;
+function statTechPanel(pool=poolState){
+ const bonus=statBonuses(pool);
+ const controls=Object.entries(armyRules.statTech||{}).map(([id,r])=>`<label>${r.name}<select aria-label="${r.name}等级" data-research="${id}">${opt(0,'未研究')}${optionsFor(r.maxLv,pool.research?.[id])}</select><b>${r.stat} +${bonus[r.stat]}</b></label>`).join('');
+ return `<div class="statTechBlock"><b>全体武将 · 属性科技</b><small>每级固定 +2 点，满级 +20 点。${pool===poolState?'五队共用。':''}</small><div class="researchLine">${controls}</div></div>`;
 }
-function statBreakdown(){
- return `<small class="statBreakdown">战斗试算另计全体科技：${Object.entries(statBonuses()).map(([name,n])=>`${name} +${n}`).join(' · ')}</small>`;
+function statBreakdown(pool=poolState){
+ return `<small class="statBreakdown">战斗试算另计全体科技：${Object.entries(statBonuses(pool)).map(([name,n])=>`${name} +${n}`).join(' · ')}</small>`;
 }
 const totemCamps=['魏','蜀','吴','群'];
-function totemLevels(){
- return Object.fromEntries(totemCamps.map(camp=>[camp,poolState.research['totem'+camp]||0]));
+function totemLevels(pool=poolState){
+ return Object.fromEntries(totemCamps.map(camp=>[camp,pool.research?.['totem'+camp]||0]));
+}
+function totemFields(levels){
+ return `<div class="totemFields">${totemCamps.map(c=>{
+  const n=levels[c];
+  return `<label>${c}图腾<select aria-label="${c}图腾等级" data-research="totem${c}">${opt(0,'未建造')}${optionsFor(10,n)}</select><small>对${c}增伤 +${n*12/10}% · 受${c}伤害 −${n*8/10}%</small></label>`;
+ }).join('')}</div>`;
 }
 function totemPanel(){
  const levels=totemLevels();
  return `<details id="totemSettings"><summary>建筑加成 · 阵营图腾 <small>${totemCamps.map(c=>`${c} ${levels[c]}级`).join('　')}</small></summary>
- <div class="totemFields">${totemCamps.map(c=>{
-  const n=levels[c];
-  return `<label>${c}图腾<select aria-label="${c}图腾等级" data-research="totem${c}">${opt(0,'未建造')}${optionsFor(10,n)}</select><small>对${c}增伤 +${n*12/10}% · 受${c}伤害 −${n*8/10}%</small></label>`;
- }).join('')}</div><small>五支队伍共用。按每次交手的对方武将阵营生效，不同阵营的图腾不叠加。</small></details>`;
+ ${totemFields(levels)}<small>五支队伍共用。按每次交手的对方武将阵营生效，不同阵营的图腾不叠加。</small></details>`;
+}
+function familyTechFields(pool=poolState){
+ return `<div class="researchLine">${Object.entries(armyRules.arms).map(([id,r])=>`<label>${r.tech}<select aria-label="${r.tech}等级" data-research="${id}">${opt(0,'未研究')}${optionsFor(r.maxLv,pool.research?.[id])}</select></label>`).join('')}</div>`;
 }
 function researchPanel(){
- return `<details id="researchSettings"><summary>全体属性科技 · 兵系科技</summary>${statTechPanel()}<div class="researchLine">${Object.entries(armyRules.arms).map(([id,r])=>`<label>${r.tech}<select data-research="${id}">${opt(0,'未研究')}${optionsFor(r.maxLv,poolState.research[id])}</select></label>`).join('')}</div><small>三名武将均匹配时激活对应科技，五队共用科技等级。专长兵种及职业阵型按已解锁预览。</small></details>`;
+ return `<details id="researchSettings"><summary>全体属性科技 · 兵系科技</summary>${statTechPanel()}${familyTechFields()}<small>三名武将均匹配时激活对应科技，五队共用科技等级。专长兵种及职业阵型按已解锁预览。</small></details>`;
 }
 function commitTeams(teams){
  const changes={};
@@ -1191,7 +1340,7 @@ function playerSummary(pool){
  const tech=rules=>Object.fromEntries(Object.entries(rules).map(([id,r])=>[r.tech||r.name,research[id]??0]));
  const teams=pool.teams.map((t,i)=>({
   队号:i+1,等级:t.level,兵种:armyRules.troops[t.troop]?.name??null,阵型:armyRules.shapes[t.shape||15501]?.name??null,
-  武将:t.members.map(heroName),阵位:t.positions??[0,1,2],阵石:t.stones??{},
+  武将:t.members.map(heroName),阵位:t.positions??[0,1,2],...(t.cells?{站位格号:t.cells.map(p=>p+1)}:{}),阵石:t.stones??{},
   默契:t.members.map(id=>id==null?null:pool.tacit[i]?.[id]??0)
  }));
  const roster=Object.entries(pool.heroes).map(([id,level])=>{
@@ -1223,7 +1372,7 @@ async function exportMine(){
   if(!res.ok){
    notice(res.status===401?'登录已过期，请重新登录后导出。':res.status===409?'账号已切换，请刷新后重新导出。':'导出失败，请检查本地服务后重试。',true);return;
   }
-  const {avatarId,savedRoster,personalPool,plans}=await res.json();
+  const {avatarId,savedRoster,personalPool,plans,savedFoes}=await res.json();
   const warnings=[];
   function readLocal(storage,key,label){
    try{return JSON.parse(window[storage].getItem(key+playerName)??'null')}
@@ -1232,7 +1381,7 @@ async function exportMine(){
   const browser={drill:readLocal('localStorage','dianjiang.drill.1.','演练设置'),comparison:readLocal('sessionStorage','dianjiang.compare.v1.','对比副本')};
   const exportedAt=new Date().toISOString();
   const data={format:'dianjiang.player',schemaVersion:1,exportedAt,catalogVersion:version,
-   明细:playerSummary(personalPool),avatarId,savedRoster,personalPool,plans,browser,warnings};
+   明细:playerSummary(personalPool),avatarId,savedRoster,personalPool,plans,savedFoes,browser,warnings};
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json;charset=utf-8'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
   try{
@@ -1285,7 +1434,9 @@ importInput.onchange=async()=>{
   $('importSummary').innerHTML=`将恢复 <strong>${esc(file.name)}</strong> 中的个人数据。<small>备份时间：${esc(when)}</small>`;
   $('importStats').innerHTML=[['武将',heroCount],['宝物',itemCount],['已配置队伍',activeTeams],['战具 / 坐骑',gearCount],['配将历史',data.plans.length]].map(([label,n])=>`<div><b>${n}</b><small>${label}</small></div>`).join('');
   const hasBrowser=browserBackup&&(typeof browserBackup==='object')&&!Array.isArray(browserBackup)&&[browserBackup.drill,browserBackup.comparison].some(v=>v&&typeof v==='object'&&!Array.isArray(v));
-  $('importWarning').textContent=`将覆盖当前账号「${playerName}」已有的武将池、宝物、配队、装备、默契、科技和配将历史。此操作无法撤销。账号密码及系统设置不受影响。${hasBrowser?'备份中的本机演练设置和对比副本也会恢复。':''}`;
+  const foeWarning=Array.isArray(data.savedFoes)?`已保存敌队将替换为备份中的 ${data.savedFoes.length} 队。`:'';
+  const legacyCount=browserBackup?.drill?.savedFoes?.length;
+  $('importWarning').textContent=`将覆盖当前账号「${playerName}」已有的武将池、宝物、配队、装备、默契、科技和配将历史。${foeWarning}${legacyCount?`另合并 ${legacyCount} 支旧版敌队。`:''}此操作无法撤销。账号密码及系统设置不受影响。${hasBrowser?'备份中的本机演练设置和对比副本也会恢复。':''}`;
   $('importMsg').textContent='';$('importConfirm').disabled=$('importCancel').disabled=false;$('importConfirm').textContent='覆盖并导入';
   $('importDialog').showModal();
  }catch(err){notice(err.message||'无法读取备份文件，请重试。',true)}
@@ -1307,6 +1458,8 @@ $('importConfirm').onclick=async()=>{
   try{res=await fetch('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({account:target,replace:true,backup})});result=await res.json().catch(()=>({}))}
   catch{throw Error('无法连接本地服务，导入未完成，请检查服务后重试。')}
   if(!res.ok)throw Error(result.message||(res.status===401?'登录已过期，请重新登录后重试。':res.status===409?'账号已切换，请刷新后重试。':'导入失败，请检查备份文件和本地服务。'));
+  // Only strip legacy snapshots when the server confirms it handled them.
+  if(result.foesRestored&&browser?.drill?.savedFoes)delete browser.drill.savedFoes;
   let warning='';
   try{warning=applyBrowserBackup(browser,target)}catch{warning='本机演练设置未恢复'}
   const message=warning?`游戏数据已恢复，但${warning}。`:'备份导入成功，个人数据已恢复。';
@@ -1342,8 +1495,8 @@ function matchBonds(members,rowOf){
 function teamBonuses(t){
  const state=positionState(t),members=t.members.filter(Boolean).map(id=>byHero.get(id));
  const faction=members.filter(h=>members.some(m=>m.id!==h.id&&m.camp===h.camp));
- const step=peakLevel();
- const phoenix=members.find(h=>gearPair(h.id).some((id,i)=>id===11404&&step>=(i?20:5)));
+ const step=peakLevel(t.config);
+ const phoenix=members.find(h=>gearPair(h.id,t.config).some((id,i)=>id===11404&&step>=(i?20:5)));
  const converted=!!phoenix&&members.length===3&&!faction.length;
  const recipients=converted?members:faction;
  const campText=armyRules.teamBonus.camp[recipients.length]||'';
@@ -1367,7 +1520,7 @@ function badgePanel(t,i){
  return `<div class="bonusStrip" data-bonus-team="${i}"><div class="bonusSeals">${badges}</div><div class="bonusLines">${rows}</div></div>`;
 }
 document.body.insertAdjacentHTML('beforeend',`<dialog id="bonusBox" aria-labelledby="bonusHeading"><div class="top"><h3 id="bonusHeading">阵容加成</h3><button id="bonusClose">关闭</button></div><div class="bonusTabs" id="bonusTabs"></div><div id="bonusContent"></div></dialog>`);
-let bonusTeam=0,bonusSection='camp';
+let bonusTeam=0,bonusSection='camp',bonusDraft;
 function soldierBonusPanel(b){
  const {members,matching,state:s}=b;
  if(!s.troop)return '<h4>尚未选择队伍兵种</h4><p>请先在配队列表选择兵种，查看每位武将的先攻加成和部队科技条件。</p>';
@@ -1395,7 +1548,7 @@ function soldierBonusPanel(b){
   <strong>未达成 · 以下效果未生效</strong>
   ${s.techActive?'':`<p>尚缺：${esc(gaps.join('；'))}。</p><p class="unitRate">${trained?'三项达成后':'三人匹配且科技达到 1 级后'}：${effect}</p>`}
   <p>三人匹配且${esc(r.tech)}达到 ${r.maxLv} 级后：${extra}</p>
-  ${s.trained<r.maxLv?`<button type="button" id="jumpResearch">设置${esc(r.tech)}等级 ›</button>`:''}
+  ${!bonusDraft&&s.trained<r.maxLv?`<button type="button" id="jumpResearch">设置${esc(r.tech)}等级 ›</button>`:''}
  </section>`:'';
  const applied=s.techActive?`<section class="unitApplied">
   <strong>已生效 · 部队加成</strong>
@@ -1407,7 +1560,7 @@ function soldierBonusPanel(b){
   <div class="unitProgress"><h5>部队加成（${count}/3）</h5><b class="${s.techActive?'met':''}">${s.techActive?'已生效':'未生效'}</b></div>
   <div class="unitConditions">${steps}</div>
   ${pending}${applied}
-  ${s.trained>=r.maxLv?`<button type="button" id="jumpResearch">设置${esc(r.tech)}等级 ›</button>`:''}</section>`;
+  ${!bonusDraft&&s.trained>=r.maxLv?`<button type="button" id="jumpResearch">设置${esc(r.tech)}等级 ›</button>`:''}</section>`;
 }
 $('bonusContent').addEventListener('click',e=>{
  if(!e.target.closest('#jumpResearch'))return;
@@ -1416,12 +1569,13 @@ $('bonusContent').addEventListener('click',e=>{
  const field=$('researchSettings').querySelector(`[data-research="${family}"]`);
  if(field){field.scrollIntoView({block:'center'});field.focus({preventScroll:true})}
 });
-function showBonuses(index,section){
- const t=poolState.teams[index],b=teamBonuses(t),s=b.state;
+function showBonuses(index,section,draft=null){
+ bonusDraft=draft;
+ const t=draft?.team??poolState.teams[index],b=teamBonuses(t),s=b.state;
  bonusTeam=index;bonusSection=section;
  const names=people=>people.map(h=>esc(h.name)).join('、')||'无';
  const chips=(people,active)=>people.map(h=>`<span class="bonusChip ${active.includes(h)?'isOn':''}">${img(h.face,h.name,'bonusAvatar')}<span>${esc(h.name)}<small>${h.camp} · ${active.includes(h)?'已匹配':'未匹配'}</small></span></span>`).join('');
- $('bonusHeading').textContent=`第 ${index+1} 队 · 阵容加成`;
+ $('bonusHeading').textContent=`${draft?.title||'第 '+(index+1)+' 队'} · 阵容加成`;
  $('bonusTabs').innerHTML=Object.entries(bonusLabels).map(([key,label])=>`<button type="button" data-section="${key}" aria-pressed="${key===section}">${label}加成 <small>${b.on[key]?'已激活':'未激活'}</small></button>`).join('');
  let html='';
  if(section==='camp'){
@@ -1441,7 +1595,7 @@ function showBonuses(index,section){
  if(!$('bonusBox').open)$('bonusBox').showModal();$('bonusBox').scrollTop=0;
 }
 $('mine').addEventListener('click',e=>{const btn=e.target.closest('[data-bonus]');if(btn)showBonuses(+btn.closest('[data-bonus-team]').dataset.bonusTeam,btn.dataset.bonus)});
-$('bonusTabs').onclick=e=>{const btn=e.target.closest('[data-section]');if(btn)showBonuses(bonusTeam,btn.dataset.section)};
+$('bonusTabs').onclick=e=>{const btn=e.target.closest('[data-section]');if(btn)showBonuses(bonusTeam,btn.dataset.section,bonusDraft)};
 $('bonusClose').onclick=()=>$('bonusBox').close();
 // APK game_help_newtable_body_cfg: columns 36–37 (team) and 38–39 (reference only).
 const meritSteps=[[0,0],[30,0.5],[60,1],[90,1.5],[120,2],[150,2.5],[180,3],[210,3.5],[240,4],[270,4.5],[300,5]];
@@ -1452,7 +1606,8 @@ function meritSummary(total){
  return {rate,next};
 }
 function tacitBadge(team,index){
- const total=team.members.reduce((sum,id)=>sum+(id?poolState.tacit?.[index]?.[id]||0:0),0);
+ const values=team.config?team.config.familiarity:poolState.tacit?.[index];
+ const total=team.members.reduce((sum,id)=>sum+(id?Number(values?.[id])||0:0),0);
   return `<button class="tacitTrigger" type="button" data-tacit-team="${index}" title="设置武将默契，查看功勋与怠战说明">总默契 ${total}% · 功勋 +${meritSummary(total).rate}% <span>›</span></button>`;
 }
 function tacitTable(rows,heading,unit){
@@ -1467,7 +1622,7 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="tacitDialog" aria-labe
  ${tacitTable(fatigueReference,'查看游戏怠战时长表','怠战时长')}</section>
  <small>按游戏内当前值手动记录。点将台不模拟衰减、清零、怠战计时或属性扣减。</small></div>
  <div class="tacitFoot"><button type="submit" class="primary" id="saveTacit">保存默契</button></div></form></dialog>`);
-let tacitTeam=0;
+let tacitTeam=0,tacitDraft;
 function previewTacit(){
  const fields=[...$('tacitInputs').querySelectorAll('input')];
  const valid=fields.every(f=>f.validity.valid);
@@ -1476,10 +1631,11 @@ function previewTacit(){
  const total=fields.reduce((sum,f)=>sum+Number(f.value),0),{rate,next}=meritSummary(total);
  $('tacitResult').innerHTML=`<strong>队伍总默契 ${total}%</strong><b>功勋 +${rate}%</b><small>${next?`距下一档还差 ${next[0]-total} 个百分点，达到 ${next[0]}% 后功勋 +${next[1]}%。`:'已达到最高奖励档。'}</small>`;
 }
-function openTacit(i){
- tacitTeam=i;$('tacitTitle').textContent=`第 ${i+1} 队 · 默契`;
- $('tacitInputs').innerHTML=poolState.teams[i].members.filter(Boolean).map(id=>{
-  const h=byHero.get(id);return `<label>${img(h.face,h.name,'bonusAvatar')}<strong>${esc(h.name)}</strong><input data-tacit-id="${id}" aria-label="${esc(h.name)}默契" type="number" inputmode="numeric" required min="0" max="100" step="1" value="${poolState.tacit?.[i]?.[id]??0}">%</label>`;
+function openTacit(i,draft=null){
+ tacitTeam=i;tacitDraft=draft;$('tacitTitle').textContent=`${draft?.title||'第 '+(i+1)+' 队'} · 默契`;
+ const t=draft?.team??poolState.teams[i],values=draft?t.config.familiarity:poolState.tacit?.[i];
+ $('tacitInputs').innerHTML=t.members.filter(Boolean).map(id=>{
+  const h=byHero.get(id);return `<label>${img(h.face,h.name,'bonusAvatar')}<strong>${esc(h.name)}</strong><input data-tacit-id="${id}" aria-label="${esc(h.name)}默契" type="number" inputmode="numeric" required min="0" max="100" step="1" value="${Number(values?.[id])||0}">%</label>`;
  }).join('')||'<p>请先将武将加入本队，再设置默契。</p>';
  previewTacit();$('tacitDialog').showModal();$('tacitDialog').scrollTop=0;
 }
@@ -1489,8 +1645,57 @@ $('tacitInputs').oninput=previewTacit;
 $('tacitForm').onsubmit=e=>{
  e.preventDefault();const fields=[...$('tacitInputs').querySelectorAll('input')];if(!fields.length)return;
  const values=Object.fromEntries(fields.map(f=>[f.dataset.tacitId,+f.value]));
- if(saveChanges('tacit',{[tacitTeam]:values}))$('tacitDialog').close();
+ if(tacitDraft){Object.assign(tacitDraft.team.config.familiarity,values);tacitDraft.commit();$('tacitDialog').close()}
+ else if(saveChanges('tacit',{[tacitTeam]:values}))$('tacitDialog').close();
 };
+function heroStarField(h,build){
+ const cap=build.tier+1;
+ const buttons=Array.from({length:cap},(_,i)=>{
+  const n=i+1,current=n===build.stars;
+  const label=`${h.name} · ${n} 星${current?'，再次点击清零':''}`;
+  return `<button type="button" class="heroStar${n<=build.stars?' lit':''}" data-hero-star="${h.id}" data-rank="${n}" aria-pressed="${current}" aria-label="${esc(label)}" title="${esc(label)}"></button>`;
+ });
+ return `<span class="heroStars" role="group" aria-label="${esc(h.name)} · ${build.stars}/${cap} 星">${buttons.join('')}</span>`;
+}
+function changeHeroStar(button,draft=null){
+ const id=+button.dataset.heroStar,n=+button.dataset.rank,h=byHero.get(id);
+ const pool=draft?.team.config||poolState,build=training(h,pool);
+ if(!Number.isInteger(n)||n<1||n>build.tier+1)return;
+ const next={...build,stars:build.stars===n?0:n};
+ const over=spent(next)-budget(h,next,peakLevel(pool));
+ if(over>0){notice(`${h.name} 降星后加点会超出 ${over} 点，请先点击头像收回加点。`,true);return}
+ const root=button.closest('#peakTools,#allyPreview,#foePreview');
+ const restoreFocus=()=>{
+  if(root&&document.activeElement===document.body)root.querySelector(`[data-hero-star="${id}"][data-rank="${n}"]`)?.focus({preventScroll:true});
+ };
+ const focused=root&&button.matches(':focus-visible');
+ if(draft){pool.training[id]=next;draft.commit();if(focused)restoreFocus()}
+ else if(saveChanges('training',{[id]:next})&&focused)writeQueue.then(restoreFocus);
+}
+function teamDeck(t,i,draft=null){
+  const pool=t.config||(draft?{...poolState,prefix:'ally'}:poolState);
+  const players=t.members.filter(Boolean),cost=players.reduce((sum,id)=>sum+trainedQuality(byHero.get(id),training(byHero.get(id),pool)).cost,0),s=positionState(t);
+  const slots=positions(t).map((id,j)=>{
+   const attrs=`data-team="${i}" data-slot="${j}"${draft?` data-duel-slot="${j}"`:''}`;
+   if(!id)return `<button class="slot" ${attrs} data-join="${i}">＋ 选择武将${buffLine(s,j,null)}</button>`;
+    const h=byHero.get(id);
+    const tacit=Number((t.config?pool.familiarity:pool.tacit?.[i])?.[id])||0;
+    const build=training(h,pool),left=budget(h,build,peakLevel(pool))-spent(build);
+    const points=left>0?`<button type="button" class="pendingPoints" data-train-points="${id}" title="点击分配剩余的 ${left} 点属性">待加点 ${left}</button>`:'';
+    return `<div class="soldier" ${attrs}>
+     <div class="deckHeroHead">
+      <button type="button" data-view-hero="${id}" title="拖动换位，点击培养">${img(h.face,h.name,'soldierPic')}<strong class="deckHeroName">${esc(h.name)}</strong><small>${t.level} 级</small><small class="heroTacit">默契 ${tacit}%</small></button>
+      <div class="heroProgress">${heroStarField(h,build)}${points}</div>
+     </div>
+     <button data-leave="${id}" aria-label="${h.name}离队" title="离队">×</button>${deckInnate(h,innateLevelField(h,pool),true,pool)}${gearSlots(id,true,false,pool)}${kitRow(id,true,pool)}<div class="deckTactics">${tacticFields(h,true,pool)}</div>${buffLine(s,j,h)}${draft?draft.footer(j):''}</div>`;
+  }).join('');
+  return `<section class="deck"><div class="deckTop">
+   <div class="deckIdentity"><b>${draft?.title||'第 '+(i+1)+' 队'}</b><small>${players.length}/3 · ${cost} 御</small></div>
+   <div class="deckLevel">等级${levelField(true,t.level,'第'+(i+1)+'队',String(i),draft?.levelId)}</div>${armyControls(t,i,s)}
+   <div class="deckActions">${draft?draft.actions:`<button type="button" data-compare-team="${i}" class="editEyes" ${players.length?'':'disabled title="请先上阵武将"'}>单队对比</button>
+   <button type="button" data-consult-team="${i}" class="editEyes" aria-label="第 ${i+1} 队 AI 咨询" aria-controls="consultPanel" ${players.length?'':'disabled title="请先上阵武将"'}>AI 咨询</button>`}</div>
+  </div>${slots}<div class="deckBonuses"><h4>队伍加成</h4>${badgePanel(t,i)}${armySummary(t,s)}</div></section>`;
+}
 function updatePeak(hero){
  $('peakTools').hidden=!hero;if(!hero)return;
  const levels=poolState.teams;
@@ -1501,29 +1706,9 @@ function updatePeak(hero){
   const totemsOpen=$('totemSettings')?.open;
  const expanded=[...$('peakTools').querySelectorAll('.formationInfo')].map(el=>el.open);
  $('peakTools').innerHTML=`<div class="deckTop"><small>${summary}</small><small>从下方四个库拖入武将或物品 · 拖动队员可换位</small></div><div class="decks">${levels.map((t,i)=>{
-  const players=t.members.filter(Boolean),cost=players.reduce((sum,id)=>sum+trainedQuality(byHero.get(id)).cost,0),s=positionState(t);
-  const slots=positions(t).map((id,j)=>{
-   const attrs=`data-team="${i}" data-slot="${j}"`;
-   if(!id)return `<button class="slot" ${attrs} data-join="${i}">＋ 选择武将${buffLine(s,j,null)}</button>`;
-    const h=byHero.get(id);
-    const tacit=poolState.tacit?.[i]?.[id]??0;
-    const build=training(h),left=budget(h,build)-spent(build);
-    const points=left>0?`<span class="pendingPoints" title="点击分配剩余的 ${left} 点属性">待加点 ${left}</span>`:'';
-    return `<div class="soldier" ${attrs}><button data-view-hero="${id}" title="拖动换位，点击培养">${img(h.face,h.name,'soldierPic')}<span class="deckHeroName"><strong>${h.name}</strong>${points}</span><small>${t.level} 级 <span class="heroTacit">默契 ${tacit}%</span></small></button><button data-leave="${id}" aria-label="${h.name}离队" title="离队">×</button>${buffLine(s,j,h)}</div>`;
-  }).join('');
-  return `<section class="deck"><div class="deckTop">
-   <div class="deckIdentity"><b>第 ${i+1} 队</b><small>${players.length}/3 · ${cost} 御</small></div>
-   <div class="deckLevel">等级${levelField(true,t.level,'第'+(i+1)+'队',String(i))}</div>${armyControls(t,i,s)}
-   <div class="deckActions"><button type="button" data-compare-team="${i}" class="editEyes" ${players.length?'':'disabled title="请先上阵武将"'}>单队对比</button>
-   <button type="button" data-consult-team="${i}" class="editEyes" aria-label="第 ${i+1} 队 AI 咨询" aria-controls="consultPanel" ${players.length?'':'disabled title="请先上阵武将"'}>AI 咨询</button></div>
-  </div>${slots}<div class="deckBonuses"><h4>队伍加成</h4>${badgePanel(t,i)}${armySummary(t,s)}</div></section>`;
+  return teamDeck(t,i);
  }).join('')}</div>`;
- for(const el of $('peakTools').querySelectorAll('[data-view-hero]')){
-  const id=+el.dataset.viewHero;
-  const h=byHero.get(id);
-  el.parentElement.querySelector('.positionBuff').insertAdjacentHTML('beforebegin',deckInnate(h,innateLevelField(h),true)+gearSlots(id,true)+kitRow(id,true)+`<div class="deckTactics">${tacticFields(h,true)}</div>`);
-  el.parentElement.querySelector('[data-deck-innate] select')?.removeAttribute('title');
- }
+ for(const el of $('peakTools').querySelectorAll('[data-deck-innate] select'))el.removeAttribute('title');
  $('peakTools').querySelector('.decks').scrollLeft=left;
   $('peakTools').querySelector('.decks').insertAdjacentHTML('beforebegin',researchPanel()+totemPanel());
   $('totemSettings').open=!!totemsOpen;
@@ -1533,8 +1718,8 @@ function updatePeak(hero){
   deck.querySelector('.armySummary').insertAdjacentHTML('beforeend',tacitBadge(levels[i],i));
   if(poolState.teamNotes?.[i])deck.querySelector('.armySummary').insertAdjacentHTML('beforeend',`<button type="button" class="planNote" data-team-note="${i}">查看配队分析</button>`);
   deck.querySelectorAll('[data-slot]').forEach((el,j)=>{
-   const eye=eyeMap[levels[i].shape||15501][battleOrder(levels[i])[j]];
-   el.title=eyeNames[eye-1]+' · 阵眼 '+eye;
+   const {slot,cell,label}=formationSpot(levels[i],j);
+   el.title=label+(slot<0?' · 无阵眼加成':' · 阵眼 '+cell);
   });
   deck.querySelector('.formationInfo').open=!!expanded[i];
  });
@@ -1549,23 +1734,34 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="joinBox" aria-labelled
  </div>
  <div class="joinSummary"><span id="joinCount" role="status"></span><span>品质 ↓　等级 ↓　星级 ↓</span></div>
  <div id="joinCandidates"></div></dialog>`);
-let joinIndex=0,joinSlot=0,joinCamp='';
+let joinIndex=0,joinSlot=0,joinCamp='',joinDraft=null;
+function openJoin(index,slot,draft=null){
+ joinIndex=index;joinSlot=slot;joinDraft=draft;joinCamp='';$('joinSearch').value='';
+ const team=draft?.team??poolState.teams[index];
+ $('joinSearch').setAttribute('aria-label',draft?.away?'搜索全部武将':'搜索池内武将');
+ $('joinTitle').textContent=`选择武将 · ${draft?.title||'第 '+(index+1)+' 队'} · ${team.level} 级`;
+ joinChoices();$('joinBox').showModal();
+}
 function joinChoices(){
  const q=normalize($('joinSearch').value.trim());
  const rows=[];
  for(const h of heroes){
-  if(!poolState.heroes[h.id]||(joinCamp&&h.camp!==joinCamp)||!normalize(h.name).includes(q))continue;
-  const source=teamOf(h.id);if(source===joinIndex)continue;
-  const build=training(h);
-  rows.push({h,source,quality:trainedQuality(h,build).quality,level:poolState.heroes[h.id],stars:build.stars});
+  if((!joinDraft?.away&&!poolState.heroes[h.id])||(joinCamp&&h.camp!==joinCamp)||!normalize(h.name).includes(q))continue;
+  const source=joinDraft?joinDraft.team.members.indexOf(h.id):teamOf(h.id);
+  if(source===(joinDraft?joinSlot:joinIndex))continue;
+  const pool=joinDraft?.team.config;
+  const build=training(h,(joinDraft?.away||pool?.training[h.id])?pool:poolState);
+  const level=(joinDraft?.away||joinDraft&&source>=0)?joinDraft.team.level:poolState.heroes[h.id];
+  const status=joinDraft?(source<0?'可上阵':`与第 ${source+1} 位交换`):(source<0?'未入队':`从第 ${source+1} 队调入`);
+  rows.push({h,status,quality:trainedQuality(h,build).quality,level,stars:build.stars});
  }
  rows.sort((a,b)=>b.quality-a.quality||b.level-a.level||b.stars-a.stars||a.h.id-b.h.id);
  for(const button of $('joinCamps').children)button.ariaPressed=String(button.dataset.joinCamp===joinCamp);
  $('joinCount').textContent=`可选 ${rows.length} 人`;
  const list=$('joinCandidates');
- list.innerHTML=rows.map(({h,source,quality,level,stars})=>`<button type="button" data-recruit="${h.id}" data-quality="${quality}" title="${esc(h.name)} · ${kitGrades[quality]}色品质">
+ list.innerHTML=rows.map(({h,status,quality,level,stars})=>`<button type="button" data-recruit="${h.id}" data-quality="${quality}" title="${esc(h.name)} · ${kitGrades[quality]}色品质">
   ${img(h.face,h.name,'soldierPic')}<span><strong>${esc(h.name)}</strong> <span class="joinCamp">${esc(h.camp)}</span>
-  <small class="joinStats">${level} 级 · ${stars} 星</small><small>${source<0?'未入队':`从第 ${source+1} 队调入`}</small></span>
+  <small class="joinStats">${level} 级 · ${stars} 星</small><small>${status}</small></span>
  </button>`).join('')||`<p>${joinCamp||q?'没有匹配的武将，请切换阵营或修改姓名。':'暂无可选武将，请先从武将名册添加。'}</p>`;
  list.scrollTop=0;
 }
@@ -1574,9 +1770,15 @@ $('joinCamps').onclick=e=>{
  joinCamp=button.dataset.joinCamp;joinChoices();
 };
 $('joinSearch').oninput=joinChoices;$('joinClose').onclick=()=>$('joinBox').close();
-$('joinCandidates').onclick=e=>{const b=e.target.closest('[data-recruit]');if(b){$('joinBox').close();placeHero(+b.dataset.recruit,joinIndex,joinSlot)}};
+$('joinCandidates').onclick=e=>{
+ const b=e.target.closest('[data-recruit]');if(!b)return;
+ const id=+b.dataset.recruit;$('joinBox').close();
+ if(joinDraft)joinDraft.recruit(joinSlot,id);else placeHero(id,joinIndex,joinSlot);
+};
 $('peakTools').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.scanKit)return window.scanHeroKit(+b.dataset.scanKit);
+ if(b.dataset.heroStar)return changeHeroStar(b);
  if(b.matches('.treasureStar')){
   const index=Array.from(b.parentElement.children).indexOf(b);
   changeTreasureStars(b);
@@ -1585,42 +1787,42 @@ $('peakTools').onclick=e=>{
   });
   return;
  }
- const {join,leave,viewHero}=b.dataset;
- if(join!==undefined){
-  joinIndex=+join;joinSlot=+b.dataset.slot;joinCamp='';$('joinSearch').value='';
-  $('joinTitle').textContent=`选择武将 · 第 ${joinIndex+1} 队 · ${poolState.teams[joinIndex].level} 级`;
-  joinChoices();$('joinBox').showModal();
- }
+ const {join,leave,viewHero,trainPoints}=b.dataset;
+ if(join!==undefined)openJoin(+join,+b.dataset.slot);
  if(leave)assignHeroes([+leave],-1);
- if(viewHero)openTraining(byHero.get(+viewHero),b);
+ if(viewHero||trainPoints)openTraining(byHero.get(+(viewHero||trainPoints)),b);
 };
-$('peakTools').onchange=e=>{
- if(e.target.matches('[data-treasure-quality]'))return changeTreasureQuality(e.target);
- if(e.target.matches('[data-treasure-stars]'))return changeTreasureStars(e.target);
- if(e.target.matches('[data-innate-level]'))return changeInnateLevel(e.target);
- if(e.target.matches('.deckTreasureFields select[data-level]')){
-  const field=e.target,item=+field.dataset.level,level=+field.value,previous=poolState.items[item];
+function changePersonalDeckField(field,index){
+ if(field.matches('[data-treasure-quality]'))return changeTreasureQuality(field);
+ if(field.matches('[data-treasure-stars]'))return changeTreasureStars(field);
+ if(field.matches('[data-innate-level]'))return changeInnateLevel(field);
+ if(field.matches('.deckTreasureFields select[data-level]')){
+  const item=+field.dataset.level,level=+field.value,previous=poolState.items[item];
   if(previous&&previous!==level&&!saveChanges('items',{[item]:level}))field.value=previous;
   return;
  }
- if(e.target.matches('[data-wear-skill]'))return changeTactic(e.target);
- const {research}=e.target.dataset;
+ if(field.matches('[data-wear-skill]'))return changeTactic(field);
+ const {research}=field.dataset;
  if(research!==undefined){
-  if(!e.target.reportValidity())return;
-  return saveChanges('research',{[research]:e.target.value===''?null:+e.target.value});
+  if(!field.reportValidity())return;
+  return saveChanges('research',{[research]:field.value===''?null:+field.value});
  }
- const i=e.target.dataset.level;if(i===undefined||!checkLevel(e.target))return;
- const team=poolState.teams[i];if(team.level!==+e.target.value)saveChanges('teams',{[i]:{...team,level:+e.target.value}});
-};
+ const i=field.id==='allyLevel'?index:field.dataset.level;if(i===undefined)return;
+ const team=poolState.teams[i];
+ if(!checkLevel(field)||(team.level!==+field.value&&!saveChanges('teams',{[i]:{...team,level:+field.value}})))field.value=team.level;
+}
+$('peakTools').onchange=e=>changePersonalDeckField(e.target);
 document.body.insertAdjacentHTML('beforeend',`<dialog id="trainingBox" aria-labelledby="trainTitle"><div class="top"><h3 id="trainTitle"></h3><button id="trainCancel">取消</button></div><div id="trainBody"></div></dialog>`);
 let editor;
-function openTraining(h,card){
+function openTraining(h,card,draft=null){
+ const pool=draft?.team.config||poolState;
  const box=$('trainingBox'),r=card.getBoundingClientRect();
- editor={h,b:structuredClone(training(h)),level:poolState.heroes[h.id]};
- const deployed=teamOf(h.id)>=0;
+ editor={h,b:structuredClone(training(h,pool)),level:draft?.team.level??pool.heroes[h.id],draft};
+ const deployed=!!draft||teamOf(h.id)>=0;
  $('trainTitle').textContent=h.name+(deployed?' · 星阶与加点':' · 星阶');
  $('trainBody').innerHTML=`<div class="trainIntro">${img(h.face,h.name,'heroPic')}<div><b>${h.tags.join(' · ')}</b><small id="trainMeta"></small></div></div><div class="trainStars"><select id="trainTier" aria-label="武将品质">${h.byQuality.map(q=>opt(q.quality,q.grade)).join('')}</select><div id="trainStars"></div></div><div class="trainBalance"><span id="trainSource"></span><strong id="trainLeft"></strong></div><div id="attrRows"></div><small>每次升星或进阶 +10 点。四维按队伍等级成长，未入队按 1 级预览。等级加点取五队最高等级。</small><div class="line"><button id="resetPoints">重置加点</button><button id="trainSave" class="primary">保存培养</button></div>`;
- $('trainBody').querySelector('.trainIntro').insertAdjacentHTML('afterend',`<div id="trainingGear">${gearSlots(h.id)}</div>${kitRow(h.id)}`);
+ if(draft)$('attrRows').nextElementSibling.textContent=`演练副本 · 每次升星或进阶 +10 点。等级加点按 ${peakLevel(pool)} 级计算。`;
+ else $('trainBody').querySelector('.trainIntro').insertAdjacentHTML('afterend',`<div id="trainingGear">${gearSlots(h.id)}</div>${kitRow(h.id)}`);
  $('trainTier').value=String(editor.b.tier);
  if(!deployed){
   $('trainBody').querySelector('.trainBalance').hidden=true;
@@ -1630,10 +1832,17 @@ function openTraining(h,card){
   $('trainSave').textContent='保存星阶';
  }
  $('trainTier').onchange=e=>{editor.b.tier=+e.target.value;editor.b.stars=0;drawTraining()};
- $('trainStars').onclick=e=>{if(e.target.dataset.star!==undefined){editor.b.stars=+e.target.dataset.star;drawTraining()}};
+ $('trainStars').onclick=e=>{
+  const button=e.target.closest('[data-hero-star]');if(!button)return;
+  const rank=+button.dataset.rank,focused=button.matches(':focus-visible');
+  editor.b.stars=editor.b.stars===rank?0:rank;
+  drawTraining();
+  if(focused)$('trainStars').querySelector(`[data-rank="${rank}"]`)?.focus({preventScroll:true});
+ };
  $('resetPoints').onclick=()=>{editor.b.points.fill(0);drawTraining()};
  $('trainSave').onclick=()=>{
-  if(saveChanges('training',{[h.id]:editor.b}))box.close();
+  if(draft){pool.training[h.id]=editor.b;draft.commit(draft.team);box.close()}
+  else if(saveChanges('training',{[h.id]:editor.b}))box.close();
  };
  drawTraining();box.showModal();box.scrollTop=0;
  const dest=box.getBoundingClientRect();
@@ -1641,30 +1850,30 @@ function openTraining(h,card){
 }
 $('trainCancel').onclick=()=>$('trainingBox').close();
 function drawTraining(){
- const {h,b,level}=editor,q=trainedQuality(h,b);
- $('trainMeta').textContent=`${h.camp} · ${q.grade} ${b.stars} 星 · ${q.cost} 御 · ${teamOf(h.id)<0?'未入队':`第 ${teamOf(h.id)+1} 队`} · ${level} 级`;
- $('trainStars').innerHTML=Array.from({length:b.tier+2},(_,i)=>`<button data-star="${i}" class="${i<=b.stars?'lit':''}" aria-label="${i} 星" aria-pressed="${i===b.stars}">${i?'★':'0 星'}</button>`).join('');
+ const {h,b,level,draft}=editor,pool=draft?.team.config||poolState,q=trainedQuality(h,b);
+ $('trainMeta').textContent=`${h.camp} · ${q.grade} ${b.stars} 星 · ${q.cost} 御 · ${draft?draft.title:teamOf(h.id)<0?'未入队':`第 ${teamOf(h.id)+1} 队`} · ${level} 级`;
+ $('trainStars').innerHTML=heroStarField(h,b);
  // Match the client's local panel: sum fixed-point values before flooring.
  // Global research belongs in the separate combat estimate below.
- const flatTech=statBonuses(),inTeam=teamOf(h.id)>=0;
- const unlocked=peakLevel()>=30;
- const extra=(kind,name)=>unlocked?kitAmount(h.id,kind,name):0;
+ const flatTech=statBonuses(pool),inTeam=!!draft||teamOf(h.id)>=0;
+ const unlocked=peakLevel(pool)>=30;
+ const extra=(kind,name)=>unlocked?kitAmount(h.id,kind,name,pool):0;
  const totals=q.stats.map(([name,base,g],i)=>(Math.round(base*10000)+Math.round(g*10000)*(inTeam?level-1:0)+(inTeam?b.points[i]:0)*10000+(extra('weapon',name)+extra('mount',name))*100)/10000);
  const breakdown=`<details><summary>面板计算明细</summary>${q.stats.map(([name,base,g],i)=>`<p>${name}：${base} + ${g.toFixed(2)} × ${inTeam?level-1:0} + 加点 ${inTeam?b.points[i]:0} + 战具 ${(extra('weapon',name)/100).toFixed(2)} + 坐骑 ${(extra('mount',name)/100).toFixed(2)} = ${totals[i].toFixed(2)} → ${Math.floor(totals[i])}</p>`).join('')}<small>基础属性合计后向下取整，条件技能不直接加进面板。</small></details>`;
  const statLine=i=>`<span>${q.stats[i][0]}<strong>${Math.floor(totals[i])}</strong><small style="display:block">成长 +${q.stats[i][2].toFixed(2)}</small></span>`;
- if(teamOf(h.id)<0){
+ if(!inTeam){
   $('resetPoints').hidden=!spent(b);
   $('attrRows').innerHTML=q.stats.map((_,i)=>`<div class="attrLine">${statLine(i)}</div>`).join('')+breakdown;
   return;
  }
- const peak=peakLevel();
+ const peak=peakLevel(pool);
  const total=budget(h,b,peak),left=total-spent(b),earned=10*Math.floor(peak/10);
  $('trainSource').textContent=`等级 ${earned} + 星阶 ${total-earned} · 已分 ${spent(b)}`;
  $('trainLeft').textContent=left<0?`请收回 ${-left} 点`:`剩余 ${left} 点`;
  $('trainSave').disabled=left<0;
- const team=poolState.teams[teamOf(h.id)],s=positionState(team),slot=team.members.indexOf(h.id);
+ const team=draft?.team??poolState.teams[teamOf(h.id)],s=positionState(team),slot=team.members.indexOf(h.id);
  $('attrRows').innerHTML=q.stats.map(([name],i)=>`<div class="attrLine">${statLine(i)}<button data-attr="${i}" data-add="-1" ${!b.points[i]?'disabled':''}>−</button><input type="number" inputmode="numeric" min="0" max="${Math.max(b.points[i],b.points[i]+left)}" aria-label="${name}加点" data-attr="${i}" value="${b.points[i]}"><button data-attr="${i}" data-add="1" ${left<=0?'disabled':''}>+</button><button data-attr="${i}" data-add="${left}" ${left<=0?'disabled':''}>全加</button></div>`).join('');
- $('attrRows').insertAdjacentHTML('beforeend',breakdown+statBreakdown());
+ $('attrRows').insertAdjacentHTML('beforeend',breakdown+statBreakdown(pool));
  const speed=h.arms.includes(s.family)?s.rule.initiative:0;
  const pct=s.techActive?s.rule.rates[s.trained]:0,flat=s.techActive&&s.trained===10&&s.family===4?10:0;
  const projected=totals.map((v,i)=>`${q.stats[i][0]} ${((v+(flatTech[q.stats[i][0]]||0))*(1+(i===3?speed:pct)/100)+(i===3?0:flat)).toFixed(2)}`).join(' · ');
@@ -1796,23 +2005,26 @@ function enableHeroDrag(){
  window.addEventListener('pointercancel',()=>finish(false));window.addEventListener('blur',()=>finish(false));
  window.addEventListener('keydown',e=>{if(e.key==='Escape')finish(false)});
 }
-document.body.insertAdjacentHTML('beforeend',`<dialog id="layoutDialog" aria-labelledby="layoutTitle"><div class="top"><h3 id="layoutTitle"></h3><button id="exitLayout">取消</button></div><div class="layoutBody"><p>拖动头像，或依次点选两个阵眼互换。换阵型时恢复新阵型的默认站位。</p><div class="enemySide">敌方方向 ↑</div><div id="layoutGrid"></div><p id="layoutHint" role="status"></p><div class="line"><button id="resetLayout">恢复默认站位</button><button class="primary" id="saveLayout">保存站位</button></div></div></dialog>`);
-let layoutIndex=0,layoutOrder=[],pickedEye=null,eyeDrag=null,layoutStones={},selectedStone=null;
+document.body.insertAdjacentHTML('beforeend',`<dialog id="layoutDialog" aria-labelledby="layoutTitle"><div class="top"><h3 id="layoutTitle"></h3><button id="exitLayout">取消</button></div><div class="layoutBody">
+ <div id="shapePicker" role="group" aria-label="选择阵型"></div><div id="shapeInfo"></div>
+ <p>拖动武将到任意空格，拖到另一名武将上可互换。也可先点武将，再点目标格。只有金色阵眼提供阵型加成。</p>
+ <div class="enemySide">敌方方向 ↑</div><div id="layoutGrid"></div><p id="layoutHint" role="status"></p>
+ <div id="boardLegend"></div><div id="stonePanel"><div class="line"><b>阵石预配</b><button id="clearStones">清空阵石</button></div><div id="stoneShelf"></div><p id="stoneDesc"></p><div id="stoneBenefits"></div></div>
+ <div class="line"><button id="resetLayout">恢复默认站位</button><button class="primary" id="saveLayout">保存阵型与站位</button></div></div></dialog>`);
+let layoutIndex=0,layoutCells=[],pickedCell=null,eyeDrag=null,layoutStones={},selectedStone=null;
 const layoutBox=$('layoutDialog');
-layoutBox.querySelector('.layoutBody>p').textContent='拖动头像或点选两个阵眼换位。选择阵石后，点击高亮阵台放置；点击已放置的阵石可卸下。';
-$('layoutGrid').insertAdjacentHTML('afterend','<div id="boardLegend"></div><div id="stonePanel"><div class="line"><b>阵石预配</b><button id="clearStones">清空阵石</button></div><div id="stoneShelf"></div><p id="stoneDesc"></p><div id="stoneBenefits"></div></div>');
 let layoutShape=15501;
 const shapeDrafts=new Map();
-function layoutBoard(){return armyRules.boards[layoutShape]}
-function layoutTeam(){return {...poolState.teams[layoutIndex],shape:layoutShape,positions:layoutOrder,stones:layoutStones}}
-layoutBox.querySelector('.layoutBody>p').outerHTML=`<div id="shapePicker" role="group" aria-label="选择阵型"></div><div id="shapeInfo"></div><p>拖动头像或依次点击两个阵眼换位。选择阵石后点击高亮格摆放。切换预览不会修改队伍。</p>`;
-$('saveLayout').textContent='保存阵型与站位';
+function layoutBoard(){return boardFor(layoutShape)}
+let layoutDraft;
+const layoutSource=()=>layoutDraft?.team??poolState.teams[layoutIndex];
+function layoutTeam(){return {...layoutSource(),shape:layoutShape,cells:layoutCells,stones:layoutStones}}
 function pickShape(id){
  if(id===layoutShape||!armyRules.shapes[id])return;
- cancelEyeDrag();shapeDrafts.set(layoutShape,{order:[...layoutOrder],stones:{...layoutStones}});
+ cancelEyeDrag();shapeDrafts.set(layoutShape,{cells:[...layoutCells],stones:{...layoutStones}});
  layoutShape=id;const draft=shapeDrafts.get(id);
- layoutOrder=[...(draft?.order||defaultEyes)];layoutStones={...draft?.stones};
- selectedStone=null;pickedEye=null;paintLayout();
+ layoutCells=[...(draft?.cells||layoutBoard().eyes)];layoutStones={...draft?.stones};
+ selectedStone=null;pickedCell=null;paintLayout();
 }
 $('shapePicker').onclick=e=>{const b=e.target.closest('[data-preview-shape]');if(b)pickShape(+b.dataset.previewShape)};
 function stoneCells(sid,anchor){
@@ -1832,7 +2044,7 @@ function occupiedCells(){
 function placement(sid,p,used){
  for(const [dy,dx] of armyRules.pieces[sid].cells){
   const anchor=p-dy*9-dx,cells=stoneCells(sid,anchor);
-  if(cells?.includes(p)&&cells.every(k=>!used.has(k)))return {anchor,cells};
+  if(cells?.includes(p)&&cells.every(k=>!used.has(k)&&!layoutCells.includes(k)))return {anchor,cells};
  }
  return null;
 }
@@ -1847,17 +2059,17 @@ function renderStones(board,used){
   const piece=armyRules.pieces[id],placed=layoutStones[id]!=null;
   return `<button type="button" data-piece="${id}" class="pieceQ${piece.quality}" aria-pressed="${String(id)===selectedStone}" title="${stoneText(id)}">${iconForStone(piece)}${esc(piece.name)}${placed?' ✓':''}</button>`;
  }).join('');
- $('stoneDesc').textContent=selectedStone?`${armyRules.pieces[selectedStone].name} · ${armyRules.pieces[selectedStone].description||'按图形放置'}${document.querySelector('#layoutGrid .canPlace')?'':'（没有合适的空位）'}`:'按当前阵型的阵石库预配，阵石按图示形状占格。';
+ $('stoneDesc').textContent=selectedStone?`${armyRules.pieces[selectedStone].name} · ${armyRules.pieces[selectedStone].description||'按图形放置'}${document.querySelector('#layoutGrid .canPlace')?'':'（没有合适的空位）'}`:'按当前阵型的阵石库预配，阵石按图示形状占格，不能覆盖武将、重叠或占用阵眼。';
  $('stoneBenefits').innerHTML=board.eyes.map((p,eye)=>{
-  const h=byHero.get(t.members[layoutOrder.indexOf(eye)]),near=new Set();
+  const slot=layoutCells.indexOf(p),h=slot>=0?byHero.get(t.members[slot]):null,near=new Set();
   for(const [k,sid] of used)if(Math.abs(k%9-p%9)<=1&&Math.abs(Math.floor(k/9)-Math.floor(p/9))<=1)near.add(sid);
   return `<div><b>${eyeNames[eyeMap[t.shape||15501][eye]-1]} · ${h?esc(h.name):'空位'}</b><small>${[...near].map(stoneText).join('；')||'周围八格无阵石'}</small></div>`;
  }).join('');
  $('clearStones').disabled=!used.size;
 }
-function paintLayout(){
- const t=layoutTeam(),s=armyState(t),map=eyeMap[layoutShape],live=poolState.teams[layoutIndex].shape||15501;
- $('layoutTitle').textContent=`第 ${layoutIndex+1} 队 · 阵型与站位`;
+function paintLayout(message=''){
+ const t=layoutTeam(),s=armyState(t),map=eyeMap[layoutShape],live=layoutSource().shape||15501;
+ $('layoutTitle').textContent=`${layoutDraft?.title||'第 '+(layoutIndex+1)+' 队'} · 阵型与站位`;
  const picker=$('shapePicker');
  if(picker.dataset.current!==String(live)){
   picker.dataset.current=String(live);
@@ -1870,41 +2082,62 @@ function paintLayout(){
  $('layoutGrid').style.setProperty('--columns',Math.max(...cols)-x0+1);
  $('layoutGrid').innerHTML=cells.map(p=>{
   const style=`grid-area:${Math.floor(p/9)-y0+1}/${p%9-x0+1}`;
-  const eye=board.eyes.indexOf(p);
-  if(eye<0){
-   const id=used.get(p),piece=armyRules.pieces[id],ok=selectedStone&&!id&&placement(selectedStone,p,used);
-   return `<button type="button" data-pad="${p}" style="${style}" class="${id?'occupied pieceQ'+piece.quality:ok?'canPlace':''}" title="${id?'卸下'+esc(piece.name):'阵台'}" aria-label="阵台 ${p+1}${id?' '+esc(piece.name):''}">${id?esc(piece.name):'＋'}</button>`;
+  const eye=board.eyes.indexOf(p),slot=layoutCells.indexOf(p),h=byHero.get(t.members[slot]);
+  const attrs=`type="button" style="${style}" data-cell="${p}" ${eye>=0?`data-eye="${eye}"`:`data-pad="${p}"`}`;
+  if(h){
+   const spot=formationSpot(t,slot),label=esc(`${spot.label} · 队位 ${slot+1} · ${h.name} · ${spot.bonus}`);
+   return `<button ${attrs} class="heroCell" title="${label}" aria-label="${label}" aria-pressed="${pickedCell===p}">${img(h.face,h.name,'eyeFace')}<strong>${esc(h.name)}</strong></button>`;
   }
-  const name=eyeNames[map[eye]-1];
-  const slot=layoutOrder.indexOf(eye),h=byHero.get(t.members[slot]);
-  const label=`${name} · 队位 ${slot+1} · ${h?h.name:'空位'} · ${s.shape.rows[eye][1]}`;
-  return `<button type="button" style="${style}" data-eye="${eye}" title="${esc(label)}" aria-label="${esc(label)}" aria-pressed="${pickedEye===eye}">${h?img(h.face,h.name,'eyeFace'):'<span class="eyeFace">'+(slot+1)+'</span>'}<strong>${h?esc(h.name):'队位 '+(slot+1)}</strong></button>`;
+  if(eye>=0){
+   const name=slot>=0?`队位 ${slot+1}`:'空阵眼',label=esc(`${eyeNames[map[eye]-1]} · ${name} · ${s.shape.rows[eye][1]}`);
+   return `<button ${attrs} class="emptyEye" title="${label}" aria-label="${label}"><span class="eyeFace">${slot>=0?slot+1:'＋'}</span><strong>${name}</strong></button>`;
+  }
+  const id=used.get(p),piece=armyRules.pieces[id],ok=selectedStone&&!id&&placement(selectedStone,p,used);
+  return `<button ${attrs} class="${id?'occupied pieceQ'+piece.quality:ok?'canPlace':''}" title="${id?'卸下'+esc(piece.name):'阵台 · 可放置武将或阵石'}" aria-label="阵台 ${p+1}${id?' '+esc(piece.name):''}">${id?esc(piece.name):'＋'}</button>`;
  }).join('');
- $('boardLegend').innerHTML=`<b>${cells.length} 格 · 3 阵眼 · ${cells.length-3} 阵台</b>`+board.eyes.map((p,j)=>{const slot=layoutOrder.indexOf(j);return `<span>${eyeNames[map[j]-1]} · ${esc(byHero.get(t.members[slot])?.name||'队位 '+(slot+1))} · ${esc(s.shape.rows[j][1])}</span>`}).join('');
+ $('boardLegend').innerHTML=`<b>${cells.length} 格 · 3 阵眼 · ${cells.length-3} 阵台</b>`+layoutCells.map((p,j)=>{
+  const {label,bonus}=formationSpot(t,j);
+  return `<span>${esc(byHero.get(t.members[j])?.name||'空位')} · ${label} · ${esc(bonus)}</span>`;
+ }).join('');
  renderStones(board,used);
- $('layoutHint').textContent=pickedEye!==null?'请选择要交换的阵眼。':layoutOrder.every((v,i)=>v===i)?'默认站位 · 按队伍名单顺序落位':'自定站位 · 加成跟随阵眼，名单顺序不变';
+ $('layoutHint').textContent=message||(pickedCell!==null?'已选中武将，请点目标格。再次点击原位取消选择。':selectedStone?'点击高亮格放置阵石。':'');
 }
-function changeEyes(a,b){
- const x=layoutOrder.indexOf(a),y=layoutOrder.indexOf(b);
- [layoutOrder[x],layoutOrder[y]]=[b,a];pickedEye=null;paintLayout();
+// 空队位仍可接收队员，但不要让离队武将或空位占用可放阵石的阵台。
+function releaseEmptyPads(){
+ const eyes=layoutBoard().eyes;
+ layoutCells.forEach((p,j)=>{
+  if(!layoutSource().members[j]&&!eyes.includes(p))layoutCells[j]=eyes.find(eye=>!layoutCells.includes(eye));
+ });
 }
-function editLayout(i){layoutIndex=i;shapeDrafts.clear();layoutShape=poolState.teams[i].shape||15501;layoutOrder=[...battleOrder(poolState.teams[i])];layoutStones={...poolState.teams[i].stones};selectedStone=null;pickedEye=null;paintLayout();$('layoutDialog').showModal();$('layoutDialog').scrollTop=0}
+function moveHeroToken(from,to){
+ const a=layoutCells.indexOf(from);if(a<0||!layoutSource().members[a])return false;
+ if(from===to){pickedCell=null;paintLayout();return true}
+ const used=occupiedCells();
+ if(used.has(to)){pickedCell=null;paintLayout('该格已放置阵石，请先卸下阵石再放置武将。');return false}
+ moveCell(layoutCells,a,to);releaseEmptyPads();pickedCell=null;selectedStone=null;paintLayout();return true;
+}
+function editLayout(i,draft=null){
+ layoutIndex=i;layoutDraft=draft;shapeDrafts.clear();layoutShape=layoutSource().shape||15501;
+ layoutCells=teamCells(layoutSource());layoutStones={...layoutSource().stones};
+ releaseEmptyPads();selectedStone=null;pickedCell=null;paintLayout();layoutBox.showModal();layoutBox.scrollTop=0;
+}
 $('stoneShelf').onclick=e=>{
  const b=e.target.closest('[data-piece]');if(!b)return;
  const key=b.dataset.piece;
  if(layoutStones[key]!=null){delete layoutStones[key];selectedStone=key}
  else selectedStone=selectedStone===key?null:key;
- pickedEye=null;paintLayout();
+ pickedCell=null;paintLayout();
 };
 $('clearStones').onclick=()=>{layoutStones={};selectedStone=null;paintLayout()};
 $('peakTools').addEventListener('click',e=>{const btn=e.target.closest('[data-layout]');if(btn)editLayout(+btn.dataset.layout)});
 $('exitLayout').onclick=()=>$('layoutDialog').close();
-$('resetLayout').onclick=()=>{layoutOrder=[...defaultEyes];pickedEye=null;paintLayout()};
+$('resetLayout').onclick=()=>{layoutCells=[...layoutBoard().eyes];pickedCell=null;selectedStone=null;paintLayout()};
 $('saveLayout').onclick=()=>{
- const original=poolState.teams[layoutIndex];
+ const original=layoutSource();
  if(layoutShape!==(original.shape||15501)&&Object.keys(original.stones||{}).length&&!confirm('保存新阵型会替换原有阵石布局，确认保存？'))return;
- const team={...original,shape:layoutShape,positions:[...layoutOrder],stones:{...layoutStones}};
- if(saveChanges('teams',{[layoutIndex]:team}))$('layoutDialog').close();
+ const team={...original,shape:layoutShape,stones:{...layoutStones}};
+ setTeamCells(team,layoutCells);
+ if(layoutDraft?layoutDraft.commit(team):saveChanges('teams',{[layoutIndex]:team}))$('layoutDialog').close();
 };
 const eyeGrid=$('layoutGrid');
 eyeGrid.onpointerover=e=>{
@@ -1917,26 +2150,29 @@ eyeGrid.onpointerover=e=>{
 eyeGrid.onpointerleave=()=>eyeGrid.querySelectorAll('.stonePreview').forEach(n=>n.classList.remove('stonePreview'));
 eyeGrid.ondragstart=e=>e.preventDefault();
 eyeGrid.onclick=e=>{
- const pad=e.target.closest('[data-pad]');
- if(pad){
-  const p=+pad.dataset.pad,used=occupiedCells(),id=used.get(p);
-  if(id){delete layoutStones[id];selectedStone=null;paintLayout();return}
-  if(!selectedStone){$('layoutHint').textContent='这是阵台，请先从下方选择阵石。';return}
-  const pos=placement(selectedStone,p,used);
-  if(!pos){$('layoutHint').textContent='该位置放不下这块阵石，请选高亮格。';return}
-  layoutStones[selectedStone]=pos.anchor;selectedStone=null;paintLayout();return;
+ const cell=e.target.closest('[data-cell]');if(!cell)return;
+ const p=+cell.dataset.cell,board=layoutBoard(),onEye=board.eyes.includes(p);
+ if(pickedCell!==null){moveHeroToken(pickedCell,p);return}
+ const slot=layoutCells.indexOf(p),t=layoutTeam(),hero=slot>=0&&byHero.get(t.members[slot]);
+ if(hero){selectedStone=null;pickedCell=p;paintLayout();return}
+ if(onEye){
+  $('layoutHint').textContent='这是空阵眼，可把武将拖到这里占位，或先点击一名武将再点此处。';
+  return;
  }
- const hit=e.target.closest('[data-eye]');if(!hit)return;
- const eye=+hit.dataset.eye;
- if(pickedEye!==null)changeEyes(pickedEye,eye);else{pickedEye=eye;paintLayout()}
+ const used=occupiedCells(),id=used.get(p);
+ if(id){delete layoutStones[id];selectedStone=null;paintLayout();return}
+ if(!selectedStone){$('layoutHint').textContent='这是阵台：可把武将拖到这里占位（无阵眼加成），或先从下方选择阵石。';return}
+ const pos=placement(selectedStone,p,used);
+ if(!pos){$('layoutHint').textContent='该位置放不下这块阵石，请选高亮格。';return}
+ layoutStones[selectedStone]=pos.anchor;selectedStone=null;paintLayout();
 };
 eyeGrid.onpointerdown=e=>{
- const el=e.target.closest('[data-eye]');if(!el||!e.isPrimary||e.button!==0)return;
- eyeDrag={el,x:e.clientX,y:e.clientY,id:e.pointerId};el.setPointerCapture(e.pointerId);
+ const el=e.target.closest('.heroCell');if(!el||!e.isPrimary||e.button!==0)return;
+ eyeDrag={el,cell:+el.dataset.cell,x:e.clientX,y:e.clientY,id:e.pointerId};el.setPointerCapture(e.pointerId);
 };
 function cancelEyeDrag(){
  if(!eyeDrag)return;
- eyeDrag.el.classList.remove('eyeMoving');eyeDrag.target?.classList.remove('eyeTarget');eyeDrag.ghost?.remove();eyeDrag=null;
+ eyeDrag.el.classList.remove('eyeMoving');eyeDrag.target?.classList.remove('eyeTarget');eyeDrag.denied?.classList.remove('eyeDenied');eyeDrag.ghost?.remove();eyeDrag=null;
 }
 eyeGrid.onpointermove=e=>{
  const d=eyeDrag;if(!d||e.pointerId!==d.id)return;
@@ -1945,16 +2181,20 @@ eyeGrid.onpointermove=e=>{
   d.ghost=d.el.querySelector('.eyeFace').cloneNode(true);d.ghost.classList.add('eyeGhost');$('layoutDialog').append(d.ghost);d.el.classList.add('eyeMoving');
  }
  d.ghost.style.left=e.clientX+'px';d.ghost.style.top=e.clientY+'px';
- d.target?.classList.remove('eyeTarget');d.target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-eye]');
- if(d.target!==d.el)d.target?.classList.add('eyeTarget');
+ d.target?.classList.remove('eyeTarget');d.denied?.classList.remove('eyeDenied');d.target=d.denied=null;
+ const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('#layoutGrid [data-cell]');
+ if(hit&&hit!==d.el){
+  if(hit.classList.contains('occupied')){d.denied=hit;hit.classList.add('eyeDenied')}
+  else{d.target=hit;hit.classList.add('eyeTarget')}
+ }
 };
 eyeGrid.onpointerup=e=>{
  const d=eyeDrag;if(!d||e.pointerId!==d.id)return;
- const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-eye]');cancelEyeDrag();
+ const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('#layoutGrid [data-cell]');cancelEyeDrag();
  if(!d.ghost)return;
  const stop=event=>{event.preventDefault();event.stopImmediatePropagation()};
  eyeGrid.addEventListener('click',stop,{capture:true,once:true});setTimeout(()=>eyeGrid.removeEventListener('click',stop,true),0);
- if(hit)changeEyes(+d.el.dataset.eye,+hit.dataset.eye);
+ if(hit)moveHeroToken(d.cell,+hit.dataset.cell);
 };
 eyeGrid.onpointercancel=cancelEyeDrag;$('layoutDialog').onclose=cancelEyeDrag;
 enableHeroDrag();

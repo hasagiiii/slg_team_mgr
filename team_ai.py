@@ -21,6 +21,11 @@ TREASURE_STAR_BONUSES=json.loads((Path(__file__).resolve().parent/'apk-1.0.7.0'/
 def treasure_effect(key,stars,effect):
     rule=TREASURE_STAR_BONUSES.get(key)
     if not rule or not stars:return effect
+    if 'guardByStar' in rule:
+        if not 0<stars<len(rule['guardByStar']):return effect
+        guard,heal=rule['guardByStar'][stars],rule['healByStar'][stars]
+        effect=re.sub(r'([\d.]+)%免伤增加状态',lambda m:f'{float(m[1])+guard:g}%免伤增加状态',effect,count=1)
+        return re.sub(r'恢复率([\d.]+)%',lambda m:f'恢复率{float(m[1])+heal:g}%',effect,count=1)
     if 'chanceByStar' in rule:
         if not 0<stars<len(rule['chanceByStar']):return effect
         bonus=rule['chanceByStar'][stars]
@@ -33,6 +38,7 @@ def treasure_effect(key,stars,effect):
 
 
 ARMY_EYES=json.loads((Path(__file__).resolve().parent/'apk-1.0.7.0'/'formation-icons'/'icons.json').read_bytes())
+FORMATION_BOARDS=json.loads((Path(__file__).resolve().parent/'apk-1.0.7.0'/'formation-boards.json').read_bytes())
 
 def order_context(pool,count):
     context=[]
@@ -43,10 +49,24 @@ def order_context(pool,count):
         order=team.get('positions',[0,1,2])
         layout=ARMY_EYES[str(team.get('shape') or 15501)]['order']
         names=('左前','中前','右前','左后','中后','右后')
-        context.append({'阵型':shape['name'],'位置依次':[shape['rows'][j] for j in order],
-                        '阵眼依次':[names[layout[j]-1] for j in order],'固定兵系':troop['arm'] if troop else 0,
+        rows=[shape['rows'][j] for j in order]
+        labels=[names[layout[j]-1] for j in order]
+        if 'cells' in team:
+            eyes=FORMATION_BOARDS['boards'][str(team.get('shape') or 15501)]['eyes']
+            mid=(min(eyes)//9+max(eyes)//9)/2
+            for j,p in enumerate(team['cells']):
+                if p in eyes:
+                    eye=eyes.index(p)
+                    rows[j],labels[j]=shape['rows'][eye],names[layout[eye]-1]
+                else:
+                    rows[j]=['前排' if p//9<=mid else '后排','无阵眼加成']
+                    labels[j]=f'阵台 {p+1}'
+        context.append({'阵型':shape['name'],'位置依次':rows,
+                        '阵眼依次':labels,'固定兵系':troop['arm'] if troop else 0,
                         '兵种':troop['name'] if troop else '由 AI 选一个兵系','特性':troop['talents'] if troop else [],
                         '先攻匹配加成%':10,'按解锁预览':team.get('shape')==15506})
+        if 'cells' in team:
+            context[-1]['自定站位']={'cells':team['cells'],'positions':order}
     return context
 
 
@@ -69,7 +89,7 @@ def order_result(line,heroes,plan,index,team):
         row['speedBonus']=bonus
         row['speed']=round(raw*(100+bonus)/100,2)
     return dict(shape=rule['阵型'],troop=rule['兵种'] if rule['固定兵系'] else ARMY['troops'][str(arm*1000)]['name'],
-                preview=rule['按解锁预览'],pace=pace[:650],matched=sum(m['matched'] for m in line))
+                preview=rule['按解锁预览'],pace=pace[:650],matched=sum(m['matched'] for m in line),**rule.get('自定站位',{}))
 
 
 def reasoning_effort(settings):
@@ -402,6 +422,25 @@ CONSULT_RULES='''你是新三国配队顾问。只针对当前队伍，直接回
 按本地演练规则：枪克骑、骑克盾、盾克弓、弓克枪，其余互不克制。任一方是白马义从或未选兵种则不计兵种克制。兵种优势不代表必胜，另分析阵容机制。
 阵位与阵眼、位置依次对应，null 为空位。兵系 1枪2骑3盾4弓，武将兵种指天赋，匹配才有先攻加成。四维基础已含加点和属性科技，成长乘以队伍等级减一。战法表是候选资料，不等于已装备。锁定的槽位和未解锁战具坐骑不生效。主动宝物按专属、自由槽1、自由槽2依次判定，区分概率和必然效果。
 区分现状、假设与建议，不假定玩家有队外资源，不声称已修改队伍。缺人或资料不足时指出限制。谈克制时给出对手类型、关键交互和胜负条件，不杜撰战报、胜率或技能。'''
+
+DRILL_RULES='''你是三国演练战报分析师。根据给出的本地试算战报，使用简明中文分段回答：先给出胜利、失败或平局的结论，再说明关键原因；明确双方兵种克制关系及其实际影响；最后给出按优先级排列的优化方案。只引用输入中出现的武将、兵种、阵型、战法、宝物、伤害、治疗、控制、先攻和兵力数据。
+本地规则中枪克骑、骑克盾、盾克弓、弓克枪，其余互不克制；白马义从或未选兵种不计兵种克制。兵种优势不代表必胜，还要结合先攻、站位、技能发动次数、伤害和治疗。输入是本地估算，部分效果可能未模拟；必须保留这些限制，不把估算说成官方公式，不杜撰缺失的技能或胜率。优化建议只能基于输入中已有武将和装备，建议换将、换兵种、调站位、调先攻、调宝物或调整培养时说明触发的机制。'''
+
+
+def prepare_drill(db,data):
+    config=ai_config(db)
+    report=data.get('report')
+    if not isinstance(report,dict) or not report or report.get('mode') not in ('single','relay','batch'):
+        raise Problem('缺少可分析的演练战报。')
+    try:encoded=json.dumps(report,ensure_ascii=False,separators=(',',':')).encode('utf-8');size=len(encoded)
+    except (TypeError,ValueError):raise Problem('演练战报格式有误。') from None
+    if size>120000:raise Problem('战报过长，请先分析单场或减少批量场次。')
+    return config,json.loads(encoded)
+
+
+def analyze_drill(config,report,protect):
+    prompt=json.dumps(report,ensure_ascii=False,separators=(',',':'))
+    return {'answer':ask(config,DRILL_RULES,prompt,3000,protect)}
 
 
 def prepare_consult(db,pool,data):

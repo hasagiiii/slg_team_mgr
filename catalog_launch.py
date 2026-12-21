@@ -1,4 +1,4 @@
-"""Open a local instance only if its equipment catalog matches this checkout."""
+"""Require both the current equipment catalog and the drill archive API."""
 import json
 import os
 import subprocess
@@ -16,13 +16,16 @@ def current(url):
         with urllib.request.urlopen(url+'api/catalog',timeout=4) as response:
             data=json.load(response)
             return (response.geturl()==url+'api/catalog' and data.get('heroGear')==CATALOG
+                    and data.get('foeArchiveVersion')==2
+                    and data.get('formationCellsVersion')==1
                     and bool(data.get('armyRules',{}).get('treasureRules',{}).get('purpleLevels',{}).get('11511')))
     except (ValueError,AttributeError,urllib.error.HTTPError):return False
     except OSError:return None
 
 def launch(mode):
     states=[current(url) for url in URLS]
-    if True in states:
+    # Browser drafts and pending migrations belong to the original port.
+    if True in states and states[0] is not None:
         url=URLS[states.index(True)]
     elif None not in states:
         print('Both ports are in use with incompatible catalogs. Close the old Dianjiang server.')

@@ -106,10 +106,10 @@ body select:not([multiple]):disabled{opacity:.6;cursor:default}
 #trainingBox{width:min(490px,95vw);max-height:94dvh}#trainingBox .top{position:sticky;top:0}#trainBody{padding:16px 20px 4px}
 .trainIntro{justify-content:flex-start;gap:14px}.trainIntro img{height:68px;width:68px;border-radius:9px}.trainIntro small{display:block;margin-top:4px}
 #trainBody .levelPad{width:100%;grid-template-columns:1fr 1fr 2fr 1fr 1fr}#trainBody .levelPad>*{height:38px}
-.trainStars{margin:14px 0}#trainStars{display:flex;align-items:center;gap:2px}#trainStars button{padding:0 4px;color:#bfbab0;border:1px solid transparent;background:none;font-size:23px;line-height:32px}#trainStars button:first-child{font-size:13px;color:#5c655f}#trainStars button.lit:not(:first-child){color:#b57b22}#trainStars button:hover,#trainStars button[aria-pressed=true]{border-color:#ddc699;background:#fff5db}
+.trainStars{margin:14px 0}
 .trainBalance{padding:10px 11px;background:#e8f1ea;border-radius:7px;color:#244f41;font-size:14px}#trainBody:has(#trainSave:disabled) .trainBalance{background:#f8e6d9;color:#883a22}
 #attrRows{margin:10px 0}.attrLine{display:grid;grid-template-columns:minmax(90px,1fr) 34px 54px 34px 54px;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px;font-variant-numeric:tabular-nums}.attrLine strong{display:inline-block;margin-left:10px;font-size:16px;color:#234e43}.attrLine button,.attrLine input{height:33px;text-align:center;padding:0 2px;min-width:0}.attrLine input{appearance:textfield}.attrLine input::-webkit-inner-spin-button{appearance:none}.attrLine button:disabled,#trainSave:disabled{opacity:.4;cursor:default}.attrLine button:last-child{color:#23604d;background:#eff6ef}
-@media(max-width:450px){#trainBody{padding:12px 10px 0}.attrLine{grid-template-columns:minmax(78px,1fr) 30px 44px 30px 42px;gap:4px}.attrLine strong{margin-left:4px;font-size:14px}.trainStars{gap:3px}#trainStars button{padding-inline:2px;font-size:20px}.trained .poolHead{gap:6px}.trained .heroPic{width:48px;height:48px}.trained .personalTitle strong{font-size:18px}.trained{padding:10px}.batch{gap:6px}.batch .levelPad{width:min(244px,69vw)}}
+@media(max-width:450px){#trainBody{padding:12px 10px 0}.attrLine{grid-template-columns:minmax(78px,1fr) 30px 44px 30px 42px;gap:4px}.attrLine strong{margin-left:4px;font-size:14px}.trainStars{gap:3px}.trained .poolHead{gap:6px}.trained .heroPic{width:48px;height:48px}.trained .personalTitle strong{font-size:18px}.trained{padding:10px}.batch{gap:6px}.batch .levelPad{width:min(244px,69vw)}}
 #mine #peakTools:not([hidden]){display:block;padding:12px;background:#f7f4ea}
 #totemSettings{background:#fffdf7;border:1px solid #dfd6bf;border-radius:8px;padding:9px 12px;margin:8px 0;color:#62441e}
 #totemSettings summary{cursor:pointer;font-weight:600;font-size:14px}#totemSettings summary small{margin-left:10px;font-weight:400;color:#6c6758;display:inline-block}
@@ -162,18 +162,18 @@ body select:not([multiple]):disabled{opacity:.6;cursor:default}
 .positionBuff span:last-child{display:inline-flex;align-items:center;white-space:nowrap;gap:2px}.positionBuff.matched span:last-child{color:#88500c;font-weight:bold}.affinity{width:16px;height:18px;object-fit:contain;background:#25261f;clip-path:polygon(50% 0,100% 24%,100% 76%,50% 100%,0 76%,0 24%);padding:2px}
 .armySummary,.formationInfo,.battlePreview,#researchSettings{font-size:13px;line-height:1.55}.armySummary{margin:9px 0;color:#41584b;min-height:41px}.formationInfo>b{display:block;margin-top:7px;color:#815524}.formationInfo p{font-size:13px;white-space:pre-line}.battlePreview{margin:8px 0;background:#f4f0e6;padding:10px;border-radius:8px}.battlePreview .positionBuff{margin:4px 0}.researchLine{display:flex;gap:10px 18px;flex-wrap:wrap;margin:8px 0}.researchLine input{width:124px;font-size:14px;padding:5px 8px}#researchSettings{border:0;padding:6px 0}.decks{align-items:start}
 .statTechBlock{padding:10px 0 6px;border-bottom:1px solid var(--line);margin-bottom:12px}.statTechBlock>small{display:block;margin-top:2px}.statTechBlock .researchLine{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:8px}.statTechBlock label{background:var(--paper);padding:7px 10px;border-radius:7px}.statTechBlock label b{color:#316857;font-size:13px;margin-left:auto}.statBreakdown{display:block;margin:9px 0;color:#276452}
-#mine .decks{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;overflow:visible;scroll-snap-type:none;padding:4px 0 0}
-#mine .deck{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) clamp(228px,21vw,355px);gap:12px;align-items:start;padding:13px 15px;box-shadow:0 2px 5px #422f1006;scroll-snap-align:none}
-#mine .deck>.deckTop{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(234px,290px) minmax(205px,300px) 1fr;gap:clamp(12px,2vw,32px);padding-bottom:12px;border-bottom:1px solid var(--line)}
-#mine .deckIdentity,#mine .deckLevel{display:flex;align-items:center;gap:10px;white-space:nowrap}
-#mine .deckIdentity b{font:700 21px var(--serif);border-left:4px solid var(--accent);padding-left:9px}
-#mine .deckLevel{color:var(--muted);font-size:13px}
-#mine .deckLevel .levelPad{flex:1;min-width:0;margin:0;gap:3px}
-#mine .deckTop .armyPick{margin:0;gap:10px}
-#mine .deckTop .troopTrigger{height:34px;gap:8px;font-size:14px}
-#mine .deckTop .editEyes{justify-self:end;white-space:nowrap;padding:5px 12px;font-size:13px}
-#mine .deck>[data-slot]{min-width:0;align-self:stretch;display:flex;flex-direction:column;align-items:stretch;justify-content:center;height:auto;min-height:102px;margin:0;padding:10px 12px;gap:7px;position:relative;border-radius:8px}
-#mine .deck>.soldier{background:#f0f4ed;border:1px solid #dae4d8}
+:is(#mine,#drill) .decks{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;overflow:visible;scroll-snap-type:none;padding:4px 0 0}
+:is(#mine,#drill) .deck{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) clamp(228px,21vw,355px);gap:12px;align-items:start;padding:13px 15px;box-shadow:0 2px 5px #422f1006;scroll-snap-align:none}
+:is(#mine,#drill) .deck>.deckTop{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(234px,290px) minmax(205px,300px) 1fr;gap:clamp(12px,2vw,32px);padding-bottom:12px;border-bottom:1px solid var(--line)}
+:is(#mine,#drill) .deckIdentity,:is(#mine,#drill) .deckLevel{display:flex;align-items:center;gap:10px;white-space:nowrap}
+:is(#mine,#drill) .deckIdentity b{font:700 21px var(--serif);border-left:4px solid var(--accent);padding-left:9px}
+:is(#mine,#drill) .deckLevel{color:var(--muted);font-size:13px}
+:is(#mine,#drill) .deckLevel .levelPad{flex:1;min-width:0;margin:0;gap:3px}
+:is(#mine,#drill) .deckTop .armyPick{margin:0;gap:10px}
+:is(#mine,#drill) .deckTop .troopTrigger{height:34px;gap:8px;font-size:14px}
+:is(#mine,#drill) .deckTop .editEyes{justify-self:end;white-space:nowrap;padding:5px 12px;font-size:13px}
+:is(#mine,#drill) .deck>[data-slot]{min-width:0;align-self:stretch;display:flex;flex-direction:column;align-items:stretch;justify-content:center;height:auto;min-height:102px;margin:0;padding:10px 12px;gap:7px;position:relative;border-radius:8px}
+:is(#mine,#drill) .deck>.soldier{background:#f0f4ed;border:1px solid #dae4d8;justify-content:flex-start}
 .deckInnate{display:flex;align-items:center;gap:5px;flex-wrap:nowrap;white-space:nowrap;min-width:0;container:innate / inline-size;border:1px solid #e0cea5;border-radius:7px;padding:3px 6px;background:#fff6df;color:#77501d;font-size:11px;line-height:1.3}
 .deckInnate strong{font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis}.deckInnate .wearIcon{width:19px;height:24px}.deckInnate small{color:#866739;font-size:11px}
 @container innate (max-width:245px){.deckInnate small{display:none}}
@@ -183,153 +183,170 @@ body select:not([multiple]):disabled{opacity:.6;cursor:default}
 .tacticCombo{display:block;position:relative;min-width:0;width:100%}
 .tacticCombo:after{content:'';position:absolute;right:9px;top:calc(50% - 5px);width:6px;height:6px;border:solid #587166;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);pointer-events:none}
 .tacticCombo:has([aria-expanded=true]):after{transform:rotate(225deg);top:calc(50% - 1px)}
-#mine .tacticCombo [hidden],#wearDialog .tacticCombo [hidden]{display:none!important}
-#mine .tacticCombo input,#wearDialog .tacticCombo input{display:block;box-sizing:border-box;width:100%;min-width:0;height:var(--select-height,32px);padding:0 22px 0 7px;border:1px solid #cdd9ce;border-radius:6px;background:#fffef9;color:#23493f;font:inherit;text-overflow:ellipsis}
-#mine .tacticCombo input:focus,#wearDialog .tacticCombo input:focus{outline:2px solid #35756533;border-color:#357565}
+:is(#mine,#drill) .tacticCombo [hidden],#wearDialog .tacticCombo [hidden]{display:none!important}
+:is(#mine,#drill) .tacticCombo input,#wearDialog .tacticCombo input{display:block;box-sizing:border-box;width:100%;min-width:0;height:var(--select-height,32px);padding:0 22px 0 7px;border:1px solid #cdd9ce;border-radius:6px;background:#fffef9;color:#23493f;font:inherit;text-overflow:ellipsis}
+:is(#mine,#drill) .tacticCombo input:focus,#wearDialog .tacticCombo input:focus{outline:2px solid #35756533;border-color:#357565}
 .tacticCombo input:disabled{opacity:.65;cursor:default}
 .tacticMenu{display:block;position:fixed;inset:auto;z-index:100;margin:0;padding:4px;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;background:#fffef9;border:1px solid #cbd8cd;border-radius:9px;box-shadow:0 6px 18px #1c312435;font:14px/1.5 'Microsoft Yahei',sans-serif;color:#28473e;text-align:left}
 .tacticMenu>span{display:block;padding:7px 10px;border-radius:5px;cursor:pointer}.tacticMenu [aria-selected=true]:after{content:'✓';float:right;color:#246150}.tacticMenu .active,.tacticMenu [role=option]:hover{background:#e3efe9;color:#185241}.tacticMenu .tacticEmpty{color:var(--muted);cursor:default}
-#peakTools .deckTactics label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;min-width:0;font-size:12px;color:#466051}
-#peakTools .deckTactics select{width:100%;font-size:12px;padding-inline-start:7px;text-overflow:ellipsis;white-space:nowrap}
-@media(max-width:720px){.deckInnate{justify-content:center;gap:3px;padding:3px 1px;text-align:center}.deckInnate strong{font-size:12px}.deckTactics{--select-height:30px}#peakTools .deckTactics label{display:block;font-size:11px}#peakTools .deckTactics select{padding-inline:3px 16px;background-position:right 3px center;background-size:9px;gap:2px}}
-#mine .deck>.soldier [data-view-hero]{display:grid;grid-template-columns:48px minmax(0,1fr);grid-template-rows:auto auto;align-content:center;justify-items:start;gap:0 8px;padding:0;text-align:left;line-height:1.35}
-#mine .deck .soldierPic{width:48px;height:48px;grid-row:1/3;object-fit:cover;border-radius:7px}
-#mine .deckHeroName{display:flex;align-items:center;align-self:end;flex-wrap:wrap;gap:3px 6px;max-width:100%;box-sizing:border-box;padding-right:16px}
-#mine .pendingPoints{background:#ffdfd0;color:#972f13;border-radius:5px;padding:1px 5px;font:600 11px/1.5 'Microsoft Yahei',sans-serif;font-variant-numeric:tabular-nums;cursor:pointer}
-#mine .pendingPoints:hover{background:#ffc9af;text-decoration:underline;text-underline-offset:2px}
-#mine .deck [data-view-hero] strong{align-self:end;font:700 17px var(--serif)}
-#mine .deck [data-view-hero] small{margin:2px 0 0;align-self:start;font-size:12px}
-#mine .deck [data-view-hero] small:has(.heroTacit){display:flex;align-items:center;gap:2px 6px;flex-wrap:wrap;max-width:100%}
+:is(#peakTools,#drill) .deckTactics label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;min-width:0;font-size:12px;color:#466051}
+:is(#peakTools,#drill) .deckTactics select{width:100%;font-size:12px;padding-inline-start:7px;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:720px){.deckInnate{justify-content:center;gap:3px;padding:3px 1px;text-align:center}.deckInnate strong{font-size:12px}.deckTactics{--select-height:30px}:is(#peakTools,#drill) .deckTactics label{display:block;font-size:11px}:is(#peakTools,#drill) .deckTactics select{padding-inline:3px 16px;background-position:right 3px center;background-size:9px;gap:2px}}
+.deckHeroHead{container:heroHead / inline-size;position:relative;width:100%;min-width:0;--portrait:48px;--indent:calc(var(--portrait) + 8px)}
+.deckHeroHead [data-view-hero],.heroProgress{display:flex;align-items:center;flex-wrap:wrap;gap:2px 6px;min-height:24px;padding:0 0 0 var(--indent);line-height:1.35}
+.deckHeroHead [data-view-hero]{border:none;background:none;width:100%;text-align:left;padding-right:18px;white-space:nowrap}
+.deckHeroHead .soldierPic{position:absolute;left:0;top:0;width:var(--portrait);height:var(--portrait);object-fit:cover;border-radius:7px}
+.deckHeroName{font:700 17px var(--serif)}
+.deckHeroHead [data-view-hero] small{margin:0;font-size:12px;font-variant-numeric:tabular-nums}
+.heroStars{display:flex;align-items:center;max-width:100%;min-width:0}
+.heroStars .heroStar{flex:0 1 23px;width:23px;min-width:0;height:24px;border:none;padding:0;border-radius:4px;background:transparent url('/media/ty_img_star04.png') center/125% auto no-repeat;filter:grayscale(1) opacity(.48);touch-action:manipulation}
+.heroStars .heroStar.lit{background-image:url('/media/ty_img_star01.png');filter:saturate(1.45) brightness(.92)}
+.heroStars .heroStar:focus-visible{outline:2px solid #a46a13;outline-offset:1px}
+@media(hover:hover){.heroStars .heroStar:hover{background-color:#ffecbb;filter:saturate(1.25) brightness(.95)}}
+:is(#mine,#drill) .pendingPoints{background:#ffdfd0;color:#972f13;border:0;border-radius:5px;padding:1px 5px;font:600 11px/1.5 'Microsoft Yahei',sans-serif;font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap}
+:is(#mine,#drill) .pendingPoints:hover{background:#ffc9af;text-decoration:underline;text-underline-offset:2px}
+@container heroHead (max-width:245px){
+ .deckHeroHead [data-view-hero],.heroProgress{--portrait:40px;--indent:46px;column-gap:4px}
+ .heroStars .heroStar{width:19px;flex-basis:19px}
+ .deckHeroHead [data-view-hero] small{font-size:11px}
+ .deckHeroName{font-size:15px}
+}
+@container heroHead (max-width:200px){
+ .deckHeroHead [data-view-hero],.heroProgress{padding:0;justify-content:center}
+ .deckHeroHead [data-view-hero]{padding-top:44px}
+ .deckHeroHead .soldierPic{left:50%;transform:translateX(-50%)}
+ .heroProgress{row-gap:3px}
+}
+@container heroHead (max-width:145px){
+ .deckHeroName{width:100%;text-align:center}
+ .deckHeroHead [data-view-hero] small{font-size:10px}
+ .heroStars .heroStar{flex-basis:18px;width:18px}
+}
 .heroTacit{white-space:nowrap;font-variant-numeric:tabular-nums;border-radius:5px;padding:1px 4px}
 .heroTacit{background:#fff1d6;color:#80551c;font-weight:600}
-#mine .soldier .deckInnate{justify-content:center;flex-wrap:wrap;gap:4px 12px;text-align:center;padding:4px;box-sizing:border-box;width:100%}
-#mine .deckInnate .innateName{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;max-width:100%}
-#mine .soldier .wearCompact{container:freeGear / inline-size;width:100%;grid-template-columns:minmax(0,1fr);gap:6px}
-#mine .deckTreasure{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:21px 24px;align-items:center;column-gap:8px;min-width:0;padding:5px 9px;border:1px solid #d6d4c4;border-radius:7px;background:#fffdf7}
-#mine .deckTreasure:has(.wearSlot:is(:hover,:focus-visible)){border-color:#849e91;background:#f7fbf6}
-#mine .deckTreasure .wearSlot{grid-area:1/1/3/2;min-width:0;height:100%;border:none;background:transparent;font-size:14px;font-weight:600;gap:8px;padding:0;justify-content:flex-start;color:inherit}
-#mine .deckTreasure .wearSlot>span{align-self:flex-start;line-height:21px}
-#mine .soldier [data-grade="紫"]{--grade:#8142aa;--wash:#f6effc;--rim:#e0ceed}
-#mine .soldier [data-grade="橙"]{--grade:#bd580c;--wash:#fff3df;--rim:#efd2a7}
-#mine .soldier [data-grade="蓝"]{--grade:#2169aa;--wash:#ebf4ff;--rim:#c3d9ef}
-#mine .soldier :is(.deckTreasure,.deckInnate){color:var(--grade);border-color:var(--rim)}
-#mine .soldier .deckInnate{background:var(--wash)}
-#mine .deckTreasure .wearIcon{background:var(--wash);border-radius:5px}
+:is(#mine,#drill) .soldier .deckInnate{justify-content:center;flex-wrap:wrap;gap:4px 12px;text-align:center;padding:4px;box-sizing:border-box;width:100%}
+:is(#mine,#drill) .deckInnate .innateName{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;max-width:100%}
+:is(#mine,#drill) .soldier .wearCompact{container:freeGear / inline-size;width:100%;grid-template-columns:minmax(0,1fr);gap:6px;flex:1;align-content:center}
+:is(#mine,#drill) .deckTreasure{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:21px 24px;align-items:center;column-gap:8px;min-width:0;padding:5px 9px;border:1px solid #d6d4c4;border-radius:7px;background:#fffdf7}
+:is(#mine,#drill) .deckTreasure:has(.wearSlot:is(:hover,:focus-visible)){border-color:#849e91;background:#f7fbf6}
+:is(#mine,#drill) .deckTreasure .wearSlot{grid-area:1/1/3/2;min-width:0;height:100%;border:none;background:transparent;font-size:14px;font-weight:600;gap:8px;padding:0;justify-content:flex-start;color:inherit}
+:is(#mine,#drill) .deckTreasure .wearSlot>span{align-self:flex-start;line-height:21px}
+:is(#mine,#drill) .soldier [data-grade="紫"]{--grade:#8142aa;--wash:#f6effc;--rim:#e0ceed}
+:is(#mine,#drill) .soldier [data-grade="橙"]{--grade:#bd580c;--wash:#fff3df;--rim:#efd2a7}
+:is(#mine,#drill) .soldier [data-grade="蓝"]{--grade:#2169aa;--wash:#ebf4ff;--rim:#c3d9ef}
+:is(#mine,#drill) .soldier :is(.deckTreasure,.deckInnate){color:var(--grade);border-color:var(--rim)}
+:is(#mine,#drill) .soldier .deckInnate{background:var(--wash)}
+:is(#mine,#drill) .deckTreasure .wearIcon{background:var(--wash);border-radius:5px}
 #deckTreasureTip .promotionNote{margin-top:8px;padding-top:7px;border-top:1px solid #ffe1a235;color:#ffe1a2;font-size:13px}
-#mine .soldier :is(.deckInnate,.deckTreasure) .wearIcon{display:block;align-self:center;flex:none;height:var(--art-height);object-fit:contain;object-position:center calc(50% + var(--art-height)*var(--art-shift,0))}
-#mine .soldier .deckInnate .wearIcon{width:25px;--art-height:30px}
-#mine .soldier .deckTreasure .wearIcon{width:36px;--art-height:42px}
-#mine .wearCompact .wearSlot>span{display:block}
-#mine .deckTreasureFields{grid-area:1/2/3/3;justify-self:end;display:flex;align-items:center;gap:6px}
-#mine .soldier .wearLevel.treasureQuality{color:var(--grade);--field-bg:var(--wash);--field-border:var(--rim)}
+:is(#mine,#drill) .soldier :is(.deckInnate,.deckTreasure) .wearIcon{display:block;align-self:center;flex:none;height:var(--art-height);object-fit:contain;object-position:center calc(50% + var(--art-height)*var(--art-shift,0))}
+:is(#mine,#drill) .soldier .deckInnate .wearIcon{width:25px;--art-height:30px}
+:is(#mine,#drill) .soldier .deckTreasure .wearIcon{width:36px;--art-height:42px}
+:is(#mine,#drill) .wearCompact .wearSlot>span{display:block}
+:is(#mine,#drill) .deckTreasureFields{grid-area:1/2/3/3;justify-self:end;display:flex;align-items:center;gap:6px}
+:is(#mine,#drill) .soldier .wearLevel.treasureQuality{color:var(--grade);--field-bg:var(--wash);--field-border:var(--rim)}
 .wearName .treasureQuality[data-grade="橙"] select:not([multiple]){color:#a64908;background:#fff3df;border-color:#efd2a7}
 .wearName .treasureQuality[data-grade="紫"] select:not([multiple]){color:#774198;background:#f6effc;border-color:#e0ceed}
 .wearName .treasureQuality[data-grade="蓝"] select:not([multiple]){color:#2169aa;background:#ebf4ff;border-color:#c3d9ef}
 @container freeGear (min-width:174px) and (max-width:309px){
- #mine .deckTreasureFields{flex-direction:column;gap:3px}
- #mine .deckTreasureFields:has(.treasureQuality) .wearLevel select:not([multiple]){height:22px}
+ :is(#mine,#drill) .deckTreasureFields{flex-direction:column;gap:3px}
+ :is(#mine,#drill) .deckTreasureFields:has(.treasureQuality) .wearLevel select:not([multiple]){height:22px}
 }
-#mine .deckStars{grid-area:2/1;justify-self:start;position:relative;margin-left:44px;display:flex;align-items:center;max-width:calc(100% - 44px)}
-#mine .treasureStar{width:23px;height:23px;padding:0;border:0;border-radius:4px;background:transparent url('/media/ty_img_star04.png') center/29px auto no-repeat;filter:grayscale(.85) opacity(.46)}
-#mine .treasureStar.lit{background-image:url('/media/ty_img_star01.png');filter:saturate(1.45) brightness(.92)}
-#mine .treasureStar:focus-visible{outline:2px solid #bd7b19;outline-offset:1px}
-@media(hover:hover){#mine .treasureStar:hover{background-color:#fff1cc;filter:saturate(1.3) brightness(.9)}}
-#mine .soldier .wearLevel{color:#365c4e;--field-width:56px;--field-bg:#f4f8f4;--field-border:#bfd3c9}
-#mine .soldier .wearLevel.innateLevel{color:var(--grade);--field-bg:#fffdf9;--field-border:var(--rim)}
-#mine .soldier .wearLevel:after{right:8px;top:calc(50% - 4px);width:5px;height:5px}
-#mine .soldier .wearLevel select:not([multiple]){width:var(--field-width);height:24px;padding:0 16px 0 5px;gap:0;appearance:none;border:1px solid var(--field-border);border-radius:6px;background:var(--field-bg);color:inherit;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;text-align:center;text-align-last:center}
-#mine .soldier .wearLevel select:is(:hover,:focus-visible){border-color:currentColor}
-#mine .soldier .wearLevel select:focus-visible{outline:2px solid #2c78624d;outline-offset:1px}
+:is(#mine,#drill) .deckStars{grid-area:2/1;justify-self:start;position:relative;margin-left:44px;display:flex;align-items:center;max-width:calc(100% - 44px)}
+:is(#mine,#drill) .treasureStar{width:23px;height:23px;padding:0;border:0;border-radius:4px;background:transparent url('/media/ty_img_star04.png') center/29px auto no-repeat;filter:grayscale(.85) opacity(.46)}
+:is(#mine,#drill) .treasureStar.lit{background-image:url('/media/ty_img_star01.png');filter:saturate(1.45) brightness(.92)}
+:is(#mine,#drill) .treasureStar:focus-visible{outline:2px solid #bd7b19;outline-offset:1px}
+@media(hover:hover){:is(#mine,#drill) .treasureStar:hover{background-color:#fff1cc;filter:saturate(1.3) brightness(.9)}}
+:is(#mine,#drill) .soldier .wearLevel{color:#365c4e;--field-width:56px;--field-bg:#f4f8f4;--field-border:#bfd3c9}
+:is(#mine,#drill) .soldier .wearLevel.innateLevel{color:var(--grade);--field-bg:#fffdf9;--field-border:var(--rim)}
+:is(#mine,#drill) .soldier .wearLevel:after{right:8px;top:calc(50% - 4px);width:5px;height:5px}
+:is(#mine,#drill) .soldier .wearLevel select:not([multiple]){width:var(--field-width);height:24px;padding:0 16px 0 5px;gap:0;appearance:none;border:1px solid var(--field-border);border-radius:6px;background:var(--field-bg);color:inherit;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;text-align:center;text-align-last:center}
+:is(#mine,#drill) .soldier .wearLevel select:is(:hover,:focus-visible){border-color:currentColor}
+:is(#mine,#drill) .soldier .wearLevel select:focus-visible{outline:2px solid #2c78624d;outline-offset:1px}
 @container freeGear (max-width:250px){
- #mine .deckTreasure{padding-inline:5px;column-gap:4px}
- #mine .treasureStar{width:20px;background-size:27px auto}
- #mine .deckTreasureFields .wearLevel{--field-width:51px}
- #mine .deckTreasureFields .wearLevel select:not([multiple]){font-size:11px;padding-inline:4px 13px}
- #mine .deckTreasureFields .wearLevel:after{right:6px}
+ :is(#mine,#drill) .deckTreasure{padding-inline:5px;column-gap:4px}
+ :is(#mine,#drill) .treasureStar{width:20px;background-size:27px auto}
+ :is(#mine,#drill) .deckTreasureFields .wearLevel{--field-width:51px}
+ :is(#mine,#drill) .deckTreasureFields .wearLevel select:not([multiple]){font-size:11px;padding-inline:4px 13px}
+ :is(#mine,#drill) .deckTreasureFields .wearLevel:after{right:6px}
 }
 @container freeGear (min-width:174px) and (max-width:216px){
- #mine .soldier .deckTreasure .wearIcon{width:24px;--art-height:32px}
- #mine .deckTreasure .wearSlot{gap:4px;font-size:13px}
- #mine .deckStars{margin-left:28px;max-width:calc(100% - 28px);padding-inline:2px}
- #mine .treasureStar{background-size:130% auto}
+ :is(#mine,#drill) .soldier .deckTreasure .wearIcon{width:24px;--art-height:32px}
+ :is(#mine,#drill) .deckTreasure .wearSlot{gap:4px;font-size:13px}
+ :is(#mine,#drill) .deckStars{margin-left:28px;max-width:calc(100% - 28px);padding-inline:2px}
+ :is(#mine,#drill) .treasureStar{background-size:130% auto}
 }
 @container freeGear (max-width:173px){
- #mine .deckTreasure{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;gap:4px;padding:4px 2px 6px}
- #mine .deckTreasure .wearSlot{grid-area:auto;justify-content:center;height:28px;font-size:12px;gap:3px}
- #mine .deckTreasure .wearSlot>span{align-self:center}
- #mine .soldier .deckTreasure .wearIcon{width:20px;--art-height:26px}
- #mine .deckStars,#mine .deckTreasureFields{grid-area:auto;justify-self:center;margin:0;max-width:100%}
+ :is(#mine,#drill) .deckTreasure{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;gap:4px;padding:4px 2px 6px}
+ :is(#mine,#drill) .deckTreasure .wearSlot{grid-area:auto;justify-content:center;height:28px;font-size:12px;gap:3px}
+ :is(#mine,#drill) .deckTreasure .wearSlot>span{align-self:center}
+ :is(#mine,#drill) .soldier .deckTreasure .wearIcon{width:20px;--art-height:26px}
+ :is(#mine,#drill) .deckStars,:is(#mine,#drill) .deckTreasureFields{grid-area:auto;justify-self:center;margin:0;max-width:100%}
 }
 @container freeGear (max-width:110px){
- #mine .deckTreasureFields{gap:3px;justify-content:center;flex-wrap:wrap}
- #mine .deckTreasureFields .wearLevel{--field-width:44px}
- #mine .deckTreasureFields .wearLevel select:not([multiple]){padding-inline:1px 11px}
- #mine .treasureStar{background-size:130% auto;height:25px}
- #mine .deckStars{padding-inline:2px}
+ :is(#mine,#drill) .deckTreasureFields{gap:3px;justify-content:center;flex-wrap:wrap}
+ :is(#mine,#drill) .deckTreasureFields .wearLevel{--field-width:44px}
+ :is(#mine,#drill) .deckTreasureFields .wearLevel select:not([multiple]){padding-inline:1px 11px}
+ :is(#mine,#drill) .treasureStar{background-size:130% auto;height:25px}
+ :is(#mine,#drill) .deckStars{padding-inline:2px}
 }
-@media(max-width:720px){#mine .deck [data-view-hero] small:has(.heroTacit){justify-content:center}}
-#mine .deck [data-leave]{position:absolute;right:3px;top:3px;line-height:24px;width:24px;height:24px;padding:0;border-radius:50%;color:#836c54}
-#mine .deck [data-leave]:hover{background:#f3dfd3;color:#8c321f}
-#mine .deck .positionBuff{position:static;min-height:24px;padding-top:6px;border-top:1px solid #b8c7b677;flex-wrap:wrap;gap:3px 5px;line-height:1.4;align-items:center}
-#mine .deck .slot{align-items:center;gap:12px;background:#fbfaf5}
-#mine .deck .slot:hover{border-color:#769d8c;background:#edf5ed}
-#mine .slot .positionBuff{border:0;padding-top:0;min-height:0;justify-content:center;text-align:center}
-#mine .deck .slot .positionBuff span:empty{display:none}
-#mine .deck [data-slot].dropHere{background:#fff1ca;border-color:#c79a4b;outline:2px solid #b98b3b;outline-offset:-1px}
-#mine .deckBonuses{min-width:0;border:1px solid #e7dfcd;border-radius:8px;background:#faf7ef;padding:12px;overflow-wrap:anywhere}
-#mine .deckBonuses h4{font:700 18px var(--serif);margin:0}
-#mine .deckBonuses .armySummary{margin:10px 0;line-height:1.8;min-height:0}
-#mine .deckBonuses .formationInfo{padding:7px 0 0}
-#mine .deckBonuses .formationInfo summary{color:var(--accent);font-weight:600;line-height:24px}
-#mine .deckBonuses .bonusStrip{border:0;padding:0;margin:10px 0;flex-direction:column;align-items:stretch;gap:12px}
+:is(#mine,#drill) .deck [data-leave]{position:absolute;right:3px;top:3px;line-height:24px;width:24px;height:24px;padding:0;border-radius:50%;color:#836c54}
+:is(#mine,#drill) .deck [data-leave]:hover{background:#f3dfd3;color:#8c321f}
+:is(#mine,#drill) .deck .positionBuff{position:static;min-height:24px;padding-top:6px;border-top:1px solid #b8c7b677;flex-wrap:wrap;gap:3px 5px;line-height:1.4;align-items:center}
+:is(#mine,#drill) .deck .slot{align-items:center;gap:12px;background:#fbfaf5}
+:is(#mine,#drill) .deck .slot:hover{border-color:#769d8c;background:#edf5ed}
+:is(#mine,#drill) .slot .positionBuff{border:0;padding-top:0;min-height:0;justify-content:center;text-align:center}
+:is(#mine,#drill) .deck .slot .positionBuff span:empty{display:none}
+:is(#mine,#drill) .deck [data-slot].dropHere{background:#fff1ca;border-color:#c79a4b;outline:2px solid #b98b3b;outline-offset:-1px}
+:is(#mine,#drill) .deckBonuses{min-width:0;border:1px solid #e7dfcd;border-radius:8px;background:#faf7ef;padding:12px;overflow-wrap:anywhere}
+:is(#mine,#drill) .deckBonuses h4{font:700 18px var(--serif);margin:0}
+:is(#mine,#drill) .deckBonuses .armySummary{margin:10px 0;line-height:1.8;min-height:0}
+:is(#mine,#drill) .deckBonuses .formationInfo{padding:7px 0 0}
+:is(#mine,#drill) .deckBonuses .formationInfo summary{color:var(--accent);font-weight:600;line-height:24px}
+:is(#mine,#drill) .deckBonuses .bonusStrip{border:0;padding:0;margin:10px 0;flex-direction:column;align-items:stretch;gap:12px}
 @media(min-width:1101px){
- #mine .deckBonuses .bonusLines{grid-template-columns:minmax(0,1fr);gap:7px}
- #mine .deckBonuses .bonusLine{padding:8px;gap:7px}
- #mine .deckBonuses .bonusLine b{font-size:16px}
- #mine .deckBonuses .formationInfo[open]{max-height:165px;overflow:auto}
- #mine .deck:not(:has(.soldier)) .deckBonuses{grid-column:1/-1;display:flex;gap:8px 18px;align-items:center;flex-wrap:wrap;padding:6px 12px}
- #mine .deck:not(:has(.soldier)) .bonusSeals{display:none}
- #mine .deck:not(:has(.soldier)) .bonusStrip{flex:1 1 480px;margin:0}
- #mine .deck:not(:has(.soldier)) .bonusLines{grid-template-columns:repeat(3,minmax(0,1fr))}
- #mine .deck:not(:has(.soldier)) .armySummary{margin:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
- #mine .deck:not(:has(.soldier)) .formationInfo{border:0;padding:0}
- #mine .deck:not(:has(.soldier)) .formationInfo[open]{width:100%;max-height:none}
- #mine .deck:not(:has(.soldier)){grid-template-columns:repeat(3,minmax(0,1fr))}
+ :is(#mine,#drill) .deckBonuses .bonusLines{grid-template-columns:minmax(0,1fr);gap:7px}
+ :is(#mine,#drill) .deckBonuses .bonusLine{padding:8px;gap:7px}
+ :is(#mine,#drill) .deckBonuses .bonusLine b{font-size:16px}
+ :is(#mine,#drill) .deckBonuses .formationInfo[open]{max-height:165px;overflow:auto}
+ :is(#mine,#drill) .deck:not(:has(.soldier)) .deckBonuses{grid-column:1/-1;display:flex;gap:8px 18px;align-items:center;flex-wrap:wrap;padding:6px 12px}
+ :is(#mine,#drill) .deck:not(:has(.soldier)) .bonusSeals{display:none}
+ :is(#mine,#drill) .deck:not(:has(.soldier)) .bonusStrip{flex:1 1 480px;margin:0}
+ :is(#mine,#drill) .deck:not(:has(.soldier)) .bonusLines{grid-template-columns:repeat(3,minmax(0,1fr))}
+ :is(#mine,#drill) .deck:not(:has(.soldier)) .armySummary{margin:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+ :is(#mine,#drill) .deck:not(:has(.soldier)) .formationInfo{border:0;padding:0}
+ :is(#mine,#drill) .deck:not(:has(.soldier)) .formationInfo[open]{width:100%;max-height:none}
+ :is(#mine,#drill) .deck:not(:has(.soldier)){grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media(max-width:1100px){
- #mine .deck{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:10px}
- #mine .deckBonuses{grid-column:1/-1;padding:10px}
- #mine .deckBonuses .armySummary{display:flex;gap:4px 8px;align-items:center;flex-wrap:wrap}
- #mine .deckBonuses .armySummary button{margin:0}
- #mine .deck>.deckTop{grid-template-columns:auto minmax(205px,260px) minmax(180px,265px) auto;gap:10px}
+ :is(#mine,#drill) .deck{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:10px}
+ :is(#mine,#drill) .deckBonuses{grid-column:1/-1;padding:10px}
+ :is(#mine,#drill) .deckBonuses .armySummary{display:flex;gap:4px 8px;align-items:center;flex-wrap:wrap}
+ :is(#mine,#drill) .deckBonuses .armySummary button{margin:0}
+ :is(#mine,#drill) .deck>.deckTop{grid-template-columns:auto minmax(205px,260px) minmax(180px,265px) auto;gap:10px}
 }
 @media(max-width:830px){
- #mine .deckTop .editEyes{padding:4px 6px;font-size:12px}
- #mine .deckIdentity{flex-direction:column;align-items:start;gap:1px}
- #mine .deckLevel{gap:5px;font-size:12px}
- #mine .deckTop .armyPick{gap:5px}
- #mine .deckTop .troopTrigger{gap:4px;font-size:13px}
+ :is(#mine,#drill) .deckTop .editEyes{padding:4px 6px;font-size:12px}
+ :is(#mine,#drill) .deckIdentity{flex-direction:column;align-items:start;gap:1px}
+ :is(#mine,#drill) .deckLevel{gap:5px;font-size:12px}
+ :is(#mine,#drill) .deckTop .armyPick{gap:5px}
+ :is(#mine,#drill) .deckTop .troopTrigger{gap:4px;font-size:13px}
 }
 @media(max-width:720px){
- #mine #peakTools:not([hidden]){padding:8px}
- #mine .deck{padding:9px;gap:7px}
- #mine .deck>.deckTop{grid-template-columns:auto minmax(0,1fr);gap:7px;padding-bottom:8px}
- #mine .deckTop .deckLevel{justify-self:end;width:min(100%,285px)}
- #mine .deckTop .armyPick{grid-area:2/2;justify-self:end;width:min(100%,285px)}
- #mine .deckTop .deckActions{grid-area:2/1;justify-self:start;flex-direction:column;gap:4px}
- #mine .deck>[data-slot]{min-height:128px;gap:5px;padding:6px 3px}
- #mine .deckBonuses .armySummary{font-size:12px}
- #mine .deck>.soldier [data-view-hero]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;flex:1}
- #mine .deckHeroName{align-self:center;justify-content:center;padding-right:0}
- #mine .deck [data-view-hero] strong,#mine .deck [data-view-hero] small{align-self:center;margin:0;font-size:14px}
- #mine .deck [data-view-hero] small{font-size:11px}#mine .deck .soldierPic{width:40px;height:40px}
- #mine .deck .positionBuff{justify-content:center;flex-direction:column;text-align:center;font-size:11px;line-height:1.3;gap:2px;padding-top:4px}
- #mine .deck [data-leave]{right:0;top:0;width:20px;height:20px;line-height:20px;background:#fffdf7e6}
- #mine .deck>.slot{font-size:12px}#mine .deck>.deckTop b{font-size:16px}#mine .deck>.deckTop small{font-size:11px}
+ :is(#mine,#drill) #peakTools:not([hidden]){padding:8px}
+ :is(#mine,#drill) .deck{padding:9px;gap:7px}
+ :is(#mine,#drill) .deck>.deckTop{grid-template-columns:auto minmax(0,1fr);gap:7px;padding-bottom:8px}
+ :is(#mine,#drill) .deckTop .deckLevel{justify-self:end;width:min(100%,285px)}
+ :is(#mine,#drill) .deckTop .armyPick{grid-area:2/2;justify-self:end;width:min(100%,285px)}
+ :is(#mine,#drill) .deckTop .deckActions{grid-area:2/1;justify-self:start;flex-direction:column;gap:4px}
+ :is(#mine,#drill) .deck>[data-slot]{min-height:128px;gap:5px;padding:6px 3px}
+ :is(#mine,#drill) .deckBonuses .armySummary{font-size:12px}
+ :is(#mine,#drill) .deck .positionBuff{justify-content:center;flex-direction:column;text-align:center;font-size:11px;line-height:1.3;gap:2px;padding-top:4px}
+ :is(#mine,#drill) .deck [data-leave]{right:0;top:0;width:20px;height:20px;line-height:20px;background:#fffdf7e6}
+ :is(#mine,#drill) .deck>.slot{font-size:12px}:is(#mine,#drill) .deck>.deckTop b{font-size:16px}:is(#mine,#drill) .deck>.deckTop small{font-size:11px}
 }
 @media(max-width:415px){
- #mine #peakTools:not([hidden]){padding-inline:3px}
- #mine .deck{padding-inline:4px;column-gap:4px}
+ :is(#mine,#drill) #peakTools:not([hidden]){padding-inline:3px}
+ :is(#mine,#drill) .deck{padding-inline:4px;column-gap:4px}
 }
 .wearRow{display:grid;grid-template-columns:minmax(0,1fr) 26px minmax(0,1fr);gap:5px;align-items:center;margin:9px 0;--slot-height:56px}
 #wearCurrent .wearRow{align-items:start}#wearCurrent [data-flip]{margin-top:13px}
@@ -397,6 +414,12 @@ body .treasureStars select:not([multiple]){width:57px;background:#fff5dc;color:#
 #layoutDialog #layoutGrid [data-pad]{background:#f9f8ef;color:#a29b86;cursor:pointer;font-size:16px;border:1px dashed #c3bca6}
 #layoutDialog #layoutGrid [data-eye]{border:2px solid #a47b37;background:#fff3d6;color:#67471d}
 #layoutDialog #layoutGrid [data-eye]:is([aria-pressed=true],.eyeTarget){background:#e3f6e8;border-color:#226c4e}
+#layoutDialog #layoutGrid [data-pad].heroCell{border:2px solid #709789;background:#edf5ef;color:#23493f;cursor:grab;font-size:12px}
+#layoutDialog #layoutGrid [data-eye].emptyEye{border-style:dashed;background:#fffaf0;color:#8b6b3d;cursor:pointer}
+#layoutDialog #layoutGrid [data-cell]:is(.eyeTarget,[aria-pressed=true]){background:#e3f6e8;border-color:#226c4e;box-shadow:inset 0 0 0 1px var(--accent)}
+#layoutHint{min-height:1.6em;text-align:center}
+@media(max-width:540px){#layoutGrid .heroCell strong{display:none}}
+#layoutDialog #layoutGrid [data-cell].eyeDenied{border-color:#ad4b32;background:#f9e3d8;box-shadow:inset 0 0 0 1px #ad4b32}
 #layoutGrid .eyeFace{width:clamp(22px,7.4vw,40px);height:clamp(22px,7.4vw,40px);border-radius:5px;pointer-events:none}
 #layoutDialog #layoutGrid .canPlace{background:#e1f1e4;border:1px solid #639781;color:#29604f}#layoutDialog #layoutGrid .stonePreview{color:white;background:#397761}
 #layoutDialog #layoutGrid .occupied{color:#4c3d69;background:#e9def6;border:1px solid #9b84b5;font-size:13px}#layoutDialog #layoutGrid .occupied.pieceQ2{color:#264e68;background:#d7e8f1;border-color:#6993ac}
@@ -475,16 +498,16 @@ body .treasureStars select:not([multiple]){width:57px;background:#fff5dc;color:#
 .personalCard.trained .wearRow,#trainBody .wearRow,.personalCard.trained .kitRow,#trainBody .kitRow{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:30px;margin:8px 0;align-items:stretch}
 :is(.personalCard.trained,#trainBody) .wearRow [data-flip]{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#45685a}
 :is(.personalCard.trained,#trainBody) :is(.wearRow .wearSlot,.kitRow button){box-sizing:border-box;margin:0;display:flex;align-items:center;justify-content:flex-start;width:100%;min-width:0;min-height:0;height:64px;gap:7px;padding:7px;border:1px solid #d8d3c3;border-radius:8px;background:#fffdf7;color:#27493e;text-align:left;font-size:14px;line-height:1.35;overflow:hidden}
-:is(.personalCard.trained,#trainBody) :is(.wearRow .wearSlot,.kitRow button):hover,#mine .soldier .kitCompact button:hover{border-color:#729783;background:#eef5ed}
+:is(.personalCard.trained,#trainBody) :is(.wearRow .wearSlot,.kitRow button):hover,:is(#mine,#drill) .soldier .kitCompact button:hover{border-color:#729783;background:#eef5ed}
 :is(.personalCard.trained,#trainBody) :is(.wearRow .wearSlot,.kitRow button)>:is(img,b){display:grid;place-items:center;object-fit:contain;flex:none;width:36px;height:42px;color:#587969;background:#f2efe5;border-radius:6px;font-size:19px;font-weight:400}
 :is(.personalCard.trained,#trainBody) :is(.wearSlot,.kitRow button)>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 :is(.personalCard.trained,#trainBody) :is(.wearSlot,.kitRow button) small{display:block;font-size:12px;font-weight:400;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#6d7468}
-#mine .soldier .kitCompact{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:0;width:100%}
-#mine .soldier .kitCompact button{width:100%;height:32px;min-height:0;display:flex;align-items:center;justify-content:center;gap:2px;padding:2px 3px;min-width:0;font-size:11px;background:#fffdf7;border:1px solid #d6d4c4;border-radius:7px;color:#294c42}
-#mine .kitCompact .kitIcon{width:18px;height:22px;object-fit:contain;background:none}#mine .kitCompact button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#mine .kitCompact button b{font-size:14px;font-weight:400}
+:is(#mine,#drill) .soldier .kitCompact{grid-template-columns:repeat(2,minmax(0,1fr)) 30px;gap:4px;margin:0;width:100%}
+:is(#mine,#drill) .soldier .kitCompact button{width:100%;height:32px;min-height:0;display:flex;align-items:center;justify-content:center;gap:2px;padding:2px 3px;min-width:0;font-size:11px;background:#fffdf7;border:1px solid #d6d4c4;border-radius:7px;color:#294c42}
+:is(#mine,#drill) .kitCompact .kitIcon{width:18px;height:22px;object-fit:contain;background:none}:is(#mine,#drill) .kitCompact button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}:is(#mine,#drill) .kitCompact button b{font-size:14px;font-weight:400}
 #kitPicker[open]{display:flex;flex-direction:column;width:min(540px,95vw);max-height:88dvh;overflow:hidden}#kitPicker .top,.kitSearchBar,#kitWornActions{flex:none}.kitSearchBar{display:flex;gap:8px;padding:14px 16px 6px}.kitSearchBar input{flex:1;min-width:0}#kitPickHint{padding:2px 16px 10px}#kitWornActions[hidden]{display:none}
 #kitPickList{overflow:auto;overscroll-behavior:contain;padding:0 16px 14px}#kitPickList p{padding:20px 4px;line-height:1.7;color:var(--muted)}.kitChoice{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 8px;text-align:left;padding:10px 12px;line-height:1.5}.kitChoice .kitIcon{width:52px;height:52px}.kitChoice>span{flex:1;min-width:0}.kitChoice>span>span,.kitChoice>span>small:not(:first-of-type){display:block;font-size:13px}.kitChoice>b{font-size:13px;color:#24634d}.kitChoice:disabled{background:#edf4eb;border-color:#a1bda6;cursor:default}
-@media(max-width:720px){#mine .kitCompact button:has(img) span,#mine .kitCompact button b{display:none}#mine .kitCompact .kitIcon{width:22px;height:24px}.kitSearchBar{padding-inline:10px}#kitPickList{padding-inline:10px}.kitChoice{gap:6px;padding:8px}.kitChoice .kitIcon{width:40px;height:40px}}
+@media(max-width:720px){:is(#mine,#drill) .kitCompact button:has(img) span,:is(#mine,#drill) .kitCompact button b{display:none}:is(#mine,#drill) .kitCompact .kitIcon{width:22px;height:24px}.kitSearchBar{padding-inline:10px}#kitPickList{padding-inline:10px}.kitChoice{gap:6px;padding:8px}.kitChoice .kitIcon{width:40px;height:40px}}
 #collectionTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#e6e7da;gap:5px;padding:5px;border-radius:10px;margin:22px 0 7px;scroll-margin-top:12px}
 #collectionTabs button{background:transparent;border-color:transparent;color:#42584b;padding:8px 4px;font-size:15px}
 #collectionTabs button[aria-pressed=true]{background:var(--accent);color:#fff8df;box-shadow:0 2px 5px #14302a20}

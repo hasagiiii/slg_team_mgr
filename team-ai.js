@@ -169,7 +169,7 @@
   const btn=e.target.closest('[data-team-note]');if(!btn)return;
   const i=+btn.dataset.teamNote,n=poolState.teamNotes?.[i];if(!n)return;
   const live=poolState.teams[i],saved=n.formation;
-  const changed=JSON.stringify(positions(live))!==JSON.stringify(positions(saved))||live.shape!==saved.shape||live.troop!==saved.troop||JSON.stringify(battleOrder(live))!==JSON.stringify(battleOrder(saved))||Object.entries(n.equipment).some(([hero,pair])=>JSON.stringify(gearPair(hero))!==JSON.stringify(pair));
+  const changed=JSON.stringify(positions(live))!==JSON.stringify(positions(saved))||live.shape!==saved.shape||live.troop!==saved.troop||JSON.stringify(teamCells(live))!==JSON.stringify(teamCells(saved))||Object.entries(n.equipment).some(([hero,pair])=>JSON.stringify(gearPair(hero))!==JSON.stringify(pair));
   const kitChanged=n.team.members.some(m=>m.kit&&['mount','weapon'].some(kind=>{
    const ref=m.kit[kind],worn=poolState.heroKit[m.hero]?.[kind];
    if(!ref)return !!worn;

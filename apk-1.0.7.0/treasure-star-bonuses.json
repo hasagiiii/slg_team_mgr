@@ -1,4 +1,10 @@
 {
+  "11014": {
+    "guardParameterId": 11014101,
+    "healParameterId": 11014103,
+    "guardByStar": [0, 0.48, 0.96, 1.4, 2, 2.4],
+    "healByStar": [0, 2.6, 5.2, 8, 10.6, 13.2]
+  },
   "11017": {
     "parameterId": 11017101,
     "chanceByStar": [0, 3.8, 7.6, 11.2, 15, 18.8]

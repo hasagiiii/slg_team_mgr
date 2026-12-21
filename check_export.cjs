@@ -8,7 +8,7 @@ const pool={teams:[{level:42,members:[1,null,2],troop:1000,shape:15501,stones:{7
  research:{totem魏:8,65092:6,1:2},equipment:{1:[null,11]},tacit:{0:{1:95}},tacticSlots:{1:[7,null,null]},teamNotes:{0:{id:7}},
  heroKit:{1:{weapon:{id:91,stats:{武力:1234},skills:[5,null]}}},kitLibrary:{}};
 pool.kitLibrary={first:{owner:'1',piece:pool.heroKit[1].weapon},second:{owner:null,piece:pool.heroKit[1].weapon},mount:{owner:null,piece:{id:92,stats:{},skills:[null,null]}}};
-const snapshot={personalPool:pool,savedRoster:['曹操','郭嘉','张辽'],avatarId:2,plans:[{id:7,title:'方案',body:{teams:[]}}]};
+const snapshot={personalPool:pool,savedRoster:['曹操','郭嘉','张辽'],avatarId:2,plans:[{id:7,title:'方案',body:{teams:[]}}],savedFoes:[{name:'甲队'}]};
 const button={},files=[];let blob,requests=0,release,status=200,revoked=0,loggedIn=true;
 const ctx={Blob,playerName:'owner',version:'1.0',permitted:()=>loggedIn,$:()=>button,notice:()=>{},
  writeQueue:new Promise(r=>{release=r}),setTimeout:fn=>fn(),
@@ -27,6 +27,7 @@ async function run(){
  await button.onclick();release();await pending;
  assert.equal(requests,1);assert.equal(button.disabled,false);assert.match(files[0],/^点将台-我的数据-.*\.json$/);assert.equal(revoked,1);
  const data=JSON.parse(await blob.text());assert.deepEqual(data.personalPool,pool);assert.deepEqual(data.plans,snapshot.plans);
+ assert.deepEqual(data.savedFoes,snapshot.savedFoes);
  assert.deepEqual(data.browser,{drill:{seed:42},comparison:{hp:5000}});assert.deepEqual(data.warnings,[]);
  const s=data.明细;assert.equal(s.配队.length,5);assert.deepEqual(s.配队[0].武将,['曹操',null,'郭嘉']);assert.equal(s.配队[0].默契[0],95);
  assert.equal(s.建筑.魏图腾,8);assert.equal(s.属性科技.雄杰,6);assert.equal(s.兵系科技.枪兵精通,2);

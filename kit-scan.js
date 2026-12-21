@@ -11,19 +11,25 @@
  <p id="scanStatus" role="status"></p><div id="scanTools" hidden><button id="scanSafe">选择无疑问项</button><button id="scanNone">全部取消</button><button id="scanAdd">补录一行</button></div>
  <div id="scanRows"></div></div><div class="scanFooter"><b id="scanCount">尚未选择图片</b><button id="scanCommit" class="primary" disabled>确认入库</button></div></dialog>`);
  const box=$('scanBox'),msg=$('scanStatus'),catalog=Object.entries(heroGear.items);
- let shots=[],rows=[],busy=false,batch=null,seq=0;
+ let shots=[],rows=[],busy=false,batch=null,seq=0,target=null;
  const ownerList=()=>heroes.filter(h=>poolState.heroes[h.id]);
  const matchKey=p=>{const t=heroGear.items[p.id];return JSON.stringify([t?.kind,t?.name,t?.quality,Object.entries(p.stats).sort(),p.skills])};
  function message(text){msg.textContent=text}
  function open(){
+  $('scanTitle').textContent=target?`${target.draft?.title||'我的队伍'} · ${byHero.get(target.id).name} · 图片导入`:'图片导入 · 坐骑与战具';
+  $('scanCommit').textContent=target?'确认穿戴':'确认入库';
   if(!box.open)box.showModal();
   if(!['辽东马','凉州马','淮北马'].every(name=>catalog.some(([,t])=>t.kind==='mount'&&t.name===name&&t.quality===2&&t.pools[1].includes(310513)))){
    message('当前服务仍在使用旧坐骑目录，缺少蓝品坐骑或「绝尘」。请用新版启动程序打开点将台，再导入图片。');
   }
  }
  $('kitImport').onclick=open;
+ window.scanHeroKit=(id,draft=null)=>{
+  if(busy||box.open)return;
+  target={id,draft};open();render();
+ };
  function reset(){for(const s of shots)URL.revokeObjectURL(s.url);shots=[];rows=[];batch=null;seq=0;message('');render()}
- $('scanClose').onclick=()=>{if(!busy)box.close()};box.oncancel=e=>{if(busy)e.preventDefault()};box.onclose=reset;
+ $('scanClose').onclick=()=>{if(!busy)box.close()};box.oncancel=e=>{if(busy)e.preventDefault()};box.onclose=()=>{target=null;reset()};
  function receive(files){
   if(busy)return;
   const pics=Array.from(files).filter(f=>/^image\/(png|jpeg|webp)$/.test(f.type));
@@ -86,7 +92,7 @@
    const id=+raw.id||(matches.length===1?+matches[0][0]:0),entry=heroGear.items[id],names=raw.skills||[];
    const {skills,notes}=matchSkills(entry,names);
    if(raw.note)notes.push(raw.note);
-  const owner=ownerList().find(h=>h.name===raw.owner)?.id;
+  const owner=target?.id??ownerList().find(h=>h.name===raw.owner)?.id;
   if(raw.owner&&!owner)notes.push('未找到佩戴者：'+raw.owner+'，默认闲置');
   const attrs=raw.stats||[];
    return {id,shot,source:[raw.quality,raw.name].filter(Boolean).join(' · '),names,skills,attrs:[attrs[0]||['',''],attrs[1]||['','']],owner:owner?String(owner):'',notes,checked:false};
@@ -103,17 +109,28 @@
   row.piece={id:row.id,skills:row.skills,stats};return '';
  }
  function assess(auto=false){
-  const seen=new Set(Object.values(poolState.kitLibrary||{}).map(x=>matchKey(x.piece)));
-  const owners=new Set(Object.values(poolState.kitLibrary||{}).filter(x=>x.owner).map(x=>x.owner+':'+heroGear.items[x.piece.id].kind));
+  const inventory=target?.draft?.away?[]:Object.entries(poolState.kitLibrary||{});
+  const seen=new Set(inventory.map(([,x])=>matchKey(x.piece)));
+  const owners=new Set(target?[]:inventory.filter(([,x])=>x.owner).map(([,x])=>x.owner+':'+heroGear.items[x.piece.id].kind));
   const totals={mount:0,weapon:0};let invalid=0;
   rows.forEach((row,i)=>{
    const t=heroGear.items[row.id],key=row.owner+':'+t?.kind;
-   let error=check(row);const sig=error?null:matchKey(row.piece),dup=sig&&seen.has(sig);
+   let error=check(row);const sig=error?null:matchKey(row.piece),dup=!target&&sig&&seen.has(sig);
    const conflict=row.owner&&owners.has(key);
-   if(conflict)error='佩戴者已有同类物品，请改为闲置或选择其他武将';
+   if(conflict)error=target?'同类装备只能勾选一件':'佩戴者已有同类物品，请改为闲置或选择其他武将';
+   let plan='';row.transfer=null;
+   if(target&&!error){
+    const match=inventory.map(([,x])=>x).filter(x=>matchKey(x.piece)===sig);
+    const hit=match.find(x=>x.owner===row.owner)||match.find(x=>!x.owner)||match[0];
+    if(target.draft?.away)plan='本敌队新增';
+    else if(!hit)plan='个人库新增';
+    else if(target.draft||!hit.owner||hit.owner===row.owner)plan='复用已有装备';
+    else{row.transfer=hit.owner;plan=`从${kitOwnerName(hit)}调入`}
+   }
    if(auto===true||auto===row)row.checked=!error&&!dup&&!row.notes.length;
    if(row.checked){if(error)invalid++;else{totals[t.kind]++;seen.add(sig);if(row.owner)owners.add(key)}}
    const card=$('scanRows').children[i];if(!card)return;
+   card.querySelector('.scanPlan').textContent=plan;
    card.querySelector('[data-f="checked"]').checked=row.checked;
    card.classList.toggle('isPicked',row.checked);card.classList.toggle('invalid',!!error);
    card.querySelector('.scanWarn').textContent=[error,dup?'疑似重复，确认是另一件后可勾选':'',...row.notes].filter(Boolean).join('；');
@@ -129,8 +146,8 @@
    const t=heroGear.items[row.id];
    function field(label,f,options,value){return `<label>${label}<select data-f="${f}">${options.map(([k,title])=>`<option value="${esc(k)}" ${String(value??'')===String(k)?'selected':''}>${esc(title)}</option>`).join('')}</select></label>`}
    const names=[['','选择物品'],...catalog.map(([k,x])=>[k,kitKinds[x.kind]+' · '+itemLabel(k,x)])];
-   return `<article data-index="${i}"><div class="scanRowTitle"><label><input type="checkbox" data-f="checked"> ${row.shot?'图 '+row.shot:'补录'} · ${i+1}</label>${t?img(t.icon,t.name,'kitIcon'):''}<span>${esc(row.source)}</span></div>
-    <div class="scanFields">${field('物品与品质','id',names,row.id)}${field('佩戴者','owner',[['','闲置'],...ownerList().map(h=>[h.id,h.name])],row.owner)}
+   return `<article data-index="${i}"><div class="scanRowTitle"><label><input type="checkbox" data-f="checked"> ${row.shot?'图 '+row.shot:'补录'} · ${i+1}</label>${t?img(t.icon,t.name,'kitIcon'):''}<span>${esc(row.source)}</span><span class="scanPlan"></span></div>
+    <div class="scanFields">${field('物品与品质','id',names,row.id)}${target?'':field('佩戴者','owner',[['','闲置'],...ownerList().map(h=>[h.id,h.name])],row.owner)}
     ${row.attrs.map(([k,v],j)=>`<div class="scanAttr">${field(j?'副属性':'主属性','attr'+j,[['','无'],...kitStats.map(a=>[a,a])],k)}<label>数值<input type="number" step="0.01" min="0.01" data-f="value${j}" value="${esc(v)}"></label></div>`).join('')}
     ${t?t.pools.map((pool,j)=>field((t.kind==='mount'?['天赋','领悟']:['特技','特效'])[j],'skill'+j,[['','无'],...pool.map(s=>[s,kitSkillLabel(s)])],row.skills[j])).join(''):''}</div><p class="scanWarn"></p></article>`;
   }).join('');assess(auto);
@@ -157,18 +174,46 @@
    for(const shot of shots.filter(s=>!s.done)){
     message(`正在识别图 ${shot.id}，请稍候…`);
     try{
-     const result=await api('scan',{images:await slices(shot.file)});
+     const result=await api('scan',{images:await slices(shot.file),panel:!!target});
      const added=result.rows.map(v=>makeRow(v,shot.id));
      if(!added.length)throw Error('没有识别到物品，请检查截图。');
      shot.done=true;shot.state=added.length+' 行';for(const item of added){rows.push(item);assess(item)}
     }catch(e){shot.state='识别失败';failed.push(`图 ${shot.id}：${e.message}`)}
     render();
    }
-   message(failed.join('；')||'请核对物品、属性、技能和佩戴者。疑似重复或不确定的行默认不勾选。');
+   message(failed.join('；')||(target?'请核对属性和词条，未勾选的槽位保持不变。':'请核对物品、属性、技能和佩戴者。疑似重复或不确定的行默认不勾选。'));
   }finally{busy=false;render()}
  };
+ async function equipTarget(){
+  const {id,draft}=target,selected=rows.filter(r=>r.checked),pieces=selected.map(r=>r.piece);
+  const transfers={},moves=[];
+  for(const row of selected)if(row.transfer){
+   const item=heroGear.items[row.id];transfers[item.kind]=row.transfer;
+   moves.push(`从${kitOwnerName({owner:row.transfer})}调入「${item.name}」`);
+  }
+  if(moves.length&&!confirm(`确认${moves.join('、')}给${byHero.get(id).name}？`))return;
+  busy=true;render();message('正在穿戴…');
+  try{
+   let keys={};
+   if(!draft?.away){
+    const request=writeQueue.then(()=>api('import',{hero:String(id),draft:!!draft,pieces,transfers}));
+    writeQueue=request.catch(()=>{});
+    const result=await request;
+    poolState=result.pool;keys=result.keys;syncPool();
+   }
+   if(draft){
+    for(const piece of pieces){
+     const kind=heroGear.items[piece.id].kind,key=keys[kind];
+     equipDraftKit(draft,id,kind,key?poolState.kitLibrary[key].piece:piece,key,false,false);
+    }
+    draft.commit();
+   }
+   busy=false;box.close();notice(`${byHero.get(id).name}已穿戴${pieces.map(p=>heroGear.items[p.id].name).join('、')}`);
+  }catch(e){busy=false;render();message(e.message)}
+ }
  $('scanCommit').onclick=async()=>{
   if(busy)return;assess();if($('scanCommit').disabled)return;
+  if(target)return equipTarget();
   const chosen=rows.filter(x=>x.checked).map(x=>({piece:x.piece,owner:x.owner||null}));
   if(chosen.length>300){message('单次最多导入 300 件，请减少勾选数量。');return}
   busy=true;render();message('正在入库…');batch??=crypto.randomUUID();

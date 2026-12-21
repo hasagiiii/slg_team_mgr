@@ -30,7 +30,10 @@ def instructions():
 def recognize(cfg,data,protect):
     images=data.get('images')
     if not isinstance(images,list) or not 1<=len(images)<=12:raise Problem('请选择一张可读取的截图。')
-    content=[{'type':'input_text','text':'请按顺序识别以下背包截图，输出 JSON。'}]
+    prompt='请按顺序识别以下背包截图，输出 JSON。'
+    if data.get('panel') is True:
+        prompt='这是单个武将的装备面板。分别读取战具、坐骑区域，各最多一件，空槽不返回。名称和品质看各自图标下方的文字及其颜色，金黄为橙；不要用紫色词条判定品质。右侧绿色加成保留两位小数。特效、特技、天赋、领悟只取括号内名称，按所属区域归类。忽略制作、马市等按钮，owner 留空。输出 JSON。'
+    content=[{'type':'input_text','text':prompt}]
     for url in images:
         if not isinstance(url,str) or not url.startswith('data:image/jpeg;base64,'):raise Problem('图片格式不正确。')
         raw=base64.b64decode(url.split(',',1)[1],validate=True)
@@ -72,10 +75,44 @@ def normalize(row):
     if not 1<=len(stats)<=2:notes.append('请核对属性数量')
     labels=row.get('skills',[])
     if not isinstance(labels,list):labels=[labels]
-    labels=[''.join(short(x).strip('【】[] ').split()) for x in labels if short(x) not in ('','无')]
+    labels=[re.sub(r'^(?:特效|特技|天赋|领悟)[:：]?', '', ''.join(short(x).split())).strip('【】[]') for x in labels]
+    labels=[x for x in labels if x not in ('','无')]
     aliases={alias:s['name'] for s in catalog['skills'].values() for alias in s.get('aliases',[])}
     labels=[aliases.get(name_,name_) for name_ in labels]
     return dict(kind=kind if kind in ('weapon','mount') else '',id=int(options[0][0]) if options else 0,name=name,quality=quality,stats=stats[:2],skills=labels[:4],owner=short(row.get('owner')).replace('未佩戴','').replace('闲置','').replace('马云禄','马云騄'),note='；'.join(notes))
+
+
+def equip_panel(data,pool):
+    """Resolve both slots while the player's inventory row is locked."""
+    owner=data.get('hero');draft=data.get('draft');pieces=data.get('pieces')
+    if not isinstance(owner,str) or owner not in pool['heroes'] or type(draft) is not bool:
+        raise Problem('武将已不在个人武将池，请刷新。')
+    if not isinstance(pieces,list) or not 1<=len(pieces)<=2:raise Problem('请选择战具或坐骑。')
+    library=pool['kitLibrary'];changes={};keys={}
+    def model(p):
+        t=hero_kit.CATALOG['items'][str(p['id'])]
+        return t['kind'],t['name'],t['quality']
+    for piece in pieces:
+        kind,_,_=model(piece)
+        hero_kit.checked({kind:piece})
+        if not piece['stats'] or kind in keys:raise Problem('每类只能选择一件带属性的装备。')
+        matches=[k for k,x in library.items() if model(x['piece'])==model(piece)
+                 and x['piece']['stats']==piece['stats'] and x['piece']['skills']==piece['skills']]
+        key=min(matches,key=lambda k:(library[k]['owner']!=owner,library[k]['owner'] is not None,k),default=None)
+        if key is None:
+            key=str(uuid.uuid4())
+            changes[key]={'piece':piece,'owner':None if draft else owner}
+        elif not draft and library[key]['owner']!=owner:
+            previous=library[key]['owner']
+            if previous and data.get('transfers',{}).get(kind)!=previous:
+                raise Problem('装备佩戴者已变更，请刷新后重新确认。')
+            changes[key]=dict(library[key],owner=owner)
+        keys[kind]=key
+        if not draft:
+            for old,x in library.items():
+                if old!=key and x['owner']==owner and model(x['piece'])[0]==kind:
+                    changes[old]=dict(x,owner=None)
+    return changes,keys
 
 
 def import_changes(data,pool):

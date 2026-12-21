@@ -3,7 +3,65 @@
 @media(max-width:1020px){header .bar:has(#drillTab){flex-wrap:wrap}header .bar:has(#drillTab) nav{order:3;width:100%;margin-left:0}header .bar:has(#drillTab) nav button{flex:1;padding:6px 2px;white-space:nowrap}}
 @media(max-width:820px){.duelSides{grid-template-columns:minmax(0,1fr)}.duelSide,.duelRun,#drillReport:not(:empty){padding:10px}.duelFace{width:46px;height:46px}.duelPerson input{width:70px}.duelSide article p{font-size:12px}.duelRun label{flex:1;justify-content:space-between}#drill .duelMeta{justify-content:flex-start;gap:6px}.duelMeta select{max-width:38%!important}#drill .title h2{font-size:22px}}
 #drill [hidden]{display:none!important}
+.drillDecks{grid-template-columns:minmax(0,1fr)}
+.drillDecks>.duelSide{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px 16px}
+.drillDecks .duelHeader:first-child,.drillDecks .relayTabs,.drillDecks :is(#allyPreview,#foePreview){grid-column:1/-1}
+.drillDecks .duelHeader:not(:first-child){grid-column:1/3;justify-content:flex-start}
+#foeBonuses{grid-column:1/-1;min-width:0;padding:10px 14px;border:1px solid #e1d6c5;border-radius:9px;background:#faf7ef;font-size:14px}
+#foeBonuses summary{cursor:pointer;color:#86412e;font-weight:600}
+#foeBonusSummary{font-weight:400;margin-left:10px;color:#675849;font-variant-numeric:tabular-nums}
+.foeBonusTools,#foeBonusFields label{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.foeBonusTools{margin-top:10px;color:var(--muted);font-size:13px}
+.foeBonusTools span{margin-right:auto}.foeBonusTools button{padding:5px 10px;font-size:13px}
+#foeBonusFields>small{margin-left:10px}
+#foeBonusFields :is(.researchLine,.totemFields){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:7px 0 12px}
+#foeBonusFields label{min-width:0;justify-content:space-between;padding:7px 10px;border-radius:7px;background:var(--paper)}
+#foeBonusFields select{padding-block:4px;font-size:13px;min-width:0}
+#foeBonusFields .statTechBlock label b{margin:0}
+#foeBonusFields .statTechBlock{border:none;margin:0;padding-bottom:0}
+@media(max-width:960px){#foeBonusFields :is(.researchLine,.totemFields){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:580px){#foeBonuses{padding:9px}#foeBonusSummary,#foeBonusFields>small{display:block;margin:3px 0}.foeBonusTools span{width:100%}#foeBonusFields label{gap:4px;padding:6px;font-size:13px}#foeBonusFields .statTechBlock label b{width:100%}#foeBonusFields select{max-width:100%;padding-inline:5px 18px;background-position:right 5px center}}
+.drillDecks .foeTools{display:grid;grid-template-columns:minmax(0,310px) repeat(3,144px);min-width:0;gap:8px}
+#drill .foeTools>button{width:100%;height:40px;min-width:0;padding:0 4px;line-height:1.25;font-size:15px;white-space:nowrap}
+#drill .drillDecks .foeTools select{min-width:0;width:100%;text-overflow:ellipsis}
+#foeLibrary[open]{display:flex;flex-direction:column;width:min(590px,95vw);max-height:85dvh;overflow:hidden}
+#foeLibrary [hidden]{display:none!important}
+#foeSaveForm{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:16px 16px 0}
+#foeName{flex:1;min-width:120px}
+#foeSaveHint{margin:12px 16px;font-size:14px;overflow-wrap:anywhere}
+#foeOverwrite{width:min(400px,94vw)}
+#foeOverwriteMessage{margin:16px;line-height:1.7;overflow-wrap:anywhere}
+#foeOverwriteName{color:#923b2a}
+#foeOverwrite form{display:flex;justify-content:flex-end;gap:10px;padding:0 16px 16px}
+#foeTransfers{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 16px 12px}
+#foeSearch{flex:1;min-width:140px;font-size:14px}
+#foeList{padding:0 16px 16px;overflow:auto;overscroll-behavior:contain}
+#foeList article{display:flex;gap:8px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+#foeList article>div{flex:1;min-width:0;overflow-wrap:anywhere}
+#foeList article span,#foeList article small{display:block;font-size:13px}
+#foeList button{font-size:14px;padding:6px 10px}
+#foeList [data-delete-foe]{color:#923b2a}
+#foeLibrary .top button,#wearDialog .top button,#joinBox .top button{flex:none;white-space:nowrap}
+@media(max-width:480px){#wearTitle,#foeLibraryTitle{font-size:17px;line-height:1.4;text-wrap:balance}}
+@media(max-width:1050px){.drillDecks .foeTools{grid-template-columns:repeat(3,minmax(0,1fr))}.drillDecks .foeTools select{grid-column:1/-1}}
+@media(max-width:600px){#foeSaveForm label,#foeList article>div,#foeSearch{flex-basis:100%}#foeList article{flex-wrap:wrap}#foeTransfers button,#foeList button{flex:1}#drill .foeTools>button{font-size:14px}}
+@media(max-width:430px){#drill .foeTools>button{height:46px;font-size:13px;white-space:normal;text-wrap:balance}}
+.drillDecks .relayTabs:empty{display:none}
+#drill .drillDecks .duelHeader select{max-width:100%!important}
+#drill .drillDecks .deck{border:0;box-shadow:none;padding:8px 0 0}
+#drill .away .deckIdentity b{border-color:#984c36}
+#drill .deck .heroLevel input{width:100%;min-width:0;padding:0 3px}
+#drill .deck .tacticCombo input{height:var(--select-height);font-size:13px;padding:0 20px 0 6px}
+.draftStats{font-size:12px;line-height:1.6;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
+.draftFoot,.draftFoot label{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:13px}
+.draftFoot button{padding:4px 9px}.draftFoot input{width:82px;max-width:100%}
+.sealRates{font-size:13px;color:#62441e;padding:4px 0;border:0}
+.sealRates label{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:6px 0}
+.sealRates input{width:76px;margin-left:auto}.sealRates small{display:block;line-height:1.5}
+@media(max-width:900px){.drillDecks>.duelSide{grid-template-columns:minmax(0,1fr);gap:6px}.drillDecks .duelHeader:not(:first-child){grid-column:1/-1}#drill .drillDecks .duelHeader select{flex:1;min-width:0}}
+@media(max-width:600px){#drill .drillDecks .deck{grid-template-columns:minmax(0,1fr)}#drill .drillDecks .deck>.soldier{padding:9px}#drill .drillDecks .deck .positionBuff{flex-direction:row;justify-content:space-between}#drill .drillDecks .kitCompact button span{display:block}#drill .drillDecks .deckTop{grid-template-columns:minmax(0,1fr)}#drill .drillDecks .deckTop>*{grid-area:auto;width:100%;justify-self:start}#drill .drillDecks .deckIdentity{flex-direction:row;align-items:center;gap:8px}#drill .drillDecks .deckTop .deckActions{width:auto;position:absolute;right:0;top:0}#drill .drillDecks .deckTop{position:relative}}
 #drill .moraleField{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:9px 0;font-size:14px;color:#564833}
+#drillAIBox{width:min(760px,94vw);max-height:86dvh;background:var(--paper)}#drillAIBox[open]{display:flex;flex-direction:column}#drillAIStatus{margin:12px 16px;color:var(--muted);white-space:pre-wrap}.drillAIAnswer{margin:0 16px 18px;overflow:auto;white-space:pre-wrap;line-height:1.75;min-height:3em}.drillAITools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0}.drillAITools small{color:var(--muted)}
 #drill .moraleField input{width:74px;font-variant-numeric:tabular-nums}
 #drill .moraleField small{color:#24614b;background:#e4f1e8;border-radius:5px;padding:2px 6px}
 #drill .moraleField small[data-penalty="25"]{color:#885116;background:#fff0cf}

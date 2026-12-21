@@ -80,6 +80,13 @@ def drop_unavailable_heroes(pool, saved_roster, base, names_by_id):
     return len(gone)
 
 
+def check_research(levels):
+    require(isinstance(levels, dict), '科技或建筑配置格式无效。')
+    for key, n in levels.items():
+        require(key in ('1','2','3','4','totem魏','totem蜀','totem吴','totem群') or key in stat_tech.RULES, '未知的科技或建筑。')
+        require(integer(n, 0, stat_tech.RULES.get(key, {}).get('maxLv', 10)), '科技或建筑等级无效。')
+
+
 def check_collection(pool, base, limits, allowed, rules):
     owned = pool['heroes']
     require(owned.keys() <= base.keys(), '备份包含当前图鉴中不可用的武将。')
@@ -93,9 +100,7 @@ def check_collection(pool, base, limits, allowed, rules):
         require(key.startswith('i') and item in pool['items'], '星级对应的宝物不在库中。')
         quality = pool['treasureQuality'].get(item, rules[item]['quality'])
         require(integer(stars, 0, quality + 1), '宝物星级超出品质上限。')
-    for key, n in pool['research'].items():
-        require(key in ('1','2','3','4','totem魏','totem蜀','totem吴','totem群') or key in stat_tech.RULES, '未知的科技或建筑。')
-        require(integer(n, 0, stat_tech.RULES.get(key, {}).get('maxLv', 10)), '科技或建筑等级无效。')
+    check_research(pool['research'])
     for key, slots in pool['tacticSlots'].items():
         require(key in owned and isinstance(slots, list) and len(slots) == 3, '战法槽位无效。')
         chosen = [i for i in slots if i is not None]
