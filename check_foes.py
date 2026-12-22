@@ -100,9 +100,15 @@ class Foes(unittest.TestCase):
         for key in ('old', 'foe-10101-weapon'):
             self.assertEqual(a['enemy']['config']['customKits'][key]['stats'], {'先攻': 300})
             piece = b['enemy']['config']['customKits'][key]
-            self.assertEqual((piece['level'], piece['stars'], piece['stats']), (6, 3, {'先攻': 400}))
+            self.assertEqual(set(piece), {'id', 'stats', 'skills'})
+            self.assertEqual(piece['stats'], {'先攻': 400})
+        self.assertEqual(self.db.rows[17], [a, b])
+        old = self.db.rows[17][1]['enemy']['config']
+        old['customKits']['old'].update(level=6, stars=3)
+        old['heroKit']['10101']['weapon'].update(level=6, stars=3)
+        self.assertEqual(self.act('list'), [a, b])
         self.assertEqual(self.act('merge', 18, savedFoes=[a, b]), [a, b])
-        for invalid in (dict(level=11), dict(stars=-1), dict(level=True), dict(stars=99)):
+        for invalid in (dict(unknown=11), dict(stats={'先攻': -1})):
             bad = deepcopy(other)
             bad['enemy']['config']['heroKit']['10101']['weapon'].update(invalid)
             with self.assertRaises(Problem):

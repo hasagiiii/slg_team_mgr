@@ -272,8 +272,19 @@ def personal(db,uid,lock=False):
     assign_levels(pool)
     return pool,ids
 
+def strip_legacy_kit_progress(piece):
+    if piece is not None:
+        piece.pop('level',None)
+        piece.pop('stars',None)
+
 def read_foes(db,uid,lock=False):
-    return db.execute('SELECT saved_foes FROM players WHERE id=%s'+(' FOR UPDATE' if lock else ''),(uid,)).fetchone()[0]
+    rows=db.execute('SELECT saved_foes FROM players WHERE id=%s'+(' FOR UPDATE' if lock else ''),(uid,)).fetchone()[0]
+    for row in rows:
+        if not row.get('enemy'):continue
+        config=row['enemy']['config']
+        for kit in (config.get('customKits',{}),*config.get('heroKit',{}).values()):
+            for piece in kit.values():strip_legacy_kit_progress(piece)
+    return rows
 
 def check_foe_team(team,base,allowed,limits):
     # Drill copies use the full catalog, not the account's current collection.
@@ -303,13 +314,13 @@ def check_foe_team(team,base,allowed,limits):
     check_foe_kits(config,base)
 
 def check_foe_kits(config,base):
-    from player_backup import require,integer
+    from player_backup import require
     def check_piece(piece,kind=None):
         require(isinstance(piece,dict),'敌队装备配置有误。')
         item=hero_kit.CATALOG['items'].get(str(piece.get('id')))
         require(item and (kind is None or item['kind']==kind),'敌队装备与槽位不匹配。')
-        require(integer(piece.get('level',1),1,10) and integer(piece.get('stars',0),0,item['quality']+1),'敌队装备等级或星级无效。')
-        hero_kit.checked({item['kind']:{k:v for k,v in piece.items() if k not in ('level','stars')}})
+        strip_legacy_kit_progress(piece)
+        hero_kit.checked({item['kind']:piece})
     def kit_key(key):return isinstance(key,str) and re.fullmatch(r'[A-Za-z0-9-]{1,64}',key)
     for key,slots in config['kitKeys'].items():
         require(key in base and isinstance(slots,dict) and slots.keys()<={'weapon','mount'} and
@@ -722,7 +733,7 @@ class Web(BaseHTTPRequestHandler):
                 if not mail.admin(db,current(db,self)):return self.reply(encode({'message':'仅管理员可用。'}),code=403)
                 ai={**team_ai.read(db),'keyPreview':team_ai.key_preview(db,protect)}
                 return self.reply(encode({**mail.read(db),'ai':ai}))
-        if self.path in ('/catalog.css','/catalog.js','/local-catalog.js','/pool.js','/pool.css','/settings.js','/team-ai.js','/kit-scan.js','/kit-scan.css','/drill.js','/drill.css'):
+        if self.path in ('/catalog.css','/catalog.js','/local-catalog.js','/pool.js','/pool.css','/settings.js','/team-ai.js','/kit-scan.js','/kit-scan.css','/drill.js','/drill.css','/vendor/markdown-it/markdown-it.esm.min.mjs'):
             return self.reply(Path(self.path[1:]).read_bytes(),'text/css' if self.path.endswith('.css') else 'text/javascript; charset=utf-8')
         if self.path=='/api/npc-guards':
             with connect() as db:payload=encode(guard_catalog.read(db))
@@ -815,7 +826,7 @@ class Web(BaseHTTPRequestHandler):
                     if (test or listing) and not mail.admin(db,who):return self.reply(encode({'message':'仅管理员可用。'}),code=403)
                     if listing:request=team_ai.model_request(db,data,protect)
                     elif consulting:config,plan=team_ai.prepare_consult(db,personal(db,who[0])[0],data)
-                    elif analyzing:config,plan=team_ai.prepare_drill(db,data)
+                    elif analyzing:config,plan=team_ai.prepare_drill(db,data,personal(db,who[0])[0])
                     elif test and 'endpoint' in data:config,plan=team_ai.test_config(db,data,protect)
                     else:config,plan=team_ai.prepare(db,None if test else available_pool(db,personal(db,who[0])[0]),data,test)
                 if self.path=='/api/team-ai' and data.get('preview') is True:

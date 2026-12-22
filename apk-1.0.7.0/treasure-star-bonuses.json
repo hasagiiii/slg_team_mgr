@@ -9,6 +9,12 @@
     "parameterId": 11017101,
     "chanceByStar": [0, 3.8, 7.6, 11.2, 15, 18.8]
   },
+  "11106": {
+    "critParameterId": 11106101,
+    "damageParameterId": 11106102,
+    "critByStar": [0, 0.9, 1.8, 2.8, 3.6, 4.6],
+    "damageByStar": [0, 7.2, 14.4, 21.5, 29, 36]
+  },
   "11301": {
     "parameterId": 11301101,
     "attribute": "智力和统率增加",

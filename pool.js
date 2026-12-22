@@ -275,6 +275,12 @@ function personalTreasureLevel(id,level,pool=poolState){
  if(!base||!rule)return base;
  // stepParameter 是该星级的累计加成。只修改个人副本，不污染守军或图鉴基础值。
  const stars=pool.treasureStars?.['i'+id]??0;
+ if(rule.critByStar){
+  const add=(n,values)=>Math.round((Number(n)+(values[stars]??0))*10)/10;
+  const effect=base.effect.replace(/获得([\d.]+)%武力暴击/,(_,n)=>`获得${add(n,rule.critByStar)}%武力暴击`)
+   .replace(/伤害率([\d.]+)%/,(_,n)=>`伤害率${add(n,rule.damageByStar)}%`);
+  return {...base,stars,effect};
+ }
  if(rule.guardByStar){
   const add=(n,values)=>Math.round((Number(n)+(values[stars]||0))*100)/100;
   const effect=base.effect.replace(/([\d.]+)%免伤增加状态/,(_,n)=>`${add(n,rule.guardByStar)}%免伤增加状态`)
@@ -907,7 +913,7 @@ function kitRow(id,compact=false,pool=poolState){
   const worn=pool.heroKit?.[id]?.[kind],item=heroGear.items[worn?.id];
   const summary=worn?Object.entries(worn.stats).map(([k,v])=>`${esc(k)} +${(v/100).toFixed(2)}`).join(' · '):'';
   const effects=(worn?.skills||[]).filter(Boolean).map(s=>heroGear.skills[s].name).join('、');
-  const detail=[item&&peakLevel(pool)<30?'预配':'',worn?.level!=null?`${worn.level} 级 ${worn.stars??0} 星`:'',summary,esc(effects)].filter(Boolean).join(' · ');
+  const detail=[item&&peakLevel(pool)<30?'预配':'',summary,esc(effects)].filter(Boolean).join(' · ');
   const label=title+' · '+(item?esc(item.name):'未穿戴')+(detail?' · '+detail:'');
   return `<button type="button" data-kit="${kind}" data-owner="${id}" title="${label}" aria-label="${label}">${item?img(item.icon,item.name,'kitIcon'):'<b>＋</b>'}<span>${item?esc(item.name):title}${compact?'':`<small>${item?title+(detail?' · '+detail:''):'点击选择'}</small>`}</span></button>`;
  }).join('')}${scan}</div>`;
@@ -1007,10 +1013,6 @@ function showKitItem(){
  $('kitInfo').innerHTML=`${img(t.icon,t.name,'kitIcon')}<div><strong>${esc(t.name)}</strong>${t.genus?' · '+esc(t.genus)+'系':''}<p>${esc(t.desc)}</p></div>`;
  $('kitFields').innerHTML=`<h4>基础属性</h4><small>按游戏面板填写，最多两条不同属性。只填实际拥有的数值。</small>`+['主属性','副属性'].map((title,i)=>`<div class="kitField"><label>${title}<select id="kitStat${i}">${opt('','无')}${kitStats.map(n=>opt(n,n)).join('')}</select></label><label>加成数值<input id="kitAmount${i}" type="number" min="0.01" max="9999.99" step="0.01" inputmode="decimal" placeholder="0.00" value="${attrs[i]?(attrs[i][1]/100).toFixed(2):''}"></label></div>`).join('')+
  `<h4>技能词条</h4>`+(t.pools.some(p=>p.length)?t.pools.map((pool,i)=>`<label>${traitLabels()[i]}<select id="kitSkill${i}">${opt('','无')}${pool.map(s=>opt(s,kitSkillLabel(s)+kitSkillGrade(s))).join('')}</select></label><p class="kitEffect" id="kitEffect${i}"></p>`).join(''):'<small>该战具没有可选技能词条。</small>');
- if(kitDraft?.away){
-  const stars=Array.from({length:t.quality+2},(_,n)=>`<option value="${n}"${n===(saved?.stars??0)?' selected':''}>${n} 星</option>`).join('');
-  $('kitFields').insertAdjacentHTML('afterbegin',`<div class="kitField"><label>等级<select id="kitLevel">${optionsFor(10,saved?.level??1)}</select></label><label>星级<select id="kitStars">${stars}</select></label></div>`);
- }
  for(let i=0;i<2;i++){
   $('kitStat'+i).value=attrs[i]?.[0]||'';
   const skill=$('kitSkill'+i);if(!skill)continue;
@@ -1071,7 +1073,7 @@ function drawKitPicker(){
   const p=x.piece,t=heroGear.items[p.id],worn=key===kitKey;
   const action=worn?'已穿戴':x.owner?'调入':'穿戴';
   const traits=p.skills.filter(Boolean).map(s=>`<small>${esc(heroGear.skills[s].name)} · ${esc(heroGear.skills[s].desc)}</small>`).join('');
-  const stats=[kitDraft?.away?`${p.level??1} 级 ${p.stars??0} 星`:'',...Object.entries(p.stats).map(([k,v])=>`${esc(k)} +${(v/100).toFixed(2)}`)].filter(Boolean).join('　');
+  const stats=Object.entries(p.stats).map(([k,v])=>`${esc(k)} +${(v/100).toFixed(2)}`).join('　');
   return `<button type="button" class="kitChoice" data-choose-kit="${esc(key)}" ${worn?'disabled':''}>${img(t.icon,t.name,'kitIcon')}<span><strong>${esc(t.name)}</strong> <small>${kitGrades[t.quality]}品 · ${x.custom?'演练专用 · ':''}${esc(kitOwnerName(x))}</small><span>${stats||'未填写属性'}</span>${traits}</span><b>${action}</b></button>`;
  }).join('')||`<p>${q?'没有匹配的物品，请更换关键词。':kitDraft?.away?`点击「新增${title}」可为当前敌队直接创建并穿戴。`:kitDraft?`请先在「我的」中添加${title}。`:`还没有${title}，点击「新增${title}」即可入库并穿戴。`}</p>`;
  $('kitPickList').scrollTop=0;
@@ -1126,9 +1128,7 @@ $('kitForm').onsubmit=e=>{
   skills.push(+$('kitSkill'+i)?.value||null);
  }
  if(kitKind==='weapon'&&t.quality===3&&skills.every(Boolean))return $('kitMessage').textContent='紫色战具只能选择一条特技或特效。';
- const piece={id,stats,skills};
- if(kitDraft?.away){piece.level=+$('kitLevel').value;piece.stars=+$('kitStars').value}
- storeKit(piece,null,kitDraft);
+ storeKit({id,stats,skills},null,kitDraft);
 };
 function training(h,pool=poolState){return pool.training?.[h.id]??{tier:h.byQuality[0].quality,stars:0,points:[0,0,0,0]}}
 function trainedQuality(h,b=training(h)){return h.byQuality.find(q=>q.quality===b.tier)||h.byQuality[0]}
@@ -1144,6 +1144,11 @@ const eyeMap=Object.fromEntries(Object.entries(armyRules.shapes).map(([id,s])=>[
 const eyeNames=['左前','中前','右前','左后','中后','右后'];
 function battleOrder(team){return team.positions||defaultEyes}
 function boardFor(shape){return armyRules.boards[shape||15501]}
+function adjacentStones(used,eye){
+ const near=new Set();
+ for(const [p,sid] of used)if(Math.abs(p%9-eye%9)<=1&&Math.abs(Math.floor(p/9)-Math.floor(eye/9))<=1)near.add(sid);
+ return [...near];
+}
 // positions 是旧版的阵眼排列；只要有人站在阵台上，就以 cells 中的棋盘坐标为准。
 function teamCells(team){
  return team.cells?[...team.cells]:battleOrder(team).map(eye=>boardFor(team.shape).eyes[eye]);
@@ -1487,8 +1492,9 @@ function matchBonds(members,rowOf){
   const present=distinct.filter(h=>rule.ids.includes(h.id));
   if(!present.length)continue;
   const missing=rule.need-present.length;
+  // 有凤来仪的同排要求只限制救援效果，二人同队即激活将缘。
   const rowOk=!rule.sameRow||new Set(present.map(rowOf)).size===1;
-  bonds.push({...rule,present,active:missing<=0&&rowOk,rowOk,missing});
+  bonds.push({...rule,present,active:missing<=0&&(rowOk||rule.id===33042),rowOk,missing});
  }
  return bonds.sort((a,b)=>Number(b.active)-Number(a.active)||a.missing-b.missing||a.id-b.id);
 }
@@ -1587,7 +1593,7 @@ function showBonuses(index,section,draft=null){
  }else if(section==='arm'){
    html=soldierBonusPanel(b);
  }else{
-  const row=r=>`<article class="bondEntry ${r.active?'isOn':''}"><div><strong>${esc(r.name)}</strong><small>${r.present.length}/${r.need} · ${r.active?'已激活':r.missing>0?`还差 ${r.missing} 人`:'需同排'}</small></div><p>${esc(r.desc)}</p><small>已上阵：${names(r.present)}${r.active?'':r.missing>0?`　候选：${names(r.others)}`:'　请在调整站位中安排到同排'}</small></article>`;
+  const row=r=>`<article class="bondEntry ${r.active?'isOn':''}"><div><strong>${esc(r.name)}</strong><small>${r.present.length}/${r.need} · ${r.active?'已激活':r.missing>0?`还差 ${r.missing} 人`:'需同排'}</small></div><p>${esc(r.desc)}</p><small>已上阵：${names(r.present)}${r.missing>0?`　候选：${names(r.others)}`:!r.rowOk?'　当前不同排，需同排才能触发效果。':''}</small></article>`;
   const rest=b.bonds.filter(r=>!r.active);
   html=`<h4>已激活 ${b.active.length} 条将缘</h4>${b.active.map(row).join('')||'<p>当前队伍未激活将缘。</p>'}${rest.length?`<h4>可搭配的将缘 · ${rest.length}</h4>${rest.map(row).join('')}`:''}`;
  }
@@ -2027,18 +2033,21 @@ function pickShape(id){
  selectedStone=null;pickedCell=null;paintLayout();
 }
 $('shapePicker').onclick=e=>{const b=e.target.closest('[data-preview-shape]');if(b)pickShape(+b.dataset.previewShape)};
-function stoneCells(sid,anchor){
+function stoneCells(sid,anchor,board=layoutBoard()){
  const cells=[];
  for(const [dy,dx] of armyRules.pieces[sid].cells){
   const r=Math.floor(anchor/9)+dy,c=anchor%9+dx;
-  if(layoutBoard().matrix[r]?.[c]!=='1')return null;
+  if(board.matrix[r]?.[c]!=='1')return null;
   cells.push(9*r+c);
  }
  return cells;
 }
-function occupiedCells(){
+function occupiedCells(stones=layoutStones,board=layoutBoard()){
  const used=new Map();
- for(const [id,a] of Object.entries(layoutStones))for(const p of stoneCells(id,a)||[])used.set(p,id);
+ for(const [id,a] of Object.entries(stones)){
+  if(!board.stones.includes(+id)||!armyRules.pieces?.[id]||!Number.isInteger(a))continue;
+  for(const p of stoneCells(id,a,board)||[])used.set(p,id);
+ }
  return used;
 }
 function placement(sid,p,used){
@@ -2061,8 +2070,7 @@ function renderStones(board,used){
  }).join('');
  $('stoneDesc').textContent=selectedStone?`${armyRules.pieces[selectedStone].name} · ${armyRules.pieces[selectedStone].description||'按图形放置'}${document.querySelector('#layoutGrid .canPlace')?'':'（没有合适的空位）'}`:'按当前阵型的阵石库预配，阵石按图示形状占格，不能覆盖武将、重叠或占用阵眼。';
  $('stoneBenefits').innerHTML=board.eyes.map((p,eye)=>{
-  const slot=layoutCells.indexOf(p),h=slot>=0?byHero.get(t.members[slot]):null,near=new Set();
-  for(const [k,sid] of used)if(Math.abs(k%9-p%9)<=1&&Math.abs(Math.floor(k/9)-Math.floor(p/9))<=1)near.add(sid);
+  const slot=layoutCells.indexOf(p),h=slot>=0?byHero.get(t.members[slot]):null,near=adjacentStones(used,p);
   return `<div><b>${eyeNames[eyeMap[t.shape||15501][eye]-1]} · ${h?esc(h.name):'空位'}</b><small>${[...near].map(stoneText).join('；')||'周围八格无阵石'}</small></div>`;
  }).join('');
  $('clearStones').disabled=!used.size;
