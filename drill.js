@@ -905,7 +905,13 @@
   // One activation can cause several hits or heals. Keep the same source for all of them.
   function activate(u,index,verb='触发',treasure=u.skills[index]){
    const action=u.actions[index];action.count++;
-   if(index<3)log(`${label(u)} ${verb}【${action.name}】。`,treasure);
+   if(index<3){
+    const text=`${label(u)} ${verb}【${action.name}】。`;
+    if(action===gate?.source){
+     gateEffect(text,treasure);
+     gate.depth=2;
+    }else log(text,treasure);
+   }
    return action;
   }
   function control(u,v,key,duration=1){
@@ -918,17 +924,26 @@
   }
   const rand=()=>((randomState=(Math.imul(randomState,1664525)+1013904223)>>>0)/4294967296);
   const alive=i=>sides[i].filter(x=>x.hp>0),label=x=>(x.side?'敌·':'我·')+x.name;
-  const log=(text,treasure)=>{
+  let gate=null;
+  const log=(text,treasure,depth=0)=>{
    const event=events.at(-1);
+   if(depth)(event.effectLines??={})[event.lines.length]=depth;
+   else if(gate)gate.depth=0;
    // 同名宝物的等级和品质可能不同，按日志行保留触发者的实际配置。
    if(treasure)(event.treasures??={})[event.lines.length]=treasure;
    event.lines.push(text);
   };
   // 子行与来源连续写入；即使目标在对面，也归到施加者的同一组。
   function logEffect(text,treasure){
-   const event=events.at(-1);
-   (event.effectLines??={})[event.lines.length]=true;
-   log(text,treasure);
+   log(text,treasure,gate?.depth||1);
+  }
+  // 反击等独立事件会中断当前分组。继续时保留时间顺序，避免追击挂到对方名下。
+  function gateEffect(text,treasure){
+   if(!gate.depth){
+    log(`${label(gate.owner)} 继续执行【辕门射戟】。`);
+    gate.depth=1;
+   }
+   logEffect(text,treasure);
   }
   const record=()=>{events.at(-1).left=sides.map(a=>a.reduce((s,u)=>s+u.hp,0));events.at(-1).hp=all.map(u=>u.hp)};
   const fmt=n=>Number(n.toFixed(2));
@@ -2046,16 +2061,17 @@
    else activate(u,0);
    const [ally]=sample(list.filter(v=>v!==u&&v.side===u.side&&v.hp&&v.front),1);
    const targets=ally?[u,ally]:[u];
-   const bonuses=linked?[0,2].map(i=>[i,fmt(u.stats[i]*.06)]):[];
+   const bonuses=linked?[0,2].map(i=>[i,fmt(u.stats[i]*.06),u.stats[i]]):[];
    const chance=param(s,0,.04*(s.level||10));
    for(const v of targets){
     const state=statuses.get(v);
     state.assault={until:4,bonuses,chance,rate:param(s,1,.6),pierce:param(s,2,.6),penalty:param(s,3,.08)};
     logEffect(`${label(u)} 为${label(v)}施加【陷阵】效果。`);
    }
-   if(linked)for(const v of list)if(targets.includes(v))for(const [i,delta] of bonuses){
-    v.stats[i]=fmt(v.stats[i]+delta);
-    logEffect(`${label(v)} 的${statNames[i]}提高6%（${Number(v.stats[i].toFixed(1))}），按${label(u)}的${statNames[i]}加成前数值增加 ${delta} 点。`);
+   if(linked)for(const v of list)if(targets.includes(v))for(const [i,delta,base] of bonuses){
+    const before=v.stats[i];
+    v.stats[i]=fmt(before+delta);
+    logEffect(`${label(v)} 的${statNames[i]}增加 ${delta} 点（${before} → ${v.stats[i]}），取${label(u)}加成前${statNames[i]} ${base} × 6%。`);
    }
    logEffect(`【${s.name}】的陷阵持续至第 4 回合结束，普攻阶段和主动阶段行动前按宝物等级表以 ${percent(chance)} 概率追加攻击。`,s);
   }
@@ -2179,11 +2195,15 @@
    }else logEffect('敌方无存活后排，按默认普攻目标试算。');
    if(has(u,'怯战')){logEffect(`${label(u)} 处于怯战，无法普攻及追击。`);return}
    logEffect(`${label(u)} 对${label(v)}发动普通攻击。`);
-   hit(u,v,1+(u.basicBoost||0),false,activate(u,3),true);
-   if(!u.hp||!opponents(u).length)return;
-   const index=u.skills.findIndex(s=>s?.type==='追击');
-   if(index<0){logEffect(`${label(u)} 未携带追击宝物，无法追加追击。`);return}
-   cast(u,u.skills[index],index,true);
+   gate={owner:u,source:activate(u,3),depth:1};
+   try{
+    hit(u,v,1+(u.basicBoost||0),false,gate.source,true);
+    if(!u.hp||!opponents(u).length)return;
+    const index=u.skills.findIndex(s=>s?.type==='追击');
+    if(index<0){gateEffect(`${label(u)} 未携带追击宝物，无法追加追击。`);return}
+    gate.source=u.actions[index];
+    cast(u,u.skills[index],index,true);
+   }finally{gate=null}
   }
   function beforeFirstAction(u){
    if(round===1&&u.id===10319&&u.tactics.includes(12319))gateShot(u);
@@ -2305,7 +2325,7 @@
    const basicDone=damage=>{if(basic){freeBasic(u);if(u.hp)treasureEvent('afterBasic',u,{target:v,damage})}};
    const skillHit=!basic&&!dot&&u.side!==v.side;
    const nested=skillHit&&(source===statuses.get(u).chaos||u.skills[u.actions.indexOf(source)]?.id===11106||((u.bellStats||u.robe)&&source===u.actions[0]));
-   const write=nested?logEffect:log;
+   const write=source===gate?.source?gateEffect:nested?logEffect:log;
    if(!dot&&!basic&&!sure&&v.resist){v.resist--;consumeLayers(statuses.get(v).resists,1);v.resisted++;write(`${label(v)} 抵御了${source.title}`);return}
    if(!dot&&!sure&&rand()<v.dodge+innateDodge(v,u)+(v.cloudLayers||0)*.25){
     v.evaded++;write(`${label(v)} 闪避了${source.title}`);
@@ -3073,8 +3093,9 @@
   const actions=u.actions.map((a,i)=>{
    if(i>3&&!a.count)return '';
    if(i<3&&!u.skills[i]&&!a.count)return '<div class="resultAction empty">空槽</div>';
-   const effect=i<3?treasureEffectText(u.skills[i]):a.desc||actionEffects[a.name]||u.tactics.map(id=>byTactic.get(id)).find(t=>t?.name===a.name)?.effect;
-   return `<div class="resultAction"><div class="resultActionHead">${resultSkill(a.name,effect)}<span>${a.count} 次</span></div>${totals(a)}</div>`;
+   const treasure=i<3;
+   const effect=treasure?treasureEffectText(u.skills[i]):a.desc||actionEffects[a.name]||u.tactics.map(id=>byTactic.get(id)).find(t=>t?.name===a.name)?.effect;
+   return `<div class="resultAction"><div class="resultActionHead${treasure?' resultTreasure':''}">${resultSkill(a.name,effect)}<span>${a.count} 次</span></div>${totals(a)}</div>`;
   }).join('');
    const prep=u.preparedDamage;
    return `<article class="resultCard ${u.side?'foe':'ally'}"><div class="resultHero">${u.face?img(u.face,u.name,'duelFace'):''}<strong>${esc(u.name)}</strong>${u.hp?'':'<b>溃败</b>'}</div>
@@ -3319,11 +3340,16 @@
     const trait=e.traitLines?.[line];
     const icon=trait&&armName[trait.arm]?img('gold'+trait.arm,armName[trait.arm],'readyIcon'):'';
     const source=trait?icon+html.replace(`【${esc(trait.name)}】`,text=>`<button type="button" data-report-trait="${esc(trait.name)}" data-effect="${esc(trait.desc)}">${text}</button>`):linkTreasure(html,e.treasures?.[line]);
-    let effects='';
-    while(line+1<end&&e.effectLines?.[line+1]){
-     line++;effects+=`<span class="combatEffect">${linkTreasure(highlight(e.lines[line]),e.treasures?.[line])}</span>`;
+    function effects(depth){
+     let children='';
+     while(line+1<end&&e.effectLines?.[line+1]===depth){
+      line++;
+      const text=linkTreasure(highlight(e.lines[line]),e.treasures?.[line]);
+      children+=`<span class="combatEffect">${text}${effects(depth+1)}</span>`;
+     }
+     return children;
     }
-    rows+=`<div class="combatLine ${trait?'traitLine ':''}${side}"><span>${source}${effects}</span></div>`;
+    rows+=`<div class="combatLine ${trait?'traitLine ':''}${side}"><span>${source}${effects(1)}</span></div>`;
    }
    return rows;
   }

@@ -264,6 +264,7 @@
 #drill .resultActionHead [data-result-skill]{background:none;border:0;box-shadow:none;border-radius:2px;padding:0;min-height:0;height:auto;color:inherit;font:inherit;text-align:left;cursor:help;text-decoration:underline dotted var(--line);text-underline-offset:3px}
 #drill .resultActionHead [data-result-skill]:is(:hover,:focus-visible){text-decoration-color:currentColor}
 #drill .resultActionHead [data-result-skill]:focus-visible{outline:2px solid var(--army);outline-offset:2px}
+#drill .resultActionHead.resultTreasure{color:#b58a00}
 .resultActionHead>span,.resultMetric>span:last-child{white-space:nowrap;text-align:right}
 .resultAction .resultMetric>span:first-child,.resultAction.empty{color:var(--muted)}
 .resultAction.empty{display:grid;place-items:center}

@@ -450,7 +450,7 @@ async function main(){
    const teams=ctx.test.regularSides(),[gao,lu,diao]=teams[side];
    for(const u of teams.flat())Object.assign(u,{id:8000+u.j,skills:[],tactics:[],hp:50000,max:50000,front:!rear,stats:[150,100,180,100],disarm:8,out:0,guard:0});
    Object.assign(gao,{id:h.id,name:h.name,front,stats:[299.4,150,248.2,175],tactics:linked?[12311]:[],skills:[{name:h.mainSkill.name,type:h.mainSkill.type,desc:lv.description,level:10,params:lv.parameters}]});
-   Object.assign(lu,{name:'吕布',front:!solo,stats:[368.8,120,228.6,230]});
+   Object.assign(lu,{name:'吕布',front:!solo,stats:[359.24,120,228.6,230],traits:[{kind:'mount',name:'威武',desc:'自身最高属性增加6点。'}]});
    Object.assign(diao,{name:'貂蝉',front:false});
    if(earlyLoss){gao.hp=1;const attacker=teams[1-side][0];attacker.disarm=0;attacker.arm=4;attacker.x=gao.x;attacker.y=gao.y+1}
    const r=ctx.test.battle(teams,77),html=ctx.test.report(r,77);
@@ -461,13 +461,19 @@ async function main(){
    const idx=lines.indexOf(p+'高顺 触发战法【形兵之极】。');
    assert(idx>=0&&idx+6<lines.indexOf('【普攻阶段】'));
    assert.deepEqual(lines.slice(idx+1,idx+3),[`${p}高顺 为${p}高顺施加【陷阵】效果。`,`${p}高顺 为${p}吕布施加【陷阵】效果。`]);
-   assert.deepEqual(lines.slice(idx+3,idx+7).map(x=>x.split('，')[0]),[`${p}吕布 的武力提高6%（386.8）`,`${p}吕布 的统率提高6%（243.5）`,`${p}高顺 的武力提高6%（317.4）`,`${p}高顺 的统率提高6%（263.1）`]);
+   assert(r.events[0].lines.includes(`${p}吕布 的武力增加6（365.24）。`));
+   assert.deepEqual(lines.slice(idx+3,idx+7),[
+    `${p}吕布 的武力增加 17.96 点（365.24 → 383.2），取${p}高顺加成前武力 299.4 × 6%。`,
+    `${p}吕布 的统率增加 14.89 点（228.6 → 243.49），取${p}高顺加成前统率 248.2 × 6%。`,
+    `${p}高顺 的武力增加 17.96 点（299.4 → 317.36），取${p}高顺加成前武力 299.4 × 6%。`,
+    `${p}高顺 的统率增加 14.89 点（248.2 → 263.09），取${p}高顺加成前统率 248.2 × 6%。`
+   ]);
    assert.equal(gao.tacticCount,1);assert.equal(gao.actions[0].count,1);
    assert.equal(r.events[4].lines.filter(s=>s.includes('的【陷阵】效果结束')).length,2);
-   assert.deepEqual(gao.stats,[299.4,150,248.2,175]);assert.deepEqual(lu.stats,[368.8,120,228.6,230]);
+   assert.deepEqual(gao.stats,[299.4,150,248.2,175]);assert.deepEqual(lu.stats,[365.24,120,228.6,230]);
    assert(!r.events.slice(5).some(e=>e.lines.some(s=>s.includes('【陷阵】'))));
    const round=html.split('<section data-phase="1">')[1].split('</section>')[0];
-   assert.match(round,/出手顺序[^]*data-report-tactic="12311"[^]*386.8[^]*【普攻阶段】[^]*行动 1/);
+   assert.match(round,/出手顺序[^]*data-report-tactic="12311"[^]*383\.2[^]*【普攻阶段】[^]*行动 1/);
    const back=assault(side,{front:false});assert.equal(back.gao.tacticCount,0);assert(!back.lines.some(s=>s.includes('施加【陷阵】')));
    const alone=assault(side,{solo:true});assert.equal(alone.lines.filter(s=>s.includes('施加【陷阵】')).length,1);
    const plain=assault(side,{linked:false});assert.equal(plain.gao.tacticCount,0);assert.equal(plain.lines.filter(s=>s.includes('施加【陷阵】')).length,2);
@@ -842,7 +848,10 @@ async function main(){
    assert.equal(lu.tacticCount,5);assert.equal(lu.actions.find(a=>a.kind==='tactic').count,4);
    assert.equal(lu.damage,lu.actions.reduce((sum,a)=>sum+a.damage,0));
    assert.equal(result.events.slice(2).some(e=>e.lines.some(s=>s.includes('优先锁定')||s.includes('辕门射戟'))),false);
-   assert.match(ctx.test.report(result,77),/data-report-tactic="12319"[^]*优先锁定[^]*data-report-treasure="虎头湛金枪"/);
+    const round=ctx.test.report(result,77).split('<section data-phase="1">')[1].split('</section>')[0];
+    const row=round.match(/<div class="combatLine (?:ally|foe)"><span>.*?<\/span><\/div>/gs).find(s=>s.includes('data-report-tactic="12319"'));
+    assert.match(row,/优先锁定[^]*发动普通攻击。<\/span><span class="combatEffect">[^]*普攻 → [^]*<\/span><span class="combatEffect">[^]*必定追击，触发<button [^>]*data-report-treasure="虎头湛金枪"[^]*?<\/button>。<span class="combatEffect">[^]*武力暴击率增加[^]*虎头湛金枪 → [^]*<\/span><\/span><\/span><\/div>$/);
+    assert.doesNotMatch(row,/乱军引胜|方向移动/);
    assert.match(gate({armed:false}).first,/未携带追击宝物/);
    assert.match(gate({rear:false}).first,/无存活后排[^]*普攻 → .·关羽/);
    assert.match(gate({weak:true}).first,/普攻 → .·刘备 −1，击溃[^]*虎头湛金枪 → (?![我敌]·刘备)/);
@@ -1632,6 +1641,13 @@ async function main(){
   assert(rendered.includes(`>${action.name}</button><span>${action.count} 次</span></div>${resultRows(action)}`));
  }
  const resultCSS=fs.readFileSync('drill.css','utf8');
+ assert.equal((rendered.match(/class="resultActionHead resultTreasure"/g)||[]).length,2);
+ for(const skill of attacker.skills.slice(0,2)){
+  assert(rendered.includes(`class="resultActionHead resultTreasure"><button type="button" data-result-skill="${skill.name}"`));
+  assert(rendered.includes(`<small>${skill.name}</small>`));
+ }
+ assert(rendered.includes(`class="resultActionHead"><button type="button" data-result-skill="${attacker.actions[3].name}"`));
+ assert.match(resultCSS,/#drill \.resultActionHead\.resultTreasure\{color:#b58a00\}/,'仅战果宝物技能使用金黄色文字，无底色');
  assert.match(resultCSS,/\.resultActionHead\s*\{[^}]*\bcolor:\s*var\(--army\)/,'战果技能默认使用敌我阵营色');
  assert.match(resultCSS,/\.resultActionHead \[data-result-skill\]\s*\{[^}]*\bcolor:\s*inherit/,'带提示的技能沿用标题颜色');
  assert(rendered.includes(`<div class="resultTotal">${resultRows(attacker)}</div>`));
