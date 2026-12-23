@@ -1,4 +1,5 @@
 """Offline checks for AI analysis of sanitized drill results."""
+import io
 import json
 import unittest
 from unittest.mock import patch
@@ -33,6 +34,29 @@ class DrillAnalysis(unittest.TestCase):
         for word in ('Markdown','阵型','技能','战法','加点','换队','点数上限'):
             self.assertIn(word, captured['rules'])
         self.assertEqual(captured['limit'], 3000)
+
+    def test_stream_only_responses_without_browser_callback(self):
+        config=('https://example.invalid/v1/responses','test-model',None,'')
+        events=(
+            'data: {"type":"response.output_text.delta","delta":"战报"}\n\n'
+            'data: {"type":"response.output_text.delta","delta":"分析"}\n\n'
+            'data: {"type":"response.output_text.done","text":"战报分析"}\n\n'
+            'data: {"type":"response.completed","response":{"status":"completed"}}\n\n'
+        )
+        with patch.object(team_ai.urllib.request,'build_opener') as opener:
+            send=opener.return_value.open
+            send.side_effect=[io.BytesIO(events.encode()), io.BytesIO(b'{"output_text":"OK"}'),
+                              io.BytesIO(events.split('data: {"type":"response.completed"')[0].encode())]
+            result=team_ai.analyze_drill(config,self.report(),None)
+            self.assertEqual(result,{'answer':'战报分析'})
+            self.assertIn('测试成功',team_ai.run(config,None,None)['message'])
+            with self.assertRaisesRegex(Problem,'提前断开'):
+                team_ai.analyze_drill(config,self.report(),None)
+            for call in send.call_args_list:
+                req=call.args[0]
+                self.assertEqual(req.full_url,config[0])
+                self.assertIs(json.loads(req.data)['stream'],True)
+                self.assertIn('text/event-stream',req.get_header('Accept'))
 
     def test_personal_options_and_switch_trigger(self):
         pool={'heroes':{'1':40,'2':40,'3':40},'items':{'11':2},'training':{},'equipment':{'2':[11,None]},

@@ -172,7 +172,55 @@ async function main(){
   assert.equal(gao.recruit,.025);assert.equal(hero.physGuard,0);assert.equal(sides[0][0].out,0);
   assert.deepEqual(Array.from(third.stats),[179.6,317.5,177.3,120]);
   assert.equal(first.lines.filter(l=>l.includes('【将威】')).length,2);
-  assert.ok(first.lines.some(l=>l.includes('当前区域地形判断失败')));
+  assert.ok(first.lines.some(l=>l.includes('未指定战场地形')&&l.includes('高原')));
+  const selectTerrain=value=>$('drill').onchange({target:{id:'drillTerrain',value}});
+  selectTerrain('高原');
+  const highland=ctx.test.relayMatch();
+  assert.equal(highland.terrain,'高原');
+  selectTerrain('平原');
+  const replay=ctx.test.runRelay(highland,77).logs[0].result;
+  assert.equal(replay.terrain,'高原');assert.match(ctx.test.report(replay,77),/地形 高原/);
+  assert.equal(replay.all.find(u=>u.side&&u.j===0).traitActions.find(t=>t.name==='云奔').status,'已生效');
+  const mismatch=ctx.test.battle(fresh(),77);
+  assert(mismatch.events[0].lines.some(s=>s.includes('当前为平原，需要高原')));
+  selectTerrain('');
+  const mount=id=>({id,kind:'mount',...ctx.heroGear.skills[id]});
+  for(const [i,terrain] of ['平原','高原','山地','山谷'].entries()){
+   const armies=fresh();
+   for(const side of armies){
+    side[0].traits=[mount(310011+i),mount(310511+i),mount(310511+i)];
+    side[1].traits=[mount(310011+i),mount(310511+i)];
+    side[2].traits=[{...mount(310511+i),locked:true}];
+   }
+   ctx.test.battle(armies,77,terrain);
+   for(const side of armies){
+    const teamRate=i?.03:.015,selfRate=i?.03:.02;
+    assert.equal(side.flatMap(u=>u.traitActions).filter(t=>t.status==='未叠加').length,2);
+    assert.equal(side[2].traitActions[0].status,'未解锁');
+    for(const [slot,u] of side.entries())for(const key of ['physGuard','magicGuard'])assert.equal(u[key],teamRate+(slot<2?selfRate:0));
+   }
+  }
+  const terrainDuel=(terrain,troop=2000,skills=[mount(310512)],distance=1)=>{
+   const pair=fresh().map(side=>side.slice(0,1));
+   for(const [u] of pair)Object.assign(u,{traits:[],troop:1000,arm:1,x:0,y:0,disarm:0});
+   Object.assign(pair[0][0],{name:'吕布',troop,arm:Math.floor(troop/1000),traits:skills,y:distance});
+   return ctx.test.battle(pair,77,terrain);
+  };
+  const damage=r=>Number(r.events[1].lines.find(l=>l.includes('普攻 → 我·吕布 −')).match(/−(\d+)/)[1]);
+  const plain=terrainDuel('平原'),high=terrainDuel('高原');
+  assert(high.events[0].lines.includes('我·吕布 的【云奔】效果已施加。'));
+  assert.equal(high.all[0].physGuard,.03);assert.equal(high.all[0].magicGuard,.03);
+  assert.equal(plain.all[0].physGuard,0);assert(Math.abs(damage(plain)*.97-damage(high))<=1);
+  assert.equal(terrainDuel('沼泽',3005,[]).all[0].magicGuard,.12);
+  assert.equal(terrainDuel('河流',3004,[]).all[0].physGuard,.05);
+  const river=terrainDuel('河流',1003,[]).all[0];assert.equal(river.out,.025);assert.equal(river.physGuard,.025);
+  assert.equal(terrainDuel('山地',1002,[]).all[0].magicBoost,.10);
+  assert.equal(terrainDuel('山谷',3003,[]).all[0].healingTaken,.10);
+  assert(terrainDuel('山谷',1001,[]).all[0].reflection.damage>0);
+  assert.equal(terrainDuel('山地',4003,[]).all[0].actions.find(a=>a.name==='山岳猎手').count,1);
+  assert(terrainDuel('高原',4001,[],8).events[1].lines.some(s=>s.includes('我·吕布 · 普攻 →')));
+  assert(!terrainDuel('平原',4001,[],8).events[1].lines.some(s=>s.includes('我·吕布 · 普攻 →')));
+  console.log('PASS: 地形切换、接战快照、双侧免伤与兵种，吕布首击承伤（平原 / 高原）',damage(plain),damage(high));
   const raid=gao.traitActions.find(x=>x.name==='踏营');
   assert.equal(raid.count,2);assert(raid.damage>0);assert.equal(raid.damage,gao.damage);
   assert.deepEqual(Array.from(result.events,e=>e.lines.some(l=>l.includes('【踏营】触发'))),[false,false,true,false,false,true,false,false,false]);
@@ -482,6 +530,30 @@ async function main(){
    assert(r.events.some(e=>e.lines.some(s=>s.includes('60% 的统率'))));
    for(const u of r.all)assert.equal(u.damage,u.actions.reduce((sum,a)=>sum+a.damage,0));
   }
+  // 不携带形兵之极：攒鳞甲单独生效，后排陷阵目标不应覆盖原普攻目标。
+  function assaultContact(side,seed){
+   const teams=ctx.test.regularSides();
+   teams[side].length=1;teams[1-side].length=2;
+   const [gao]=teams[side],[sun,huang]=teams[1-side];
+   for(const u of teams.flat())Object.assign(u,{id:8000+u.j,hp:9400,max:9400,x:0,front:true,arm:1,troop:1000,stats:[150,150,180,100],traits:[],skills:[],tactics:[],out:0,guard:0});
+   Object.assign(gao,{id:h.id,name:h.name,arm:2,troop:2000,hp:7300,y:1,stats:[300,150,180,260],traits:[{kind:'weapon',name:'攫搏',desc:'自身兵力招降增加3%。'}],skills:[{name:h.mainSkill.name,type:h.mainSkill.type,level:10,params:lv.parameters,desc:lv.description}]});
+   Object.assign(sun,{name:'孙策',y:5,hp:9070});
+   Object.assign(huang,{name:'黄忠',y:6,front:false,out:.06,hp:5402});
+   const r=ctx.test.battle(teams,seed),lines=r.events[1].lines;
+   const part=n=>lines.slice(lines.findIndex(s=>s.startsWith('行动 '+n)),lines.findIndex(s=>s.startsWith(n===3?'主动阶段':'行动 '+(n+1)))).join(' ');
+   return {r,gao,second:part(2),third:part(3)};
+  }
+  for(const side of [0,1]){
+   const {r,gao,second,third}=assaultContact(side,19);
+   assert.equal(gao.tacticCount,0);assert.equal(gao.actions[0].count,1);
+   assert.match(second,/高顺 触发【陷阵】.*黄忠发动武力攻击.*黄忠 前排判断失败.*陷阵 → .·黄忠 −\d+.*兵力招降恢复兵力.*黄忠 的增伤减少8%（-2%）.*高顺 朝.·孙策方向移动.*孙策发起【冲锋】.*【反制】成功/);
+   assert.match(third,/高顺 触发【陷阵】/);
+   const rows=ctx.test.report(r,19).match(/<div class="combatLine (?:ally|foe)"><span>.*?<\/span><\/div>/gs);
+   const row=rows.find(s=>s.includes('触发【陷阵】')&&s.includes('黄忠')&&s.includes('增伤减少'));
+   assert.match(row,/触发【陷阵】[^]*class="combatEffect"[^]*发动武力攻击[^]*前排判断失败[^]*class="combatEffect"[^]*陷阵 → [^]*兵力招降恢复兵力[^]*增伤减少/);
+   assert.doesNotMatch(row,/方向移动|发起【冲锋】/);
+   assert.equal(gao.damage,gao.actions.reduce((sum,a)=>sum+a.damage,0));
+  }
   console.log('PASS: 高顺首回合陷阵、形兵之极、普攻边界、前后排及到期');
  }
  {
@@ -771,6 +843,35 @@ async function main(){
  assert(!opening.includes('combatLine bondReady ally'));
  console.log('PASS: active bonds, same row, duplicate IDs and independent sides');
  {
+  // 从实际阵位生成坐标，避免手工指定间距掩盖接敌问题。
+  function formationContact(side,column,back=false,fast=true){
+   const teams=ctx.test.regularSides();
+   const rider=teams[side][0],target=teams[1-side][column];
+   const pair=teams.map((t,i)=>[i===side?rider:target]);
+   for(const u of [rider,target])Object.assign(u,{skills:[],traits:[],tactics:[],guard:0,out:0,stats:[120,120,180,100]});
+   Object.assign(rider,{name:'貂蝉',arm:2,troop:2000,hp:9400,max:9400});rider.stats[3]=fast?250:40;
+   Object.assign(target,{name:'诸葛亮',arm:1,troop:1000,hp:8232,max:8232});
+   if(back){rider.front=false;rider.y+=side?1:-1}
+   const lines=Array.from(ctx.test.battle(pair,77).events[1].lines);
+   const actions=[1,2,3].map(n=>lines.slice(lines.findIndex(s=>s.startsWith('行动 '+n)),lines.findIndex(s=>s.startsWith(n===3?'主动阶段':'行动 '+(n+1)))).join(' '));
+   assert.equal(rider.actions[5].count,1);assert.equal(target.actions[6].count,1);
+   return actions;
+  }
+  for(const side of [0,1]){
+   const aligned=formationContact(side,0);
+   assert.match(aligned[0],/距离 4 → 3 格.*距离 3 → 2 格/);
+   assert.match(aligned[1],/貂蝉 朝.·诸葛亮方向移动.*距离 2 → 1 格.*发起【冲锋】.*【反制】成功.*损失兵力536（剩余 8864）.*貂蝉 对.·诸葛亮发动普通攻击/);
+   for(const actions of [formationContact(side,1),formationContact(side,0,true)]){
+    assert.match(actions[1],/诸葛亮 朝.·貂蝉方向移动.*貂蝉 对.·诸葛亮发起【冲锋】.*【反制】成功/);
+    assert(!actions[1].includes('貂蝉 · 普攻 →'));
+    assert.equal(actions[2].split('貂蝉 · 普攻 →').length,2);
+   }
+   const slow=formationContact(side,0,false,false);
+   assert.match(slow[1],/诸葛亮 朝.·貂蝉方向移动.*发起【冲锋】.*【反制】成功.*貂蝉 · 普攻 →/);
+   assert.equal(slow[1].split('貂蝉 · 普攻 →').length,2);
+   const far=formationContact(side,2);
+   assert(!far[1].includes('发起【冲锋】'));assert(far[2].includes('发起【冲锋】'));
+  }
   function contact(side,{gap=4,arm=1,hp=9400,targetHP=8232,disarm=0,shield=0}={}){
    const teams=ctx.test.regularSides().map(t=>t.slice(0,1));
    const rider=teams[side][0],target=teams[1-side][0];
@@ -791,6 +892,9 @@ async function main(){
    assert.equal(target.actions[6].count,1);assert.equal(target.actions[6].damage,536);
    assert.equal(r.events.flatMap(e=>e.lines).filter(l=>l.includes('发起【冲锋】')).length,1);
    assert.match(html,/发起【冲锋】[^]*?【反制】成功[^]*?损失兵力<mark>536<\/mark>（剩余 <mark>8864<\/mark>）/);
+   assert.match(html,/发动普通攻击。<span class="combatEffect"><b class="(?:ally|foe)">[我敌]·貂蝉<\/b> · 普攻 → [^]*?诸葛亮<\/b> [^]*?剩余 <mark>\d+<\/mark>）<\/span><\/span><\/div>/);
+   const nextBasic=lines.findIndex((s,i)=>i>action(3)&&s.includes('貂蝉 · 普攻 →'));
+   assert(nextBasic>0);assert.equal(r.events[1].effectLines[nextBasic],undefined);
    const unopposed=contact(side,{arm:3,gap:2});
    assert.equal(unopposed.rider.actions[5].damage,282);assert.equal(unopposed.target.actions[6].count,0);
    assert(!unopposed.lines.join('').includes('【反制】'));
@@ -850,7 +954,7 @@ async function main(){
    assert.equal(result.events.slice(2).some(e=>e.lines.some(s=>s.includes('优先锁定')||s.includes('辕门射戟'))),false);
     const round=ctx.test.report(result,77).split('<section data-phase="1">')[1].split('</section>')[0];
     const row=round.match(/<div class="combatLine (?:ally|foe)"><span>.*?<\/span><\/div>/gs).find(s=>s.includes('data-report-tactic="12319"'));
-    assert.match(row,/优先锁定[^]*发动普通攻击。<\/span><span class="combatEffect">[^]*普攻 → [^]*<\/span><span class="combatEffect">[^]*必定追击，触发<button [^>]*data-report-treasure="虎头湛金枪"[^]*?<\/button>。<span class="combatEffect">[^]*武力暴击率增加[^]*虎头湛金枪 → [^]*<\/span><\/span><\/span><\/div>$/);
+    assert.match(row,/优先锁定[^]*发动普通攻击。<span class="combatEffect">[^]*普攻 → [^]*<\/span><\/span><span class="combatEffect">[^]*必定追击，触发<button [^>]*data-report-treasure="虎头湛金枪"[^]*?<\/button>。<span class="combatEffect">[^]*武力暴击率增加[^]*虎头湛金枪 → [^]*<\/span><\/span><\/span><\/div>$/);
     assert.doesNotMatch(row,/乱军引胜|方向移动/);
    assert.match(gate({armed:false}).first,/未携带追击宝物/);
    assert.match(gate({rear:false}).first,/无存活后排[^]*普攻 → .·关羽/);

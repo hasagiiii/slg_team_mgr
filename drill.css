@@ -88,6 +88,9 @@
 #drillAIBox[open]{display:flex;flex-direction:column}
 #drillAIBox>.top{display:flex;align-items:center;justify-content:space-between;padding:14px 22px;background:#234b43;color:#fff8e6;flex:none}
 #drillAIBox .top h3{margin:0;font-size:19px;color:inherit}
+#drillAIBox #drillAIClose{color:#183f36;background:#fff8e6;border-color:#fff8e6;font-weight:600}
+#drillAIBox #drillAIClose:hover{background:#f5e4b7;border-color:#f5e4b7}
+#drillAIBox #drillAIClose:focus-visible{outline:2px solid #ffdf80;outline-offset:3px}
 #drillAIStatus{margin:0;padding:10px 22px;color:var(--muted);font-size:13px;background:#eeeadd;white-space:pre-wrap;overflow-wrap:anywhere;max-height:25dvh;overflow:auto}
 .drillAIAnswer{padding:20px 26px 28px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;color:#302e27;font-size:15px;line-height:1.8;min-height:0}
 .drillAIAnswer:empty{display:none}.drillAIAnswer:not(:has(*)){white-space:pre-wrap}
@@ -264,6 +267,10 @@
 #drill .resultActionHead [data-result-skill]{background:none;border:0;box-shadow:none;border-radius:2px;padding:0;min-height:0;height:auto;color:inherit;font:inherit;text-align:left;cursor:help;text-decoration:underline dotted var(--line);text-underline-offset:3px}
 #drill .resultActionHead [data-result-skill]:is(:hover,:focus-visible){text-decoration-color:currentColor}
 #drill .resultActionHead [data-result-skill]:focus-visible{outline:2px solid var(--army);outline-offset:2px}
+#drill .drillStart{display:flex;align-items:center;gap:10px;margin-left:auto;max-width:100%}
+#drill .drillStart .drillTerrain{flex:none;white-space:nowrap;font-weight:600;color:var(--accent)}
+#drill .drillStart button{white-space:nowrap;width:auto}
+#drill .drillTerrain select{min-width:96px}
 #drill .resultActionHead.resultTreasure{color:#b58a00}
 .resultActionHead>span,.resultMetric>span:last-child{white-space:nowrap;text-align:right}
 .resultAction .resultMetric>span:first-child,.resultAction.empty{color:var(--muted)}

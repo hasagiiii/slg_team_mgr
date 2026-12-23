@@ -301,16 +301,15 @@ def read_response(reply,emit):
 
 def ask(config,instructions,prompt,limit,protect,emit=None):
     url,model,encrypted,effort=config
-    headers={**CLIENT_HEADERS,'Content-Type':'application/json'}
+    # 上游 Responses 线路可能只接受流式请求；emit 仅决定是否向前端转发片段。
+    headers={**CLIENT_HEADERS,'Content-Type':'application/json','Accept':'text/event-stream, application/json'}
     if encrypted:headers['Authorization']='Bearer '+protect(bytes(encrypted),False).decode()
-    body={'model':model,'store':False,'stream':bool(emit),'instructions':instructions,
+    body={'model':model,'store':False,'stream':True,'instructions':instructions,
           'input':prompt,'max_output_tokens':limit}
     if effort:
         body['reasoning']={'effort':effort}
         body['max_output_tokens']+=dict(none=0,minimal=256,low=512,medium=1536,high=3072,xhigh=6144)[effort]
-    if emit:
-        headers['Accept']='text/event-stream, application/json'
-        if effort!='none':body.setdefault('reasoning',{})['summary']='auto'
+    if emit and effort!='none':body.setdefault('reasoning',{})['summary']='auto'
     def request_for_body():return urllib.request.Request(url,json.dumps(body,ensure_ascii=False).encode(),headers)
     try:
         opener=urllib.request.build_opener(NoRedirect())
