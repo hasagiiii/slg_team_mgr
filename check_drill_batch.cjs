@@ -51,7 +51,7 @@ ctx.fetch=async(url,options)=>{
  else assert.equal(action,'list');
  return {ok:true,json:async()=>({savedFoes:structuredClone(database)})};
 };
-const code=fs.readFileSync(process.argv[2]||'drill.js','utf8');
+const code=fs.readFileSync((require.main===module&&process.argv[2])||'drill.js','utf8');
 new vm.Script(code);
 const end=code.lastIndexOf('})();');assert.ok(end>0);
 vm.runInNewContext(code.slice(0,end)+`globalThis.test={analysisMarkdown,analysisBattle,analysisRelay,analysisBatch,state,battle,report,batchSeeds,regularSides,comparisonMatches,relayMatch,runRelay,relayWing,decks,switchMember,restoreEnemy,setBattle(fn){battle=fn},set(c){comparison=c},getRows:()=>captured};const captured=[];const renderBatch=batchSummary;batchSummary=(m,rows)=>{captured.push(structuredClone(rows));return renderBatch(m,rows)};`+code.slice(end),ctx);
@@ -510,22 +510,36 @@ async function main(){
    assert(idx>=0&&idx+6<lines.indexOf('【普攻阶段】'));
    assert.deepEqual(lines.slice(idx+1,idx+3),[`${p}高顺 为${p}高顺施加【陷阵】效果。`,`${p}高顺 为${p}吕布施加【陷阵】效果。`]);
    assert(r.events[0].lines.includes(`${p}吕布 的武力增加6（365.24）。`));
+   const actor=p+'吕布',opening=r.events[0],first=r.events[1];
+   const power=(e,part)=>e.frames[e.lines.findIndex(l=>l.includes(actor)&&l.includes(part))][actor].values[4];
+   assert.equal(power(opening,'【威武】效果已施加'),359.24);
+   assert.equal(power(opening,'武力增加6'),365.24);
+   assert.equal(first.startFrame[actor].values[4],365.24);
+   assert.equal(first.frames[idx+2][actor].values[4],365.24);
+   assert.equal(first.frames[idx+3][actor].values[4],387.15);
+   assert.equal(first.frames[idx+3][actor].values[6],228.6);
+   assert.equal(first.frames[idx+4][actor].values[6],242.32);
+   assert.equal(first.frames[idx+1][p+'高顺'].values[4],299.4);
+   assert.equal(r.events[4].endFrame[actor].values[4],365.24);
+   assert(html.includes(`data-report-actor="${actor}" data-moment="第 1 回合 · 开始" data-values="${first.frames[idx+3][actor].values.join(',')}"`));
    assert.deepEqual(lines.slice(idx+3,idx+7),[
-    `${p}吕布 的武力增加 17.96 点（365.24 → 383.2），取${p}高顺加成前武力 299.4 × 6%。`,
-    `${p}吕布 的统率增加 14.89 点（228.6 → 243.49），取${p}高顺加成前统率 248.2 × 6%。`,
-    `${p}高顺 的武力增加 17.96 点（299.4 → 317.36），取${p}高顺加成前武力 299.4 × 6%。`,
-    `${p}高顺 的统率增加 14.89 点（248.2 → 263.09），取${p}高顺加成前统率 248.2 × 6%。`
+    `${p}吕布 的武力增加 21.91 点（365.24 → 387.15），按自身武力 365.24 × 6% 试算。`,
+    `${p}吕布 的统率增加 13.72 点（228.6 → 242.32），按自身统率 228.6 × 6% 试算。`,
+    `${p}高顺 的武力增加 17.96 点（299.4 → 317.36），按自身武力 299.4 × 6% 试算。`,
+    `${p}高顺 的统率增加 14.89 点（248.2 → 263.09），按自身统率 248.2 × 6% 试算。`
    ]);
    assert.equal(gao.tacticCount,1);assert.equal(gao.actions[0].count,1);
    assert.equal(r.events[4].lines.filter(s=>s.includes('的【陷阵】效果结束')).length,2);
    assert.deepEqual(gao.stats,[299.4,150,248.2,175]);assert.deepEqual(lu.stats,[365.24,120,228.6,230]);
    assert(!r.events.slice(5).some(e=>e.lines.some(s=>s.includes('【陷阵】'))));
    const round=html.split('<section data-phase="1">')[1].split('</section>')[0];
-   assert.match(round,/出手顺序[^]*data-report-tactic="12311"[^]*383\.2[^]*【普攻阶段】[^]*行动 1/);
+   assert.match(round,/出手顺序[^]*data-report-tactic="12311"[^]*387\.15[^]*【普攻阶段】[^]*行动 1/);
    const back=assault(side,{front:false});assert.equal(back.gao.tacticCount,0);assert(!back.lines.some(s=>s.includes('施加【陷阵】')));
    const alone=assault(side,{solo:true});assert.equal(alone.lines.filter(s=>s.includes('施加【陷阵】')).length,1);
    const plain=assault(side,{linked:false});assert.equal(plain.gao.tacticCount,0);assert.equal(plain.lines.filter(s=>s.includes('施加【陷阵】')).length,2);
-   const lost=assault(side,{earlyLoss:true});assert.equal(lost.gao.hp,0);assert(lost.r.events[4].lines.some(s=>s.includes('吕布 的【陷阵】效果结束')));
+   const lost=assault(side,{earlyLoss:true});assert.equal(lost.gao.hp,0);
+   assert(lost.r.events.slice(1,3).some(e=>e.lines.some(s=>s.includes('吕布 的【陷阵】效果结束'))));
+   assert.equal(lost.r.events[2].endFrame[actor].values[4],365.24);
    const rear=assault(side,{rear:true});assert(rear.r.events.some(e=>e.lines.some(s=>s.includes('增伤减少8%'))));
    assert(r.events.some(e=>e.lines.some(s=>s.includes('60% 的统率'))));
    for(const u of r.all)assert.equal(u.damage,u.actions.reduce((sum,a)=>sum+a.damage,0));
@@ -544,11 +558,12 @@ async function main(){
    return {r,gao,second:part(2),third:part(3)};
   }
   for(const side of [0,1]){
-   const {r,gao,second,third}=assaultContact(side,19);
+   // 移除每击独立浮动后，覆盖前排、后排和第三次行动的连续触发。
+   const seed=65,{r,gao,second,third}=assaultContact(side,seed);
    assert.equal(gao.tacticCount,0);assert.equal(gao.actions[0].count,1);
    assert.match(second,/高顺 触发【陷阵】.*黄忠发动武力攻击.*黄忠 前排判断失败.*陷阵 → .·黄忠 −\d+.*兵力招降恢复兵力.*黄忠 的增伤减少8%（-2%）.*高顺 朝.·孙策方向移动.*孙策发起【冲锋】.*【反制】成功/);
    assert.match(third,/高顺 触发【陷阵】/);
-   const rows=ctx.test.report(r,19).match(/<div class="combatLine (?:ally|foe)"><span>.*?<\/span><\/div>/gs);
+   const rows=ctx.test.report(r,seed).match(/<div class="combatLine (?:ally|foe)"><span>.*?<\/span><\/div>/gs);
    const row=rows.find(s=>s.includes('触发【陷阵】')&&s.includes('黄忠')&&s.includes('增伤减少'));
    assert.match(row,/触发【陷阵】[^]*class="combatEffect"[^]*发动武力攻击[^]*前排判断失败[^]*class="combatEffect"[^]*陷阵 → [^]*兵力招降恢复兵力[^]*增伤减少/);
    assert.doesNotMatch(row,/方向移动|发起【冲锋】/);
@@ -570,9 +585,10 @@ async function main(){
    assert.ok(lines.includes(prefix+'郭嘉 的智力增伤增加2%（2%）。'));
    assert.ok(lines.includes(targets[1]+' 获得效果：自带宝物造成的伤害提高6.5%。'));
    assert.ok(lines.includes(targets[0]+' 的统率增加77.75（257.75）。'));
-   assert.ok(lines.some(l=>l.includes('235.6 × 33%')&&l.includes('续命未试算')));
+   assert.ok(lines.some(l=>l.includes('235.6 × 33%')&&l.includes('满级续命')));
+   assert.match(result.events[3].lines.join(''),/观星知命.*获得【续命】/);
    const passive=ctx.test.report(result,77).split('<section data-phase="0">')[1].split('</section>')[0];
-   const preparations=Array.from(passive.matchAll(/class="combatLine troopReady (ally|foe)"[^>]*><span>.*?<b>【(.*?)】<\/b><span>【(.*?)】/g),m=>[m[1],m[2],m[3]]);
+   const preparations=Array.from(passive.matchAll(/class="combatLine troopReady (ally|foe)"[^>]*><span>.*?<b [^>]*data-report-actor="[^"]+"[^>]*>【(.*?)】<\/b><span>【(.*?)】/g),m=>[m[1],m[2],m[3]]);
    assert.deepEqual(preparations,Array.from(e.initiative,u=>[u.side?'foe':'ally',u.name,u.arm===1?'反制':'冲锋']));
    const rows=passive.match(/<div class="combatLine (?:ally|foe)"><span>.*?<\/span><\/div>/gs);
    for(const id of [12002,14006,14502,14014,13105]){
@@ -703,6 +719,9 @@ async function main(){
   assert.ok(Math.abs(jiao.out-.01)<1e-9);assert.equal(bao.out,0);assert.equal(liang.out,-.015);
   assert.ok(e.lines.includes('我·张角 的增伤减少1.5%（2.5%）。'));
   assert.ok(e.lines.includes('我·张角 的增伤减少1.5%（1%）。'));
+  const reductions=e.frames.filter((f,i)=>e.lines[i].startsWith('我·张角 的增伤减少'));
+  assert.equal(e.startFrame['我·张角'].values[8],4);
+  assert.deepEqual(Array.from(reductions,f=>f['我·张角'].values[8]),[2.5,1]);
   assert.ok(e.lines.includes('我·张梁 的增伤减少1.5%（-1.5%）。'));
   assert.ok(e.lines.includes('敌·张辽 的暴击伤害增加4.5%（4.5%）。'));
   assert.deepEqual([xiahou.out,liao.out,cao.out],[0,.02,0]);
@@ -711,7 +730,7 @@ async function main(){
   assert.deepEqual(ctx.test.battle(structuredClone(sides),12345).events[0].lines,e.lines);
   const html=ctx.test.report(result,12345).split('<section data-phase="0">')[1].split('</section>')[0];
   const rows=html.match(/<div class="combatLine foe"><span>.*?<\/span><\/div>/gs);
-  assert.equal(rows.filter(s=>s.includes('形圆不败')&&s.includes('<span class="combatEffect"><b class="ally">我·张角</b>')).length,2);
+  assert.equal(rows.filter(s=>s.includes('形圆不败')&&s.includes('<span class="combatEffect"><b class="ally" tabindex="0" data-report-actor="我·张角"')).length,2);
   const guardRow=rows.find(s=>s.includes('以战养战'));
   for(const stat of ['武力','智力'])assert.ok(guardRow.includes(`我·${hit[0].name}</b> 的${stat}免伤减少<mark>6.5%</mark>（<mark>-6.5%</mark>）`));
   sides[1].forEach(u=>u.tactics=[]);sides[0][0].tactics=[14537,14058,14052];
@@ -797,7 +816,7 @@ async function main(){
   assert.equal(b.stats[2],160);assert.equal(b.activeBoost,.33);
   const rows=html.match(/<div class="combatLine (?:ally|foe)"><span>.*?<\/span><\/div>/gs);
   assert.ok(rows.some(s=>s.includes('遗计定辽')&&s.includes('统率减少<mark>20</mark>（<mark>160</mark>）')));
-  assert.ok(rows.some(s=>s.includes('combatLine ally')&&s.includes('测试宝物')&&s.includes('<span class="combatEffect"><b class="foe">')&&s.includes('增伤减少<mark>7.6%</mark>')));
+  assert.ok(rows.some(s=>s.includes('combatLine ally')&&s.includes('测试宝物')&&s.includes('<span class="combatEffect"><b class="foe" tabindex="0" data-report-actor=')&&s.includes('增伤减少<mark>7.6%</mark>')));
   console.log('PASS: negative stats and opposing targets stay under their source');
  }
  const activeBonds=(ids,rows=[])=>ctx.matchBonds(ids.map((id,i)=>({id,row:rows[i]})),u=>u.row).filter(b=>b.active).map(b=>b.name);
@@ -889,10 +908,14 @@ async function main(){
    assert(!lines.slice(action(1),action(2)).join('').includes('【冲锋】'));
    assert.match(second,/貂蝉 朝.·诸葛亮方向移动。.*貂蝉 对.·诸葛亮发起【冲锋】（距离 2 → 1 格）。.*诸葛亮 对.·貂蝉【反制】成功.*貂蝉 损失兵力536（剩余 8864）。.*貂蝉 对.·诸葛亮发动普通攻击。.*普攻 → .·诸葛亮 −\d+（剩余 \d+）/);
    assert.equal(rider.actions[5].count,1);assert.equal(rider.actions[5].damage,0);
+   const names=side?['敌·貂蝉','我·诸葛亮']:['我·貂蝉','敌·诸葛亮'];
+   const strike=lines.findIndex(line=>line.includes('貂蝉 · 普攻 →'));
+   assert.equal(r.events[1].frames[strike][names[0]].values[0],8864);
+   assert.equal(r.events[1].frames[strike][names[1]].values[0],+lines[strike].match(/剩余 (\d+)/)[1]);
    assert.equal(target.actions[6].count,1);assert.equal(target.actions[6].damage,536);
    assert.equal(r.events.flatMap(e=>e.lines).filter(l=>l.includes('发起【冲锋】')).length,1);
    assert.match(html,/发起【冲锋】[^]*?【反制】成功[^]*?损失兵力<mark>536<\/mark>（剩余 <mark>8864<\/mark>）/);
-   assert.match(html,/发动普通攻击。<span class="combatEffect"><b class="(?:ally|foe)">[我敌]·貂蝉<\/b> · 普攻 → [^]*?诸葛亮<\/b> [^]*?剩余 <mark>\d+<\/mark>）<\/span><\/span><\/div>/);
+   assert.match(html,/发动普通攻击。<span class="combatEffect"><b class="(?:ally|foe)" [^>]*>[我敌]·貂蝉<\/b> · 普攻 → [^]*?诸葛亮<\/b> [^]*?剩余 <mark>\d+<\/mark>）<\/span><\/span><\/div>/);
    const nextBasic=lines.findIndex((s,i)=>i>action(3)&&s.includes('貂蝉 · 普攻 →'));
    assert(nextBasic>0);assert.equal(r.events[1].effectLines[nextBasic],undefined);
    const unopposed=contact(side,{arm:3,gap:2});
@@ -951,7 +974,8 @@ async function main(){
    assert.equal(lu.actions[1].count,1);assert.equal(lu.actions[2].count,0);assert.equal(lu.physCrit,0);
    assert.equal(lu.tacticCount,5);assert.equal(lu.actions.find(a=>a.kind==='tactic').count,4);
    assert.equal(lu.damage,lu.actions.reduce((sum,a)=>sum+a.damage,0));
-   assert.equal(result.events.slice(2).some(e=>e.lines.some(s=>s.includes('优先锁定')||s.includes('辕门射戟'))),false);
+   assert.equal(result.events.slice(2).some(e=>e.lines.some(s=>s.includes('施加【优先锁定】')||s.includes('辕门射戟'))),false);
+   assert.equal(result.events[2].lines.filter(s=>s.includes('优先锁定效果已失效')).length,1);
     const round=ctx.test.report(result,77).split('<section data-phase="1">')[1].split('</section>')[0];
     const row=round.match(/<div class="combatLine (?:ally|foe)"><span>.*?<\/span><\/div>/gs).find(s=>s.includes('data-report-tactic="12319"'));
     assert.match(row,/优先锁定[^]*发动普通攻击。<span class="combatEffect">[^]*普攻 → [^]*<\/span><\/span><span class="combatEffect">[^]*必定追击，触发<button [^>]*data-report-treasure="虎头湛金枪"[^]*?<\/button>。<span class="combatEffect">[^]*武力暴击率增加[^]*虎头湛金枪 → [^]*<\/span><\/span><\/span><\/div>$/);
@@ -999,7 +1023,8 @@ async function main(){
     const low=robeRun(()=>{},1);assert(low.lu.actions[0].count>0&&low.lu.actions[0].count<low.lu.robe.checks);
     assert(low.lines.some(s=>s.includes('25% 概率')&&s.includes('22%')));
     const skipped=robeRun(u=>{u.skills[1]={name:'测试',chance:100,type:'主动',desc:'1次智力攻击（伤害率10%）'};u.disarm=0;u.tactics=[14023]});
-    assert.equal(skipped.lu.robe.checks,0);assert.equal(skipped.lu.actions[0].count,0);
+    assert.equal(skipped.lu.robe.checks,skipped.lu.actions[3].count+4); // 普攻及4次乱军引胜，智力攻击不参与
+    assert(skipped.lu.actions[0].count>0);
     const shield=robeRun((u,foes)=>foes.forEach(v=>v.shield=50000));assert.equal(shield.lu.robe.checks,0);
     const scarfRun=({male=true,level=10,lethal=false,full=false,chain=false}={})=>{
      const squads=duelFixture(),[diao,ally,other]=squads[side],[opponent,bell]=squads[1-side];
@@ -1026,7 +1051,9 @@ async function main(){
      }
      assert.equal(v.actions[3].count,main.r.events.flatMap(e=>e.lines).filter(l=>l.startsWith(actor+' · 普攻 →')).length);
     }
-    assert.equal(ally.physGuard,0);assert.equal(ally.magicGuard,0);
+    // 第2回合主动获得的免伤跨入第3回合，在下一次主动行动前失效。
+    assert.equal(ally.physGuard,.33);assert.equal(ally.magicGuard,.33);
+    assert.match(main.r.events[3].lines.join('|'),/主动阶段.*武力免伤临时效果结束（0%）.*智力免伤临时效果结束（0%）/);
     assert.match(second,/主动阶段[^]*触发【惊鸿披帛】[^]*吕布 智力最低[^]*恢复率380%[^]*武力免伤增加33%[^]*智力免伤增加33%[^]*决斗 1\/4/);
     assert.equal(main.r.events[1].lines.some(l=>l.includes('触发【惊鸿披帛】')),false);
     assert(ctx.test.report(main.r,77).includes('惊鸿披帛 · 治疗与决斗'));
@@ -1256,7 +1283,8 @@ async function main(){
    assert.match(calibrated.html,/10 级 · 1 星 · 追击[^]*?15.9%武力暴击状态[^]*?伤害率127.2%/);
    assert.ok(Math.abs(calibrated.damage-zero.damage*1.06)<=1);
    assert.match(lanceFight(100).lines,/武力暴击率增加15.9%/);
-   assert.match(lanceFight(400).lines,/武力暴击率增加25.4%/);
+   assert.match(lanceFight(400).lines,/武力暴击率增加25.6%/);
+   assert.match(lanceFight(422.3).lines,/武力暴击率增加26.6%/);
    delete ctx.poolState.treasureStars.i11106;
    console.log('PASS: 虎头湛金枪 60 组面板、星级隔离、追击伤害与武力修正');
   }
@@ -1407,7 +1435,7 @@ async function main(){
   ally.id=hero.id;ally.name=hero.name;
   ally.skills=[{name:guard.innateName,level:max.level,type:hero.mainSkill.type,chance:max.chancePct,desc:max.description}];
   const html=ctx.test.report(ctx.test.battle(sides,77),77);
-  const tips=[...html.matchAll(/<b class="(foe|ally)">[我敌]·丁奉<\/b> 触发<button type="button" data-report-treasure="截江刀" data-effect="([^"]+)">/g)];
+  const tips=[...html.matchAll(/<b class="(foe|ally)" [^>]*>[我敌]·丁奉<\/b> 触发<button type="button" data-report-treasure="截江刀" data-effect="([^"]+)">/g)];
   const first=hero.byQuality[0].skillLevels[0];
   assert.ok(tips.find(m=>m[1]==='ally')[2].includes(max.description));
   const effect=tips.find(m=>m[1]==='foe')[2];
@@ -1429,7 +1457,17 @@ async function main(){
   $('drill').onpointerout(e);assert.equal(tip,null);
   $('drill').onfocusin(e);assert.equal(target['aria-describedby'],tip.id);
   $('drill').onkeydown({key:'Escape'});assert.equal(tip,null);
+  const actors=[...html.matchAll(/data-report-actor="([我敌]·丁奉)" data-moment="([^"]+)" data-values="([^"]+)"/g)];
+  assert.deepEqual(new Set(actors.map(m=>m[1])),new Set(['我·丁奉','敌·丁奉']));
+  const [,reportActor,moment,values]=actors.find(m=>m[1]==='敌·丁奉');
+  target.dataset={reportActor,moment,values};target.matches=s=>s.includes('[data-report-actor]');
+  ctx.document.createElement=()=>({...node(),style:{},append(...parts){this.parts=(this.parts||[]).concat(parts)},remove(){tip=null}});
+  $('drill').onpointerover(e);assert.equal(tip.parts[0].textContent,'敌·丁奉');
+  const panel=tip.parts[2].innerHTML,nums=values.split(',');
+  for(const [key,index,unit] of [['武力',4,''],['通用增伤',8,'%'],['武力免伤',12,'%'],['智力免伤',13,'%']])assert(panel.includes(`${key}<b>${nums[index]}${unit}</b>`));
+  $('drill').onpointerout(e);assert.equal(tip,null);
   ctx.document=document;ctx.byHero.set(hero.id,original);delete state.npc;
+  console.log('PASS: 逐行属性、同名双方、悬浮卡数值与关闭');
   console.log('PASS: mirrored innate treasure, NPC level, mouse hover and keyboard tooltip dismissal');
  }
  const guardNames=['孙坚','吕蒙','周瑜'];
@@ -1463,6 +1501,8 @@ async function main(){
  const moraleCase=n=>{
   const squads=ctx.test.regularSides().map(s=>s.slice(0,1));
   for(const [u] of squads){u.hp=u.max=50000;u.skills=[null,null,null];u.id=u.side?8888:10101;u.opening.morale=u.side?100:n;u.arm=4;u.y=u.side?2:1}
+  // 给施疗者留足伤兵，避免普攻下调后治疗被可恢复上限截断。
+  squads[0][0].hp=40000;
   squads[0][0].skills[0]={name:'蜀主剑',type:'指挥',params:['60%','70%','75%'],desc:'主动阶段行动前治疗'};
   const r=ctx.test.battle(squads,88),a=r.all[0];return {damage:Number(r.events[1].lines.find(s=>s.startsWith('我·')&&s.includes('−')).match(/−(\d+)/)[1]),heal:a.heals,html:ctx.test.report(r,88)};
  };
@@ -1774,4 +1814,5 @@ async function main(){
  let t=0;ctx.performance={now:()=>t+=20};const pending=$('fightBatch').onclick();$('fightNow').onclick();const single=$('drillReport').innerHTML;await pending;assert.equal($('drillReport').innerHTML,single);assert.ok(single.includes('逐回合战报'));
  console.log('PASS: 100 single reports vs batch, aggregate stats, reproducibility, A/B duel, shared enemy, NPC HP, interruption',counts);
 }
-main().catch(e=>{console.error(e);process.exitCode=1});
+if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1});
+else module.exports=ctx;
