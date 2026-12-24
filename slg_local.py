@@ -19,6 +19,7 @@ import guard_catalog
 import squad_gear
 import kit_scan
 import stat_tech
+from team_slots import TEAM_COUNT, TEAM_KEYS, empty_teams
 DB='slg_team_mgr'
 PORT=17892 if __name__=='__main__' and sys.argv[1:]==['serve','--alternate'] else 17891
 HOST=f'127.0.0.1:{PORT}'
@@ -232,7 +233,10 @@ def check_stones(team):
 def assign_levels(pool):
     from mail_config import Problem
     teams=pool['teams'];seen=set()
-    if not isinstance(teams,list) or len(teams)!=5:raise Problem('需要五个队伍列。')
+    # Both stored formations and older player backups have exactly five slots.
+    if isinstance(teams,list) and len(teams)==5:
+        teams.extend(empty_teams(TEAM_COUNT-len(teams)))
+    if not isinstance(teams,list) or len(teams)!=TEAM_COUNT:raise Problem(f'需要 {TEAM_COUNT} 个队伍位置。')
     for i in pool['heroes']:pool['heroes'][i]=1
     for team in teams:
         if not isinstance(team,dict) or not {'level','members'}<=team.keys() or team.keys()-{'level','members','troop','shape','positions','cells','stones'}:raise Problem('队伍信息不完整。')
@@ -256,7 +260,8 @@ def personal(db,uid,lock=False):
     ids={str(i):name for i,name in db.execute('SELECT id,name FROM heroes')}
     if teams is None:
         peak=training.get('peak') or max(heroes.values(),default=1)
-        teams=[dict(level=peak if i==0 else 1,members=[]) for i in range(5)]
+        teams=empty_teams()
+        teams[0]['level']=peak
     training.pop('peak',None)
     research,equipment,notes,stars=db.execute('SELECT research,equipment,team_notes,treasure_stars FROM players WHERE id=%s',(uid,)).fetchone()
     tacit,slots,kit,library=db.execute('SELECT tacit,tactic_slots,hero_kit,kit_library FROM players WHERE id=%s',(uid,)).fetchone()
@@ -293,7 +298,7 @@ def check_foe_team(team,base,allowed,limits):
     config=team['config']
     require(isinstance(team.get('members'),list) and len(team['members'])==3 and any(team['members']),'敌队需要至少一名武将。')
     formation={k:v for k,v in team.items() if k!='config'}
-    pool={'heroes':dict.fromkeys(base,1),'teams':[formation]+[dict(level=1,members=[]) for _ in range(4)]}
+    pool={'heroes':dict.fromkeys(base,1),'teams':[formation]+empty_teams(TEAM_COUNT-1)}
     assign_levels(pool)
     fields={'training','equipment','items','treasureQuality','treasureStars','tacticSlots','heroKit','kitKeys','research','familiarity','customKits'}
     require(config.keys()<=fields|{'peak','otherPeak','copied','prefix'} and integer(config.get('peak'),1,50) and
@@ -501,7 +506,7 @@ def apply_squad(db,uid,data):
     from mail_config import Problem
     from copy import deepcopy
     source,target=data.get('source'),data.get('target')
-    if any(type(i) is not int or i not in range(5) for i in (source,target)):raise Problem('请选择有效的推荐队和目标队伍。')
+    if any(type(i) is not int or i not in range(TEAM_COUNT) for i in (source,target)):raise Problem('请选择有效的推荐队和目标队伍。')
     pool,names=personal(db,uid,True)
     plan=team_ai.manage(db,uid,dict(action='get',id=data.get('id')))
     if source>=len(plan['teams']):raise Problem('找不到对应的推荐队。')
@@ -614,7 +619,7 @@ def change_pool(db,data,uid):
             continue
         if kind=='tacit':
             from mail_config import Problem
-            if i not in ('0','1','2','3','4') or not isinstance(n,dict):raise ValueError()
+            if i not in TEAM_KEYS or not isinstance(n,dict):raise ValueError()
             present={str(v) for v in pool['teams'][int(i)]['members'] if v is not None}
             if set(n)!=present:raise Problem('上阵名单已改变，请刷新后重新设置默契。')
             if any(type(v) is not int or not 0<=v<=100 for v in n.values()):raise Problem('默契必须为 0～100 的整数。')
@@ -631,7 +636,7 @@ def change_pool(db,data,uid):
             pool['research'][i]=n
             continue
         if kind=='teams':
-            if i not in ('0','1','2','3','4'):raise ValueError()
+            if i not in TEAM_KEYS:raise ValueError()
             pool['teams'][int(i)]=n
             continue
         if kind=='training':
@@ -690,6 +695,7 @@ def change_pool(db,data,uid):
 def catalog(db,player):
     result=db.execute('SELECT body FROM catalog_meta WHERE id=1').fetchone()[0]
     result['armyRules']=ARMY
+    result['personalTeamCount']=TEAM_COUNT
     result['heroGear']=hero_kit.CATALOG
     result['media'].update(hero_kit.IMAGES)
     result['media'].update(TROOP_IMAGES)

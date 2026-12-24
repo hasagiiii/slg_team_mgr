@@ -8,6 +8,7 @@ from mail_config import Problem
 import hero_kit
 import stat_tech
 import team_ai
+from team_slots import TEAM_COUNT, TEAM_KEYS
 
 
 def require(ok, message='备份内容不完整，请选择「导出我的数据」生成的 JSON 文件。'):
@@ -108,7 +109,7 @@ def check_collection(pool, base, limits, allowed, rules):
                 '战法不适用于该武将或重复装备。')
     # Affinity remains recorded after moving or removing a hero.
     for key, rows in pool['tacit'].items():
-        require(key in ('0','1','2','3','4') and isinstance(rows, dict) and
+        require(key in TEAM_KEYS and isinstance(rows, dict) and
                 all(i in base and integer(n, 0, 100) for i, n in rows.items()), '队伍默契数据无效。')
     require(pool['training'].keys() <= owned.keys(), '培养记录包含未收藏武将。')
     for build in pool['training'].values():
@@ -135,7 +136,7 @@ def _check_plan(plan, base, limits, tactics):
     """Historical recommendations can refer to resources no longer owned."""
     error = '配将历史或队伍分析数据有误。'
     require(isinstance(plan, dict) and integer(plan.get('cap'), 1, 18), error)
-    require(isinstance(plan['teams'], list) and 1 <= len(plan['teams']) <= 5, error)
+    require(isinstance(plan['teams'], list) and 1 <= len(plan['teams']) <= TEAM_COUNT, error)
     require(isinstance(plan['levels'], dict) and all(integer(n, 1, limits.get(i, 0)) for i, n in plan['levels'].items()), error)
     require(isinstance(plan.get('preference', ''), str) and type(plan.get('excludeDeployed', False)) is bool, error)
     heroes, items, gear = set(), set(), set()
@@ -194,7 +195,7 @@ def _check_history(db, plans, notes, base, limits):
         timestamp(saved['created'])
         check_plan(saved['body'], base, limits, tactics)
     for i, note in notes.items():
-        require(i in ('0','1','2','3','4') and isinstance(note, dict) and integer(note['source'], 0, 4), '配队分析编号有误。')
+        require(i in TEAM_KEYS and isinstance(note, dict) and integer(note['source'], 0, TEAM_COUNT - 1), '配队分析编号有误。')
         require(note['id'] is None or integer(note['id'], 1, 2**63-1))
         check_plan({**note, 'teams': [note['team']]}, base, limits, tactics)
         members = note['team']['members']

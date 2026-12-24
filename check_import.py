@@ -73,6 +73,22 @@ class FileChecks(unittest.TestCase):
             with self.assertRaises(Problem):
                 check_file(value)
 
+    def test_team_slots(self):
+        pool, base, limits, allowed, rules = sample_pool()
+        pool['teams'] = [dict(level=1, members=[]) for _ in range(5)]
+        pool['teams'][4] = dict(level=30, members=[11])
+        slg_local.assign_levels(pool)
+        self.assertEqual(len(pool['teams']), 10)
+        self.assertEqual(pool['teams'][4]['members'], [11])
+        pool['teams'][9], pool['teams'][4] = pool['teams'][4], pool['teams'][9]
+        pool['tacit'] = {'9': {'11': 55}}
+        slg_local.assign_levels(pool)
+        check_collection(pool, base, limits, allowed, rules)
+        self.assertEqual(pool['heroes']['11'], 30)
+        for length in (4, 6, 9, 11):
+            with self.assertRaises(Problem):
+                slg_local.assign_levels(dict(heroes={}, teams=[dict(level=1, members=[]) for _ in range(length)]))
+
     def test_collection_rejects_invalid_data(self):
         cases = [
             lambda p: p['heroes'].__setitem__('11', 0),
@@ -86,6 +102,7 @@ class FileChecks(unittest.TestCase):
             lambda p: p['kitLibrary']['test-mount']['piece'].__setitem__('stats', {'虚构': 1}),
             lambda p: p['heroKit'].clear(),
             lambda p: p['tacit']['0'].__setitem__('11', 101),
+            lambda p: p['tacit'].__setitem__('10', {'11': 50}),
         ]
         for change in cases:
             pool, base, limits, allowed, rules = sample_pool()
@@ -128,8 +145,9 @@ class HistoryChecks(unittest.TestCase):
                 'equipment': {'11': [61, 62], '12': [63, 64], '13': [65, 66]}, 'excludeDeployed': False}
         db = SimpleNamespace(execute=lambda *args: [(7,), (8,), (9,)])
         check_history(db, [plan], {'0': note}, self.base, self.limits)
+        check_history(db, [plan], {'9': note}, self.base, self.limits)
         for change in [{'saved_id': 0}, {'saved_id': True}, {'duplicate_id': True}, {'bad_date': True},
-                       {'source': 6}, {'equipment': {'11': [61, None], '12': [63, 64], '13': [65, 66]}}, {'members': [12]},
+                       {'source': 10}, {'equipment': {'11': [61, None], '12': [63, 64], '13': [65, 66]}}, {'members': [12]},
                        {'note_id': -1}, {'unknown_note_team': True}]:
             bad_plan, bad_notes = copy.deepcopy([plan]), copy.deepcopy({'0': note})
             if change.get('saved_id') is not None:
@@ -147,7 +165,7 @@ class HistoryChecks(unittest.TestCase):
             if change.get('note_id') is not None:
                 bad_notes['0']['id'] = change['note_id']
             if change.get('unknown_note_team'):
-                bad_notes['8'] = bad_notes.pop('0')
+                bad_notes['10'] = bad_notes.pop('0')
             with self.subTest(change=change):
                 with self.assertRaises(Problem):
                     check_history(db, bad_plan, bad_notes, self.base, self.limits)

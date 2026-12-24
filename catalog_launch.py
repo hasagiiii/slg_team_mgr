@@ -7,6 +7,7 @@ import time
 import urllib.request
 from pathlib import Path
 from hero_kit import CATALOG
+from team_slots import TEAM_COUNT
 
 ROOT=Path(__file__).resolve().parent
 URLS=['http://127.0.0.1:17891/','http://127.0.0.1:17892/']
@@ -16,6 +17,7 @@ def current(url):
         with urllib.request.urlopen(url+'api/catalog',timeout=4) as response:
             data=json.load(response)
             return (response.geturl()==url+'api/catalog' and data.get('heroGear')==CATALOG
+                    and data.get('personalTeamCount')==TEAM_COUNT
                     and data.get('foeArchiveVersion')==2
                     and data.get('formationCellsVersion')==1
                     and bool(data.get('armyRules',{}).get('treasureRules',{}).get('purpleLevels',{}).get('11511')))

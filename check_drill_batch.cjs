@@ -411,20 +411,21 @@ async function main(){
  {
   const original=ctx.poolState,oldOpt=ctx.opt,old={enemy:state.enemy,individual:state.individual,morale:state.morale};
   ctx.opt=(v,label)=>`<option value="${v}">${label}</option>`;
-  ctx.poolState={...original,teams:[structuredClone(team),{...team,members:[]},{...team,members:[null,10217]}]};
-  state.individual={'0:0:0':3890,'0:2:1':2345};state.morale={0:36,2:0,foe:80};
+  ctx.poolState={...original,teams:[structuredClone(team),...Array.from({length:8},()=>({level:1,members:[]})),{...team,members:[null,10217]}]};
+  state.individual={'0:0:0':3890,'0:9:1':2345};state.morale={0:36,9:0,foe:80};
   ctx.window.syncDrillAlly();
   const choose=value=>$('drill').onchange({target:{id:'foeMine',value,dataset:{},closest:()=>null}});
-  assert.match($('foeMine').innerHTML,/value="0".*value="2"/);assert.doesNotMatch($('foeMine').innerHTML,/value="1"/);
+  assert.match($('allyIndex').innerHTML,/value="9">第 10 队/);
+  assert.match($('foeMine').innerHTML,/value="0".*value="9">第 10 队/);assert.doesNotMatch($('foeMine').innerHTML,/value="1"/);
   $('mirrorAlly').onclick();assert.equal(ctx.test.regularSides()[1][0].hp,3890);assert.equal(state.morale.foe,36);
   $('relayAdd').onclick();choose('0');const reserve=state.relay.enemies[0];
   assert.equal(reserve.hp[0],3890);assert.equal(reserve.morale,36);
   reserve.enemy.level=1;reserve.hp[0]=111;assert.equal(state.enemy.level,team.level);assert.equal(ctx.test.regularSides()[1][0].hp,3890);
   choose('0');assert.equal(reserve.hp[0],3890);assert.equal(reserve.enemy.level,team.level);
-  reserve.npc={};choose('2');assert.equal(reserve.npc,undefined);assert.equal(reserve.enemy.members[1],10217);
+  reserve.npc={};choose('9');assert.equal(reserve.npc,undefined);assert.equal(reserve.enemy.members[1],10217);
   $('relayAddAlly').onclick();choose('0');$('mirrorAlly').onclick();
   const mirror=ctx.test.relayMatch().teams[1][1][0];assert.equal(mirror.id,10217);assert.equal(mirror.hp,2345);assert.equal(mirror.opening.morale,0);
-  assert.equal(state.enemy.members[0],team.members[0]);assert.equal(ctx.poolState.teams[2].level,team.level);
+  assert.equal(state.enemy.members[0],team.members[0]);assert.equal(ctx.poolState.teams[9].level,team.level);
   for(const id of ['foeTabs','allyTabs'])$(id).onclick({target:{closest:()=>({dataset:{remove:'1'}})}});
   ctx.poolState=original;ctx.opt=oldOpt;Object.assign(state,old);ctx.window.syncDrillAlly();
   console.log('PASS: mirror active ally, repeat personal squad, independent reserves, NPC replacement, HP and morale');

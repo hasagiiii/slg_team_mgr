@@ -72,10 +72,47 @@ class ExportTest(unittest.TestCase):
         pool = data['personalPool']
         self.assertEqual(pool['heroes'], {'10001': 42, '10002': 1})
         self.assertEqual(pool['research'], {'totem魏': 8, '65092': 4, '1': 3})
-        self.assertEqual(len(pool['teams']), 5)
+        self.assertEqual(len(pool['teams']), 10)
+        self.assertEqual(pool['teams'][0]['positions'], [2, 0, 1])
+        self.assertEqual(pool['teams'][5:], [{'level': 1, 'members': []} for _ in range(5)])
         self.assertIn('spare', pool['kitLibrary'])
         self.assertEqual(pool['treasureStars'], {'i11002': 2})
         self.assertEqual(pool['teamNotes']['0']['id'], 9)
+
+    def test_tenth_team_round_trip(self):
+        class Store(Snapshot):
+            formations = tacit = None
+
+            def execute(self, query, args=None):
+                if query.startswith('SELECT id,(body'):
+                    return [(10001, 4, '曹操'), (10002, 4, '郭嘉')]
+                if query.startswith('SELECT id,jsonb_array_length'):
+                    return [(11002, 10)]
+                if query.startswith('UPDATE players SET names='):
+                    self.formations = json.loads(json.dumps(args[1].obj))
+                    return
+                if query.startswith('UPDATE players SET tacit='):
+                    self.tacit = json.loads(json.dumps(args[0].obj))
+                    return
+                result = super().execute(query, args)
+                if query.startswith('SELECT names,'):
+                    self.row = (*self.row[:3], {}, self.formations or self.row[4])
+                if query.startswith('SELECT tacit,') and self.tacit:
+                    self.row = (self.tacit, *self.row[1:])
+                return result
+
+        db = Store()
+        team = {'members': [None, 10002], 'level': 48}
+        app.change_pool(db, {'kind': 'teams', 'changes': {'9': team}}, 17)
+        app.change_pool(db, {'kind': 'tacit', 'changes': {'9': {'10002': 85}}}, 17)
+        pool, _ = app.personal(db, 17)
+        self.assertEqual(pool['teams'][9], team)
+        self.assertEqual(pool['teams'][0]['members'], [None, 10001])
+        self.assertEqual(pool['heroes']['10002'], 48)
+        self.assertEqual(pool['tacit']['9'], {'10002': 85})
+        for kind in ('teams', 'tacit'):
+            with self.assertRaises(ValueError):
+                app.change_pool(db, {'kind': kind, 'changes': {'10': {}}}, 17)
 
     def test_hidden_legacy_hero_not_exported(self):
         with patch.object(Snapshot, 'unlocked', [(10001,)]):

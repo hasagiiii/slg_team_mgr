@@ -24,7 +24,7 @@
  const filters=['teamCount','teamCap','teamElite','teamExcludeDeployed'];
  $('teamCap').innerHTML=Array.from({length:18},(_,i)=>opt(18-i,18-i+' 御')).join('');
  let waiting=false;
- $('teamCount').innerHTML=Array.from({length:5},(_,i)=>opt(i+1,(i+1)+' 队')).join('');
+ $('teamCount').innerHTML=poolState.teams.map((_,i)=>opt(i+1,(i+1)+' 队')).join('');
  function check(){
   const deployed=new Set(exclude.checked?poolState.teams.flatMap(t=>t.members.filter(Boolean)):[]);
   const reserved=new Set([...deployed].flatMap(id=>gearPair(id).filter(Boolean)));

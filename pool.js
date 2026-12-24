@@ -92,7 +92,7 @@ function syncPool(keepDrillReport=false){
  poolState.tacit??={};
  poolState.equipment??={};
  poolState.research??={};
- poolState.teams??=Array.from({length:5},()=>({level:1,members:[]}));
+ poolState.teams??=Array.from({length:10},()=>({level:1,members:[]}));
  for(const id of Object.keys(poolState.heroes))if(!byHero.has(+id))delete poolState.heroes[id];
  owned.clear();for(const h of heroes)if(poolState.heroes[h.id])owned.add(h.name);
  $('myHeroes').textContent=`武将池 · ${owned.size}`;$('myItems').textContent=`宝物库 · ${Object.keys(poolState.items).length}`;
@@ -1269,7 +1269,7 @@ function statBonuses(pool=poolState){
 function statTechPanel(pool=poolState){
  const bonus=statBonuses(pool);
  const controls=Object.entries(armyRules.statTech||{}).map(([id,r])=>`<label>${r.name}<select aria-label="${r.name}等级" data-research="${id}">${opt(0,'未研究')}${optionsFor(r.maxLv,pool.research?.[id])}</select><b>${r.stat} +${bonus[r.stat]}</b></label>`).join('');
- return `<div class="statTechBlock"><b>全体武将 · 属性科技</b><small>每级固定 +2 点，满级 +20 点。${pool===poolState?'五队共用。':''}</small><div class="researchLine">${controls}</div></div>`;
+ return `<div class="statTechBlock"><b>全体武将 · 属性科技</b><small>每级固定 +2 点，满级 +20 点。${pool===poolState?'所有队伍共用。':''}</small><div class="researchLine">${controls}</div></div>`;
 }
 function statBreakdown(pool=poolState){
  return `<small class="statBreakdown">战斗试算另计全体科技：${Object.entries(statBonuses(pool)).map(([name,n])=>`${name} +${n}`).join(' · ')}</small>`;
@@ -1287,13 +1287,13 @@ function totemFields(levels){
 function totemPanel(){
  const levels=totemLevels();
  return `<details id="totemSettings"><summary>建筑加成 · 阵营图腾 <small>${totemCamps.map(c=>`${c} ${levels[c]}级`).join('　')}</small></summary>
- ${totemFields(levels)}<small>五支队伍共用。按每次交手的对方武将阵营生效，不同阵营的图腾不叠加。</small></details>`;
+  ${totemFields(levels)}<small>所有队伍共用。按每次交手的对方武将阵营生效，不同阵营的图腾不叠加。</small></details>`;
 }
 function familyTechFields(pool=poolState){
  return `<div class="researchLine">${Object.entries(armyRules.arms).map(([id,r])=>`<label>${r.tech}<select aria-label="${r.tech}等级" data-research="${id}">${opt(0,'未研究')}${optionsFor(r.maxLv,pool.research?.[id])}</select></label>`).join('')}</div>`;
 }
 function researchPanel(){
- return `<details id="researchSettings"><summary>全体属性科技 · 兵系科技</summary>${statTechPanel()}${familyTechFields()}<small>三名武将均匹配时激活对应科技，五队共用科技等级。专长兵种及职业阵型按已解锁预览。</small></details>`;
+ return `<details id="researchSettings"><summary>全体属性科技 · 兵系科技</summary>${statTechPanel()}${familyTechFields()}<small>三名武将均匹配时激活对应科技，所有队伍共用科技等级。专长兵种及职业阵型按已解锁预览。</small></details>`;
 }
 function commitTeams(teams){
  const changes={};
@@ -1706,7 +1706,8 @@ function updatePeak(hero){
  $('peakTools').hidden=!hero;if(!hero)return;
  const levels=poolState.teams;
  for(const id of Object.keys(poolState.heroes))poolState.heroes[id]=levels[teamOf(+id)]?.level||1;
- const summary=levels.some(t=>t.members.some(Boolean))?`最高 ${peakLevel()} 级 · 在队武将各获 ${Math.floor(peakLevel()/10)*10} 点等级加点`:'选择武将入队后可分配属性点';
+ const active=levels.filter(t=>t.members.some(Boolean)).length;
+ const summary=`已配置 ${active}/${levels.length} 队 · `+(active?`最高 ${peakLevel()} 级 · 在队武将各获 ${Math.floor(peakLevel()/10)*10} 点等级加点`:'选择武将入队后可分配属性点');
  const left=$('peakTools').querySelector('.decks')?.scrollLeft||0;
   const researchOpen=$('researchSettings')?.open;
   const totemsOpen=$('totemSettings')?.open;
@@ -1826,7 +1827,7 @@ function openTraining(h,card,draft=null){
  editor={h,b:structuredClone(training(h,pool)),level:draft?.team.level??pool.heroes[h.id],draft};
  const deployed=!!draft||teamOf(h.id)>=0;
  $('trainTitle').textContent=h.name+(deployed?' · 星阶与加点':' · 星阶');
- $('trainBody').innerHTML=`<div class="trainIntro">${img(h.face,h.name,'heroPic')}<div><b>${h.tags.join(' · ')}</b><small id="trainMeta"></small></div></div><div class="trainStars"><select id="trainTier" aria-label="武将品质">${h.byQuality.map(q=>opt(q.quality,q.grade)).join('')}</select><div id="trainStars"></div></div><div class="trainBalance"><span id="trainSource"></span><strong id="trainLeft"></strong></div><div id="attrRows"></div><small>每次升星或进阶 +10 点。四维按队伍等级成长，未入队按 1 级预览。等级加点取五队最高等级。</small><div class="line"><button id="resetPoints">重置加点</button><button id="trainSave" class="primary">保存培养</button></div>`;
+ $('trainBody').innerHTML=`<div class="trainIntro">${img(h.face,h.name,'heroPic')}<div><b>${h.tags.join(' · ')}</b><small id="trainMeta"></small></div></div><div class="trainStars"><select id="trainTier" aria-label="武将品质">${h.byQuality.map(q=>opt(q.quality,q.grade)).join('')}</select><div id="trainStars"></div></div><div class="trainBalance"><span id="trainSource"></span><strong id="trainLeft"></strong></div><div id="attrRows"></div><small>每次升星或进阶 +10 点。四维按队伍等级成长，未入队按 1 级预览。等级加点取所有队伍中的最高等级。</small><div class="line"><button id="resetPoints">重置加点</button><button id="trainSave" class="primary">保存培养</button></div>`;
  if(draft)$('attrRows').nextElementSibling.textContent=`演练副本 · 每次升星或进阶 +10 点。等级加点按 ${peakLevel(pool)} 级计算。`;
  else $('trainBody').querySelector('.trainIntro').insertAdjacentHTML('afterend',`<div id="trainingGear">${gearSlots(h.id)}</div>${kitRow(h.id)}`);
  $('trainTier').value=String(editor.b.tier);

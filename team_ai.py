@@ -6,6 +6,7 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+from team_slots import TEAM_COUNT
 from contextlib import contextmanager
 from mail_config import Problem
 import stat_tech
@@ -368,7 +369,7 @@ def prepare(db,pool,data,test=False):
     config=ai_config(db,test)
     if test:return config,None
     count=data.get('count');cap=data.get('cap');pref=data.get('preference','')
-    if type(count) is not int or not 1<=count<=5 or type(cap) is not int or not 1<=cap<=18 or not isinstance(pref,str) or len(pref)>300:
+    if type(count) is not int or not 1<=count<=TEAM_COUNT or type(cap) is not int or not 1<=cap<=18 or not isinstance(pref,str) or len(pref)>300:
         raise Problem('请检查队数、御值或偏好。')
     elite=data.get('elite',True)
     if type(elite) is not bool:raise Problem('请检查品质选项。')
