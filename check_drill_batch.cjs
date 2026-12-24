@@ -385,7 +385,7 @@ async function main(){
    training:{[id]:{tier:4,stars:2,points:[12,0,0,0],innateLevel:1}},heroKit:{[id]:{weapon:piece}},
    tacticSlots:{[id]:[12001,null,14020]},tacit:{0:{[id]:85}}};
   const before=JSON.stringify(ctx.poolState);
-  const selectCopy=()=>$('drill').onchange({target:{id:'foePreset',value:'copy0',dataset:{},closest:()=>null}});
+  const selectCopy=()=>$('drill').onchange({target:{id:'foeMine',value:'0',dataset:{},closest:()=>null}});
   selectCopy();
   const [a,b]=regularSides();
   for(const key of ['stats','slot','tactics','skills','statSteps'])assert.deepEqual(structuredClone(b[0][key]),structuredClone(a[0][key]),key);
@@ -407,6 +407,27 @@ async function main(){
   assert.equal(old.config.equipment[id][1],null);
   ctx.poolState=original;state.enemy=enemy;ctx.window.showDrill();
   console.log('PASS: live team edits, isolated enemy snapshot, equipment, tactics and sparse slots');
+ }
+ {
+  const original=ctx.poolState,oldOpt=ctx.opt,old={enemy:state.enemy,individual:state.individual,morale:state.morale};
+  ctx.opt=(v,label)=>`<option value="${v}">${label}</option>`;
+  ctx.poolState={...original,teams:[structuredClone(team),{...team,members:[]},{...team,members:[null,10217]}]};
+  state.individual={'0:0:0':3890,'0:2:1':2345};state.morale={0:36,2:0,foe:80};
+  ctx.window.syncDrillAlly();
+  const choose=value=>$('drill').onchange({target:{id:'foeMine',value,dataset:{},closest:()=>null}});
+  assert.match($('foeMine').innerHTML,/value="0".*value="2"/);assert.doesNotMatch($('foeMine').innerHTML,/value="1"/);
+  $('mirrorAlly').onclick();assert.equal(ctx.test.regularSides()[1][0].hp,3890);assert.equal(state.morale.foe,36);
+  $('relayAdd').onclick();choose('0');const reserve=state.relay.enemies[0];
+  assert.equal(reserve.hp[0],3890);assert.equal(reserve.morale,36);
+  reserve.enemy.level=1;reserve.hp[0]=111;assert.equal(state.enemy.level,team.level);assert.equal(ctx.test.regularSides()[1][0].hp,3890);
+  choose('0');assert.equal(reserve.hp[0],3890);assert.equal(reserve.enemy.level,team.level);
+  reserve.npc={};choose('2');assert.equal(reserve.npc,undefined);assert.equal(reserve.enemy.members[1],10217);
+  $('relayAddAlly').onclick();choose('0');$('mirrorAlly').onclick();
+  const mirror=ctx.test.relayMatch().teams[1][1][0];assert.equal(mirror.id,10217);assert.equal(mirror.hp,2345);assert.equal(mirror.opening.morale,0);
+  assert.equal(state.enemy.members[0],team.members[0]);assert.equal(ctx.poolState.teams[2].level,team.level);
+  for(const id of ['foeTabs','allyTabs'])$(id).onclick({target:{closest:()=>({dataset:{remove:'1'}})}});
+  ctx.poolState=original;ctx.opt=oldOpt;Object.assign(state,old);ctx.window.syncDrillAlly();
+  console.log('PASS: mirror active ally, repeat personal squad, independent reserves, NPC replacement, HP and morale');
  }
  {
   const original=ctx.poolState,extra=heroes[3].id;
@@ -1737,7 +1758,25 @@ async function main(){
  assert.ok(repeated.includes('战前 <small><span class="ally">我 150000</span> · <span class="foe">敌 150000</span></small>'));
  assert.ok(repeated.includes(`种子 ${state.seed}`));
  state.seed=firstRelaySeed;$('drillSeed').oninput();$('fightNow').onclick();assert.equal($('drillReport').innerHTML,firstRelayReport);
+ for(const h of heroes)h.face='face'+h.id;
+ ctx.img=(face,name,cls)=>cls==='relayFace'?`<img src="${face}" alt="${name}">`:'';
+ function checkLineups(html,matches){
+  const blocks=html.split('<div class="batchLineups">').slice(1);
+  assert.equal(blocks.length,matches.length);
+  matches.forEach((m,i)=>{
+   const [lineup,verdict]=blocks[i].split('<div class="duelVerdict">');
+   assert.ok(verdict.startsWith(`<h2>${m.labels[0]}胜率`));
+   const teams=m.teams||m.sides.map(side=>[side]);
+   assert.equal(lineup.match(/class="batchTeam"/g).length,teams.flat().length);
+   for(const cls of ['relayPortrait','relayInsignia'])assert.equal(lineup.split(`class="${cls}"`).length-1,teams.flat(2).length);
+   assert.equal(lineup.split('class="relayCost"').length-1,teams.flat(2).filter(u=>u.cost).length);
+   assert.ok(!lineup.includes('relayUnitHP'));
+   assert.deepEqual([...lineup.matchAll(/<img src="([^"]+)" alt="([^"]+)">/g)].map(m=>m.slice(1)),
+    Array.from(teams.flat(2),u=>['face'+u.id,u.name]));
+  });
+ }
  await $('fightBatch').onclick();assert.equal(getRows().pop().length,100);
+ checkLineups($('drillReport').innerHTML,[ctx.test.relayMatch()]);
  ctx.poolState.teams.pop();Object.assign(state.relay,{ally:-1,enemies:[]});state.hp=5000;
  console.log('PASS: 2 vs 3, wounded recovery, timeouts, reserve advance and relay batch');
  $('drillSeed').oninput();$('fightNow').onclick();const firstNormalSeed=state.seed;
@@ -1805,12 +1844,15 @@ async function main(){
  for(const r of rows){state.seed=r.seed;$('fightNow').onclick();const one=$('drillReport').innerHTML;assert.ok(one.includes('<h2>'+r.outcome+'</h2>'));counts[r.outcome]++;const remain=one.match(/剩余兵力\s+我 (\d+)\s+\/\s+敌 (\d+)/);assert.deepEqual(r.loss,[14600-Number(remain[1]),14900-Number(remain[2])])}
  for(const n of Object.values(counts))assert.ok(html.includes(n+'%（'+n+' 场）'));
  for(const side of [0,1]){const ns=rows.map(r=>r.loss[side]).sort((a,b)=>a-b);assert.ok(html.includes('<td>'+ns[0]+'<br>'));assert.ok(html.includes('<td>'+ns.at(-1)+'<br>'));assert.ok(html.includes('<td>'+(ns.reduce((x,y)=>x+y)/100).toFixed(2)+'</td>'))}
+ checkLineups(html,[ctx.test.relayMatch()]);
  state.seed=first;await $('fightBatch').onclick();assert.equal($('drillReport').innerHTML,html);
  const variant={...team,slots:team.members.map(()=>({items:[0,0]}))};ctx.poolState.kitLibrary={};const c={mode:'duel',seed:first,hp:50000,sides:[variant,structuredClone(variant)]};ctx.test.set(c);
  await $('compareBatch').onclick();assert.ok($('compareResult').innerHTML.includes('平局率 100%'));$('compareRun').onclick();assert.ok($('compareResult').innerHTML.includes('逐回合战报'));
  c.mode='enemy';c.hp=4500;await $('compareBatch').onclick();assert.deepEqual(getRows().at(-1),getRows().at(-2));assert.equal(ctx.test.comparisonMatches()[0].sides[1][2].hp,4500);
  state.npc={name:'NPC',land:[],id:123,shape:15503,troop:1000,units:[{id:10102,npcId:22,slot:1,name:'test',stats:[50,70,50,100],items:[],hp:123}]};
  assert.equal(ctx.test.comparisonMatches()[1].sides[1][0].hp,123);await $('compareBatch').onclick();assert.deepEqual(getRows().at(-1),getRows().at(-2));assert.ok($('compareResult').innerHTML.includes('方案 B胜率 100%'));await $('fightBatch').onclick();assert.ok($('drillReport').innerHTML.includes('我方胜率 100%'));
+ checkLineups($('compareResult').innerHTML,ctx.test.comparisonMatches());
+ checkLineups($('drillReport').innerHTML,[ctx.test.relayMatch()]);
  let t=0;ctx.performance={now:()=>t+=20};const pending=$('fightBatch').onclick();$('fightNow').onclick();const single=$('drillReport').innerHTML;await pending;assert.equal($('drillReport').innerHTML,single);assert.ok(single.includes('逐回合战报'));
  console.log('PASS: 100 single reports vs batch, aggregate stats, reproducibility, A/B duel, shared enemy, NPC HP, interruption',counts);
 }

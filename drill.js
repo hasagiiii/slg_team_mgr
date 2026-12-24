@@ -12,6 +12,7 @@
  <div class="duelHeader"><select id="allyIndex" aria-label="我方队伍"></select></div><div id="allyMorale"></div><div id="allyPreview"></div></section>
  <section class="duelSide away"><div class="duelHeader"><h3>敌方</h3><button type="button" id="relayAdd" aria-label="敌方增加接战队伍">＋ 增加接战队伍</button></div>
  <div class="relayTabs" id="foeTabs" role="group" aria-label="敌方出战顺序"></div>
+ <div class="foeMineTools"><select id="foeMine" aria-label="从我的队伍选择敌队"></select><button type="button" id="mirrorAlly">与我方相同</button></div>
  <div class="duelHeader foeTools"><select id="foePreset" aria-label="敌方模板和已保存队伍"></select><button class="primary" id="pickNpc">NPC 库</button><button id="saveFoe" type="button">保存敌队</button><button id="savedFoes" type="button">已保存敌队</button></div><div id="foeMorale"></div>
  <details id="foeBonuses"><summary>敌方技术与建筑加成 <small id="foeBonusSummary"></small></summary>
  <div class="foeBonusTools"><span id="foeBonusScope"></span><button type="button" id="copyFoeTech">套用我的加成</button><button type="button" id="clearFoeTech">清空加成</button></div>
@@ -218,9 +219,8 @@
   const hp=[0,1,2].map(j=>(entry===state?state.individual[`1:0:${j}`]:entry.hp[j])??state.hp);
   return {enemy:structuredClone(entry.enemy),hp,morale};
  }
- function loadFoe(i){
-  const saved=savedFoes[i];if(!saved)return;
-  const entry=editingFoe(),copy=structuredClone(saved);
+ function applyFoe(copy){
+  const entry=editingFoe();
   if(copy.npc){entry.npc=copy.npc;entry.npcSpeed=copy.npcSpeed}
   else{
    delete entry.npc;entry.enemy=restoreEnemy(copy.enemy);
@@ -228,6 +228,10 @@
    else copy.hp.forEach((hp,j)=>state.individual[`1:0:${j}`]=hp);
   }
   if(foeTab)entry.morale=copy.morale;else state.morale.foe=copy.morale;
+ }
+ function loadFoe(i){
+  const saved=savedFoes[i];if(!saved)return;
+  applyFoe(structuredClone(saved));
   if($('foeLibrary').open)$('foeLibrary').close();
   const persisted=save();render();
   if(persisted)notice(`已将「${saved.name}」载入敌方第 ${foeTab+1} 队`);
@@ -750,8 +754,23 @@
  };
  function renderFoeOptions(){
   const savedOptions=savedFoes.map((s,i)=>opt('saved'+i,s.name)).join('');
-  $('foePreset').innerHTML=opt('','套用敌方模板')+(savedOptions?`<optgroup label="已保存敌队">${savedOptions}</optgroup>`:'')+presets.map(([name],i)=>opt(i,name)).join('')+poolState.teams.map((t,i)=>t.members.some(Boolean)?opt('copy'+i,`复制我的第 ${i+1} 队 · ${names(t)}`):'').join('');
+  $('foePreset').innerHTML=opt('','套用敌方模板')+(savedOptions?`<optgroup label="已保存敌队">${savedOptions}</optgroup>`:'')+presets.map(([name],i)=>opt(i,name)).join('');
+  const mine=poolState.teams.map((t,i)=>t.members.some(Boolean)?opt(i,`第 ${i+1} 队 · ${names(t)}`):'').join('');
+  $('foeMine').innerHTML=opt('',mine?'从我的队伍选择':'我的队伍暂无武将')+mine;
+  $('foeMine').disabled=!mine;
+  const mirror=$('mirrorAlly');
+  mirror.disabled=!allyTeam(editingAlly())?.members.some(Boolean);
+  mirror.textContent=relay.ally>=0?`与我方第 ${allyTab+1} 队相同`:'与我方相同';
+  mirror.title='复制当前我方队伍、兵力和战意到当前敌队，之后可独立调整';
  }
+ function copyToFoe(index){
+  if(!allyTeam(index)?.members.some(Boolean))return;
+  const hp=[0,1,2].map(j=>state.individual[`0:${index}:${j}`]??state.hp);
+  applyFoe({enemy:copySquad(index),hp,morale:state.morale[index]??100});
+  const persisted=save();render();
+  if(persisted)$('drillMessage').textContent=`已将我的第 ${index+1} 队复制到敌方第 ${foeTab+1} 队，可独立调整，不影响原队伍。`;
+ }
+ $('mirrorAlly').onclick=()=>copyToFoe(editingAlly());
  function render(keepReport=false){
   if(relay.ally===state.ally||!poolState.teams[relay.ally])relay.ally=-1;
   if(relay.ally<0)allyTab=0;
@@ -839,13 +858,12 @@
   else if(x.id==='relayLimit'||x.id==='relayDeath')relay[x.id==='relayLimit'?'limit':'death']=v;
   else if(x.id==='npcSpeed')entry.npcSpeed=x.checked;
   else if(x.id==='allyIndex'){if(allyTab)relay.ally=v;else state.ally=v}
+  else if(x.id==='foeMine'){if(x.value!=='')copyToFoe(v);return}
   else if(x.id==='foePreset'){
    if(!x.value)return;
    if(x.value.startsWith('saved'))return loadFoe(+x.value.slice(5));
    delete entry.npc;
-   if(x.value.startsWith('copy')){
-    entry.enemy=restoreEnemy(copySquad(+x.value.slice(4)));
-   }else entry.enemy=buildEnemy(v);
+   entry.enemy=buildEnemy(v);
    if(foeTab)entry.hp=[];else for(let k=0;k<3;k++)delete state.individual[`1:0:${k}`];
   }
   else if(x.id==='drillHP'){state.hp=v;state.individual={};for(const other of relay.enemies)other.hp=[]}
@@ -3239,10 +3257,13 @@
  }
  function relayPortrait(u){
   const camp=byHero.get(u.id)?.camp||'',arm=u.arm?img('gold'+u.arm,armName[u.arm],'relayArm'):'';
-  return `<span class="relayUnit"><span class="relayPortrait">
+  return `<span class="relayPortrait">
    ${img(u.face,u.name,'relayFace')}<span class="relayInsignia">${esc(camp)}${arm}</span>
    <strong>${esc(u.name)}</strong>${u.cost?`<span class="relayCost">${u.cost}御</span>`:''}
-  </span><span class="relayUnitHP">${u.hp}<span>/${u.max}</span></span></span>`;
+  </span>`;
+ }
+ function relayUnits(units,showHP){
+  return `<span class="relayUnits">${units.map(u=>`<span class="relayUnit">${relayPortrait(u)}${showHP?`<span class="relayUnitHP">${u.hp}<span>/${u.max}</span></span>`:''}</span>`).join('')}</span>`;
  }
  function relayWing(log,side){
   const units=log.result.all.filter(u=>u.side===side),first=units[0],info=first.opening;
@@ -3254,7 +3275,7 @@
    <span class="relayWingBody">
     <span class="relayNumbers"><b title="余兵 / 本场入场兵力" aria-label="余兵 ${hp}，入场 ${start}">${hp}/${start}</b><span class="relayMorale" title="战意 ${morale.n}">${morale.name}</span><span title="死兵 ${dead}" aria-label="死兵 ${dead}">${dead}</span></span>
     <span class="relayMeter" role="img" aria-label="余兵 ${hp}，伤兵 ${wounded}，死兵 ${dead}" title="余兵 ${hp} · 伤兵 ${wounded} · 死兵 ${dead}"><span style="width:${100*hp/start}%"></span><span style="width:${100*wounded/start}%"></span></span>
-    <span class="relayUnits">${units.map(relayPortrait).join('')}</span>
+    ${relayUnits(units,true)}
    </span></span>`;
  }
  function relayCard(log,open){
@@ -3297,6 +3318,15 @@
   }
   return [...seeds];
  }
+ function batchLineups(match){
+  const sides=match.teams||match.sides.map(side=>[side]);
+  return `<div class="batchLineups">${sides.map((teams,i)=>`<div class="relayWing ${i?'foe':'ally'}">
+   ${teams.map((team,j)=>`<div class="batchTeam">
+    <span class="relaySideHead"><b>${esc(match.labels[i])}${teams.length>1?` ${j+1} 队`:''}</b></span>
+    <span class="relayWingBody">${relayUnits(team,false)}</span>
+   </div>`).join('')}
+  </div>`).join('')}</div>`;
+ }
  function batchSummary(match,rows){
   const wins=rows.filter(r=>r.outcome==='我方胜利').length,losses=rows.filter(r=>r.outcome==='我方战败').length;
   const draws=rows.length-wins-losses,rate=n=>`${n*100/rows.length}%（${n} 场）`;
@@ -3305,7 +3335,8 @@
    const extreme=n=>`<td>${n}<br><small>种子 ${rows[values.indexOf(n)].seed}</small></td>`;
    return `<tr><th>${label}</th><td>${avg.toFixed(2)}</td>${extreme(Math.min(...values))}${extreme(Math.max(...values))}</tr>`;
   }).join('');
-  return `<section><h3>${esc(match.title)}</h3><div class="duelVerdict"><h2>${match.labels[0]}胜率 ${rate(wins)}</h2><span>平局率 ${rate(draws)}</span><b>${match.labels[1]}胜率 ${rate(losses)}</b></div>
+  return `<section><h3>${esc(match.title)}</h3>${batchLineups(match)}
+   <div class="duelVerdict"><h2>${match.labels[0]}胜率 ${rate(wins)}</h2><span>平局率 ${rate(draws)}</span><b>${match.labels[1]}胜率 ${rate(losses)}</b></div>
    <div class="duelTable"><table><thead><tr><th>阵营</th><th>平均兵损</th><th>最低兵损</th><th>最高兵损</th></tr></thead><tbody>${body}</tbody></table></div></section>`;
  }
  async function runBatch(target,first,matches){

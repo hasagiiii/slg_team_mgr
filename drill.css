@@ -21,6 +21,11 @@
 #foeBonusFields .statTechBlock{border:none;margin:0;padding-bottom:0}
 @media(max-width:960px){#foeBonusFields :is(.researchLine,.totemFields){grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:580px){#foeBonuses{padding:9px}#foeBonusSummary,#foeBonusFields>small{display:block;margin:3px 0}.foeBonusTools span{width:100%}#foeBonusFields label{gap:4px;padding:6px;font-size:13px}#foeBonusFields .statTechBlock label b{width:100%}#foeBonusFields select{max-width:100%;padding-inline:5px 18px;background-position:right 5px center}}
+.foeMineTools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;--select-height:36px}
+#drill .foeMineTools>:is(#foeMine,#mirrorAlly){box-sizing:border-box;height:var(--select-height);min-height:0;margin:0;padding-block:0;font-size:14px;line-height:20px;border-radius:6px}
+#drill .foeMineTools select{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis}
+#drill #mirrorAlly{display:flex;align-items:center;justify-content:center;white-space:nowrap;padding-inline:12px;color:#863c2b;background:#fff5ed;border-color:#d7ac99}
+@media(max-width:440px){.foeMineTools{grid-template-columns:minmax(0,1fr)}}
 .drillDecks .foeTools{display:grid;grid-template-columns:minmax(0,320px) repeat(3,max-content);min-width:0;gap:8px}
 #drill .foeTools>button{width:100%;min-width:0;padding:0 14px;white-space:nowrap}
 #drill .drillDecks .foeTools select{min-width:0;width:100%;text-overflow:ellipsis}
@@ -258,6 +263,15 @@
 .batchReview{padding-top:12px;border-top:1px solid var(--line)}.batchReview select{max-width:100%}
 .reportTabs{display:flex;gap:6px;margin:14px 0}.reportTabs button{min-width:76px}.reportTabs [aria-pressed=true]{color:#fff8e4;background:#245548;border-color:#245548}
 .battleReport .ally{--army:#20648b;--wash:#e7f1f7}.battleReport .foe{--army:#993e32;--wash:#f8eae3}
+.batchLineups{container:history / inline-size;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:10px;align-items:start;--head:39px}
+.batchLineups .relayWing{border:1px solid #d8cdb5;border-radius:9px;overflow:hidden;background:#eaf2f6}
+.batchLineups .relayWing.foe{background:#f7ebe6}
+.batchLineups .relaySideHead{background:#383a38}
+.batchLineups .relayPortrait{border-radius:5px}
+@container history (max-width:715px){
+ .batchLineups .relayWing{grid-column:1/-1;--head:34px}
+ .batchLineups .relaySideHead{background:transparent}
+}
 .resultSide h4{padding:9px 12px;background:var(--wash);color:var(--army);border-top:3px solid var(--army);border-radius:6px 6px 0 0}
 .resultSide{display:flex;flex-direction:column}
 .resultLine{flex:auto;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(135px,1fr);overflow-x:auto;gap:7px;padding:8px 0}
