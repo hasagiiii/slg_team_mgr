@@ -35,7 +35,7 @@ $('authForm').onsubmit=async e=>{
  e.preventDefault();$('authSubmit').disabled=true;
  try{
   await authRequest(registering?'register':'login',{email:$('userName').value.trim(),password:$('password').value,code:$('emailCode').value.trim()});
-  sessionStorage.setItem('showMine','yes');location.reload();
+  if(location.hash!=='#settings')sessionStorage.setItem('showMine','yes');location.reload();
  }catch(err){$('authMsg').textContent=err.message}finally{$('authSubmit').disabled=false}
 };
 if(!playerName){
@@ -176,6 +176,7 @@ $('grid').onclick=e=>{
 };
 $('editOwned').onclick=()=>{if(!permitted())return;originalEdit();if(!editing)openMine('heroes')};
 function goLibrary(id){
+ window.hideSettingsPage?.();
  hideDrill();
  if(editing)originalEdit();$('mine').hidden=true;mineTab.ariaPressed='false';$('itemTools').hidden=id!=='item';selectTab(id);
 }
@@ -206,6 +207,7 @@ $('mine').addEventListener('keydown',e=>{
 });
 function openMine(kind){
  if(!permitted())return;
+ window.hideSettingsPage?.();
  hideDrill();
  const keepPosition=!$('mine').hidden;
  const previousTop=keepPosition?$('collectionTabs').getBoundingClientRect().top:0;
@@ -792,6 +794,7 @@ function hideDrill(){drillTab.ariaPressed='false';if($('drill'))$('drill').hidde
 let drillReady;
 async function openDrill(){
  if(!permitted())return;
+ window.hideSettingsPage?.();
  if(editing)originalEdit();
  $('mine').hidden=$('roster').hidden=$('library').hidden=true;
  for(const key of ['heroTab','tacticTab','itemTab','mineTab'])$(key).ariaPressed='false';
@@ -2213,7 +2216,7 @@ if(!playerName&&location.hash.startsWith('#import='))permitted();
 // Keep one navigation snapshot per browser tab. Never serialize a form or a dialog's HTML.
 const viewKey='dianjiang.reload.v1';
 function rememberView(){
- const page=drillTab.ariaPressed==='true'?'drill':$('mine').hidden?tab:'mine';
+ const page=$('systemSettings')?.ariaPressed==='true'?'settings':drillTab.ariaPressed==='true'?'drill':$('mine').hidden?tab:'mine';
  const fields=page==='mine'?['poolQuery']:page==='hero'?['query',...filters]:['tacticName','tacticType'];
   const state={page,kind:poolKind,account:playerName,arm,y:scrollY,fields:Object.fromEntries(fields.map(id=>[id,$(id).value]))};
   if(page==='drill')state.comparing=!!window.drillComparing?.();
@@ -2227,7 +2230,6 @@ function rememberView(){
  if($('tacitDialog').open)state.tacit=tacitTeam;
  if($('bonusBox').open)state.bonus={index:bonusTeam,section:bonusSection};
  if($('troopDialog').open)state.troopPicker={team:troopTeam,preview:previewTroop};
- if($('systemBox')?.open)state.settings={scroll:$('systemBox').scrollTop};
  if($('teamWindow')?.open)state.team={count:$('teamCount').value,cap:$('teamCap').value,elite:$('teamElite').checked,excludeDeployed:$('teamExcludeDeployed').checked,scroll:$('teamWindow').scrollTop};
  if($('planWindow')?.open)state.plans={id:$('savedTeam').dataset.planId,scroll:$('planWindow').scrollTop};
  try{sessionStorage.setItem(viewKey,JSON.stringify(state))}catch{}
@@ -2241,6 +2243,13 @@ function restoreFields(fields){
 }
 async function restoreView(){
  let state;
+ if(location.hash==='#settings'){
+  if(!playerName){permitted();return}
+  if(!isAdmin){notice('仅管理员可查看系统设置。',true);return}
+  await settingsReady;
+  if(location.hash==='#settings'&&$('systemSettings'))await $('systemSettings').onclick();
+  return;
+ }
  try{
   const raw=sessionStorage.getItem(viewKey);sessionStorage.removeItem(viewKey);
   if(playerName&&sessionStorage.getItem('showMine')){sessionStorage.removeItem('showMine');openMine('heroes');return}
@@ -2277,9 +2286,6 @@ async function restoreView(){
  }else if(state.training&&state.page==='mine'&&poolKind==='heroes'){
   const card=$('poolRows').querySelector(`[data-owned="${Number(state.training)}"]`);
   if(card)openTraining(byHero.get(state.training),card);
- }else if(state.settings&&isAdmin){
-  await settingsReady;
-  if($('systemSettings')){await $('systemSettings').onclick();$('systemBox').scrollTop=state.settings.scroll}
  }else if(state.page==='mine'&&(state.team||state.plans)){
   await teamsReady;
   if(state.team&&$('teamAI')){
@@ -2295,4 +2301,8 @@ async function restoreView(){
  }
 }
 window.addEventListener('pagehide',rememberView);
+window.addEventListener('hashchange',()=>{
+ if(location.hash==='#settings')restoreView();
+ else if($('systemSettings')?.ariaPressed==='true')goLibrary('hero');
+});
 restoreView().catch(()=>notice('部分页面状态未能恢复，请重新选择。',true));

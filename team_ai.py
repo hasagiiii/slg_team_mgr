@@ -6,6 +6,7 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+import ai_usage
 from team_slots import TEAM_COUNT
 from contextlib import contextmanager
 from mail_config import Problem
@@ -247,6 +248,7 @@ def read_response(reply,emit):
         raw=first+reply.read(max(0,2000001-len(first)))
         if len(raw)>2000000:raise Problem('模型响应过长，请减少队数。')
         result=json.loads(raw)
+        ai_usage.capture(result)
         if emit and isinstance(result,dict):
             for item in result.get('output') or []:
                 if item.get('type')=='reasoning':
@@ -272,6 +274,8 @@ def read_response(reply,emit):
         packet=json.loads(raw)
         if not isinstance(packet,dict):raise ValueError()
         kind=packet.get('type') or event
+        if kind in ('response.completed','response.failed','response.incomplete'):
+            ai_usage.capture(packet.get('response') or packet)
         if kind in ('error','response.failed','response.incomplete'):
             raise Problem('模型未完成生成，已保留收到的内容。请检查模型或减少队数。')
         if kind=='response.completed':
@@ -314,7 +318,9 @@ def ask(config,instructions,prompt,limit,protect,emit=None):
     def request_for_body():return urllib.request.Request(url,json.dumps(body,ensure_ascii=False).encode(),headers)
     try:
         opener=urllib.request.build_opener(NoRedirect())
-        try:reply=opener.open(request_for_body(),timeout=AI_TIMEOUT)
+        request=request_for_body()
+        ai_usage.start(model)
+        try:reply=opener.open(request,timeout=AI_TIMEOUT)
         except urllib.error.HTTPError as exc:
             if exc.code not in (400,403,422) or 'summary' not in body.get('reasoning',{}):raise
             info=exc.read(8192).lower()

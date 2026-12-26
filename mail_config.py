@@ -14,10 +14,23 @@ def install(db):
     db.execute('''CREATE TABLE IF NOT EXISTS system_settings (
         id int PRIMARY KEY CHECK(id=1),admins text[] NOT NULL,host text NOT NULL DEFAULT '',port int NOT NULL DEFAULT 465,
         transport text NOT NULL DEFAULT 'SSL',sender text NOT NULL DEFAULT '',smtp_user text NOT NULL DEFAULT '',credential bytea)''')
+    db.execute('''ALTER TABLE system_settings
+        ADD COLUMN IF NOT EXISTS mail_provider text,
+        ADD COLUMN IF NOT EXISTS resend_sender text NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS resend_key bytea''')
     if not db.execute('SELECT 1 FROM system_settings WHERE id=1').fetchone():
         email=os.environ.get('SLG_ADMIN_EMAIL')
         if not email:raise Problem('首次初始化请先设置 SLG_ADMIN_EMAIL 为管理员邮箱。')
         db.execute('INSERT INTO system_settings (id,admins) VALUES (1,%s) ON CONFLICT DO NOTHING',([address(email)],))
+    # Bind existing keys to the server they were saved for. Never revive a disabled account.
+    db.execute('''UPDATE system_settings SET resend_sender=sender,resend_key=credential,
+        credential=NULL,mail_provider='configured' WHERE credential IS NOT NULL AND
+        (mail_provider='smtp' OR (mail_provider IS NULL AND resend_key IS NULL
+        AND lower(host)='smtp.resend.com' AND smtp_user='resend'))''')
+    db.execute('''UPDATE system_settings SET host='smtp.resend.com',port=465,transport='SSL',smtp_user='resend',
+        resend_sender=CASE WHEN mail_provider='off' THEN '' ELSE resend_sender END,
+        resend_key=CASE WHEN mail_provider='off' THEN NULL ELSE resend_key END,
+        mail_provider='configured' WHERE mail_provider IS DISTINCT FROM 'configured' ''')
     db.execute('''CREATE TABLE IF NOT EXISTS registration_codes (
         address text PRIMARY KEY,digest bytea NOT NULL,created timestamptz NOT NULL DEFAULT now(),tries int NOT NULL DEFAULT 0)''')
 
@@ -26,38 +39,91 @@ def admin(db,who,lock=False):
     return bool(db.execute('SELECT 1 FROM players p,system_settings s WHERE p.id=%s AND p.email=ANY(s.admins)'+(' FOR UPDATE OF s' if lock else ''),(who[0],)).fetchone())
 
 def read(db):
-    row=db.execute('SELECT admins,host,port,transport,sender,smtp_user,credential IS NOT NULL FROM system_settings WHERE id=1').fetchone()
-    return dict(zip(('admins','host','port','transport','sender','smtpUser','hasSecret'),row))
+    admins,sender,has_key,host,port,mode,user=db.execute('''SELECT admins,resend_sender,resend_key IS NOT NULL,
+        host,port,transport,smtp_user FROM system_settings WHERE id=1''').fetchone()
+    return dict(admins=admins,resendSender=sender,hasResendKey=has_key,host=host,port=port,transport=mode,
+                smtpUser=user,mailEnabled=bool(host and port and user and sender and has_key))
+
+def configuration(db,data,protect):
+    """Resolve a saved or draft configuration without persisting a test."""
+    if 'mailProvider' in data:raise Problem('邮件设置已更新，请刷新页面。')
+    sender,cred,*saved=db.execute('''SELECT resend_sender,resend_key,host,port,transport,smtp_user
+        FROM system_settings WHERE id=1''').fetchone()
+    host,port,mode,user=[data.get(k,v) for k,v in zip(('host','port','transport','smtpUser'),saved)]
+    if not isinstance(host,str) or not isinstance(user,str):raise Problem('请检查 SMTP 服务器和登录用户名。')
+    host=host.strip().lower();user=user.strip()
+    if host and (len(host)>253 or any(not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?',part) for part in host.split('.'))):
+        raise Problem('SMTP 服务器请填写域名或 IPv4 地址，不含协议、端口和路径。')
+    if type(port) is not int or not 1<=port<=65535:raise Problem('SMTP 端口必须为 1–65535 的整数。')
+    if mode not in ('SSL','STARTTLS'):raise Problem('请选择 SSL/TLS 或 STARTTLS 加密方式。')
+    if len(user)>256 or not user.isascii() or not user.isprintable():raise Problem('请检查 SMTP 登录用户名。')
+    sender=data.get('resendSender',sender)
+    key=data.get('resendKey','')
+    if not isinstance(sender,str) or not isinstance(key,str):raise Problem('请检查发件邮箱和 SMTP 密码或 API Key。')
+    sender=address(sender) if sender.strip() else ''
+    if host=='smtp.resend.com':key=key.strip()
+    if key:
+        if not host or not user or not sender:raise Problem('请填写 SMTP 服务器、登录用户名及发件邮箱。')
+        if not key.strip() or len(key)>1024 or not key.isascii() or not key.isprintable():raise Problem('请检查 SMTP 密码、授权码或 API Key。')
+        if host=='smtp.resend.com' and not re.fullmatch(r're_[A-Za-z0-9_-]{1,512}',key):raise Problem('请填写以 re_ 开头的 Resend API Key，不要包含 Bearer。')
+        cred=protect(key.encode(),True)
+    elif not sender or data.get('clearResendKey') is True:
+        cred=None
+    elif cred and [host,port,mode,user]!=saved:
+        raise Problem('SMTP 服务器、端口、加密方式或登录用户名已更改，请重新输入密码或 API Key。')
+    return dict(sender=sender,credential=cred,host=host,port=port,transport=mode,smtpUser=user)
 
 def save(db,who,data,protect):
     if not isinstance(data.get('admins'),list) or not 1<=len(data['admins'])<=50:raise Problem('请填写管理员邮箱。')
     admins=list(dict.fromkeys(address(x) for x in data['admins']))
     if who[1] not in admins and not db.execute('SELECT 1 FROM players WHERE email=ANY(%s)',(admins,)).fetchone():
         raise Problem('请至少保留一个已注册的管理员邮箱。')
-    old=read(db);host=data['host'].strip().lower();user=data['smtpUser'].strip();sender=data['sender'].strip()
-    port=data['port'];mode=data['transport'];pwd=data.get('password','')
-    if type(port) is not int or not 1<=port<=65535 or mode not in ('SSL','STARTTLS'):raise Problem('请选择加密方式并填写正确的 SMTP 端口。')
-    if host and (len(host)>253 or not re.fullmatch(r'[a-z0-9.-]+',host)):raise Problem('SMTP 主机只填写域名，不含协议或路径。')
-    if sender:sender=address(sender)
-    if len(user)>254 or not isinstance(pwd,str) or len(pwd)>1024:raise Problem('请检查发信账号和授权码。')
-    changed=(host,port,mode,user)!=(old['host'],old['port'],old['transport'],old['smtpUser'])
-    if host and (not sender or not user or (not pwd and (changed or not old['hasSecret']))):raise Problem('请填写发件邮箱、SMTP 用户名及授权码。更改服务器或账号需重新输入授权码。')
-    if not host or pwd:
-        db.execute('UPDATE system_settings SET credential=%s WHERE id=1',(protect(pwd.encode(),True) if host else None,))
-    db.execute('UPDATE system_settings SET admins=%s,host=%s,port=%s,transport=%s,sender=%s,smtp_user=%s WHERE id=1',(admins,host,port,mode,sender,user))
-    return {'message':'配置已保存。','isAdmin':who[1] in admins}
+    cfg=configuration(db,data,protect)
+    db.execute('''UPDATE system_settings SET admins=%s,resend_sender=%s,resend_key=%s,
+        host=%s,port=%s,transport=%s,smtp_user=%s WHERE id=1''',
+        (admins,cfg['sender'],cfg['credential'],cfg['host'],cfg['port'],cfg['transport'],cfg['smtpUser']))
+    return dict(message='配置已保存。',isAdmin=who[1] in admins,hasResendKey=bool(cfg['credential']),
+                mailEnabled=bool(cfg['sender'] and cfg['credential']))
 
-def send(db,to,subject,text,protect):
-    host,port,mode,sender,user,credential=db.execute('SELECT host,port,transport,sender,smtp_user,credential FROM system_settings WHERE id=1').fetchone()
-    if not host or not credential:raise Problem('发信服务尚未配置。首位管理员请使用本机初始化工具获取注册码。')
-    msg=EmailMessage();msg['From']=sender;msg['To']=to;msg['Subject']=subject;msg.set_content(text)
-    ctx=ssl.create_default_context()
+def decrypt_key(credential,protect):
+    if not credential:return ''
+    try:return protect(bytes(credential),False).decode()
+    except (OSError,UnicodeError):raise Problem('无法读取发信密钥，请重新填写并保存。') from None
+
+def stored_key(db,protect):
+    return decrypt_key(db.execute('SELECT resend_key FROM system_settings WHERE id=1').fetchone()[0],protect)
+
+def deliver(cfg,to,subject,text,protect):
+    if not all(cfg.get(k) for k in ('host','port','smtpUser','sender','credential')):raise Problem('邮件发送未启用，请先完成 SMTP 配置。')
+    secret=decrypt_key(cfg['credential'],protect)
+    msg=EmailMessage();msg['From']=cfg['sender'];msg['To']=to;msg['Subject']=subject;msg.set_content(text)
+    client=None;sending=False
     try:
-        client=smtplib.SMTP_SSL(host,port,timeout=12,context=ctx) if mode=='SSL' else smtplib.SMTP(host,port,timeout=12)
-        with client:
-            if mode=='STARTTLS':client.starttls(context=ctx)
-            client.login(user,protect(bytes(credential),False).decode());client.send_message(msg)
-    except (OSError,smtplib.SMTPException,UnicodeError):raise Problem('邮件发送失败，请检查 SMTP 地址、端口、加密方式和授权码。') from None
+        ctx=ssl.create_default_context()
+        if cfg['transport']=='SSL':
+            client=smtplib.SMTP_SSL(cfg['host'],cfg['port'],timeout=15,context=ctx)
+        else:
+            client=smtplib.SMTP(cfg['host'],cfg['port'],timeout=15)
+            client.ehlo();client.starttls(context=ctx);client.ehlo()
+        client.login(cfg['smtpUser'],secret)
+        sending=True
+        refused=client.send_message(msg,from_addr=cfg['sender'],to_addrs=[to])
+        if refused:raise smtplib.SMTPRecipientsRefused(refused)
+    except smtplib.SMTPAuthenticationError:
+        raise Problem('SMTP 认证失败，请检查登录用户名、密码或 API Key 和发信权限。') from None
+    except smtplib.SMTPNotSupportedError:
+        raise Problem('SMTP 服务器不支持所选加密或认证方式，请检查端口和加密方式。') from None
+    except (smtplib.SMTPRecipientsRefused,smtplib.SMTPSenderRefused,smtplib.SMTPDataError):
+        hint='使用 resend.dev 时只能发给 Resend 账号邮箱。' if cfg['host']=='smtp.resend.com' else ''
+        raise Problem('SMTP 服务器拒绝邮件，请核对发件域名和收件地址。'+hint) from None
+    except (OSError,UnicodeError) as exc:
+        if sending:raise Problem('发送过程中连接中断，投递结果未知。请先检查收件箱或服务商发送记录再重试。') from None
+        if isinstance(exc,ssl.SSLError):raise Problem('SMTP 安全连接失败，请检查加密方式、端口和证书。') from None
+        raise Problem('无法连接 SMTP 服务器，请检查服务器、端口及网络。') from None
+    finally:
+        if client is not None:
+            try:client.quit()
+            except OSError:client.close()
 
 def record(db,email,code):
     db.execute('''INSERT INTO registration_codes(address,digest) VALUES (%s,%s)
@@ -76,7 +142,7 @@ def request_code(db,data,protect):
     if db.execute("SELECT 1 FROM registration_codes WHERE address=%s AND created>now()-interval '60 seconds'",(email,)).fetchone():raise Problem('请稍后再发，每分钟限一次。')
     if db.execute('SELECT count(*) FROM registration_codes').fetchone()[0]>=30:raise Problem('请求过于频繁，请稍后再试。')
     code=f'{secrets.randbelow(1000000):06d}'
-    send(db,email,'点将台 · 注册验证码',f'你的注册验证码为 {code}，10 分钟内有效。若不是你本人操作，请忽略此邮件。',protect)
+    deliver(configuration(db,{},protect),email,'点将台 · 注册验证码',f'你的注册验证码为 {code}，10 分钟内有效。若不是你本人操作，请忽略此邮件。',protect)
     record(db,email,code)
 
 def consume(db,email,code):

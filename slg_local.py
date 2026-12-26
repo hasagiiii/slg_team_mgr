@@ -13,6 +13,7 @@ sys.path.insert(0,str(PRIVATE/'python'))
 import psycopg
 from psycopg.types.json import Jsonb
 import team_ai
+import ai_usage
 import player_backup
 import hero_kit
 import guard_catalog
@@ -117,6 +118,11 @@ def migrate_pool(db):
     for key,rows in levels.items():
         db.execute('INSERT INTO treasure_levels VALUES (%s,%s) ON CONFLICT(id) DO UPDATE SET levels=excluded.levels',(int(key),Jsonb(rows)))
 
+def install_account_dates(db):
+    # Existing accounts have no historical timestamps. Only default new registrations.
+    db.execute('ALTER TABLE players ADD COLUMN IF NOT EXISTS registered_at timestamptz, ADD COLUMN IF NOT EXISTS last_login_at timestamptz')
+    db.execute('ALTER TABLE players ALTER COLUMN registered_at SET DEFAULT now()')
+
 def accounts(db):
     # Existing hero_levels are retained as a legacy migration source only.
     db.execute('''CREATE TABLE IF NOT EXISTS players (
@@ -125,6 +131,7 @@ def accounts(db):
         names jsonb NOT NULL DEFAULT '[]', hero_levels jsonb NOT NULL DEFAULT '{}',
         item_levels jsonb NOT NULL DEFAULT '{}')''')
     db.execute('ALTER TABLE players ADD COLUMN IF NOT EXISTS avatar_id int')
+    install_account_dates(db)
     db.execute('ALTER TABLE players ADD COLUMN IF NOT EXISTS formations jsonb')
     db.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS team_notes jsonb NOT NULL DEFAULT '{}'")
     db.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS saved_foes jsonb NOT NULL DEFAULT '[]'")
@@ -148,6 +155,7 @@ def accounts(db):
     import mail_config
     mail_config.install(db)
     team_ai.install(db)
+    ai_usage.install(db)
     db.execute('''CREATE TABLE IF NOT EXISTS player_sessions (
         digest bytea PRIMARY KEY, player bigint NOT NULL REFERENCES players(id) ON DELETE CASCADE,
         expires timestamptz NOT NULL)''')
@@ -161,6 +169,25 @@ def current(db,req):
     key=session_key(req)
     if not key:return None
     return db.execute('SELECT id,username,avatar_id FROM player_sessions JOIN players ON player=id WHERE digest=%s AND expires>now()',(key,)).fetchone()
+
+def registered_users(db,data):
+    from mail_config import Problem
+    query=data.get('query','');page=data.get('page',1);size=20
+    if not isinstance(query,str) or len(query)>254 or '\x00' in query:raise Problem('请输入有效的邮箱、用户名或用户 ID。')
+    if type(page) is not int or not 1<=page<=10**9:raise Problem('用户列表页码无效。')
+    query=query.strip().lower()
+    where=''' WHERE (strpos(lower(p.username),%s)>0 OR strpos(lower(p.email),%s)>0 OR p.id::text=%s)''' if query else ''
+    args=(query,query,query) if query else ()
+    total=db.execute('SELECT count(*) FROM players p'+where,args).fetchone()[0]
+    pages=max(1,(total+size-1)//size);page=min(page,pages)
+    rows=db.execute('''SELECT p.id,p.username,p.email,coalesce(p.email=ANY(s.admins),false),
+        p.registered_at,p.last_login_at FROM players p JOIN system_settings s ON s.id=1'''+where+
+        ' ORDER BY p.id DESC LIMIT %s OFFSET %s',args+(size,(page-1)*size)).fetchall()
+    items=[dict(id=uid,username=name,email=email,isAdmin=admin,
+                registeredAt=created.isoformat() if created else None,
+                lastLoginAt=login.isoformat() if login else None)
+           for uid,name,email,admin,created,login in rows]
+    return dict(items=items,total=total,page=page,pages=pages)
 
 def avatar_options(db):
     # Group by image content: several hero IDs use the same locked portrait.
@@ -200,6 +227,7 @@ def sign_in(db,req,data):
     elif row and secrets.compare_digest(check,bytes(row[2])):uid=row[0]
     else:return 401,{'message':'账号或密码不正确。'},None
     token=secrets.token_urlsafe(32)
+    db.execute('UPDATE players SET last_login_at=now() WHERE id=%s',(uid,))
     db.execute('DELETE FROM player_sessions WHERE digest=%s OR expires<=now()',(key,))
     db.execute("INSERT INTO player_sessions VALUES (%s,%s,now()+interval '7 days')",(hashlib.sha256(token.encode()).digest(),uid))
     return 200,{},token
@@ -769,10 +797,11 @@ class Web(BaseHTTPRequestHandler):
             self.wfile.flush()
         try:
             try:
-                if consulting:result=team_ai.consult(config,plan,protect,emit)
-                else:
-                    result=team_ai.run(config,plan,protect,emit)
-                    with connect() as db:team_ai.remember(db,uid,result)
+                with ai_usage.track(connect,uid,self.path):
+                    if consulting:result=team_ai.consult(config,plan,protect,emit)
+                    else:
+                        result=team_ai.run(config,plan,protect,emit)
+                        with connect() as db:team_ai.remember(db,uid,result)
                 emit('result',result)
             except mail.Problem as exc:emit('error',str(exc))
             except (BrokenPipeError,ConnectionResetError):return
@@ -805,12 +834,13 @@ class Web(BaseHTTPRequestHandler):
                             changes=kit_scan.import_changes(data,existing)
                             result=change_pool(db,{'kind':'kitLibrary','changes':changes},who[0])
                 if scanning:
-                    with team_ai.one_request(who[0]):result=kit_scan.recognize(config,data,protect)
+                    with team_ai.one_request(who[0]),ai_usage.track(connect,who[0],self.path):
+                        result=kit_scan.recognize(config,data,protect)
                 return self.reply(encode(result))
             except mail.Problem as exc:return self.reply(encode({'message':str(exc)}),code=400)
             except (ValueError,KeyError,TypeError,AttributeError,IndexError):return self.reply(encode({'message':'无法解析图片或识别结果，请检查图片和模型的识图能力。'}),code=400)
         ai_paths=('/api/team-ai','/api/team-consult','/api/drill-analysis','/api/test-ai','/api/ai-models')
-        if self.headers.get('Host')!=HOST or self.headers.get('Origin')!=ORIGIN or self.path not in ('/api/roster','/api/pool','/api/foes','/api/export','/api/import','/api/register','/api/login','/api/logout','/api/avatar','/api/settings','/api/send-code','/api/reveal-ai-key','/api/plans',*ai_paths) or self.headers.get_content_type()!='application/json':return self.send_error(403)
+        if self.headers.get('Host')!=HOST or self.headers.get('Origin')!=ORIGIN or self.path not in ('/api/roster','/api/pool','/api/foes','/api/export','/api/import','/api/register','/api/login','/api/logout','/api/avatar','/api/settings','/api/test-mail','/api/send-code','/api/reveal-ai-key','/api/reveal-resend-key','/api/ai-usage','/api/users','/api/plans',*ai_paths) or self.headers.get_content_type()!='application/json':return self.send_error(403)
         try:
             consulting=self.path=='/api/team-consult'
             analyzing=self.path=='/api/drill-analysis'
@@ -840,7 +870,8 @@ class Web(BaseHTTPRequestHandler):
                 with team_ai.one_request(who[0]):
                     if consulting or (self.path=='/api/team-ai' and data.get('stream') is True):
                         return self.stream_team(who[0],config,plan)
-                    result=team_ai.list_models(request) if listing else team_ai.analyze_drill(config,plan,protect) if analyzing else team_ai.run(config,plan,protect)
+                    with ai_usage.track(connect,who[0],self.path):
+                        result=team_ai.list_models(request) if listing else team_ai.analyze_drill(config,plan,protect) if analyzing else team_ai.run(config,plan,protect)
                 if not listing and not test and not analyzing:
                     with connect() as db:team_ai.remember(db,who[0],result)
                 return self.reply(encode(result))
@@ -856,9 +887,14 @@ class Web(BaseHTTPRequestHandler):
                 who=current(db,self)
                 if not who:return self.reply(encode({'message':'请先登录'}),code=401)
                 if data.get('account')!=who[1]:return self.reply(encode({'message':'账号已切换，请刷新页面'}),code=409)
-                if self.path=='/api/reveal-ai-key':
+                if self.path in ('/api/ai-usage','/api/users'):
+                    if not mail.admin(db,who):return self.reply(encode({'message':'仅管理员可用。'}),code=403)
+                    result=registered_users(db,data) if self.path=='/api/users' else ai_usage.page(db,data)
+                    return self.reply(encode(result))
+                if self.path in ('/api/reveal-ai-key','/api/reveal-resend-key'):
                     if not mail.admin(db,who):return self.reply(encode({'message':'仅管理员可查看密钥。'}),code=403)
-                    return self.reply(encode({'key':team_ai.stored_key(db,protect)}),cache='private, no-store')
+                    source=mail if self.path=='/api/reveal-resend-key' else team_ai
+                    return self.reply(encode({'key':source.stored_key(db,protect)}),cache='private, no-store')
                 if self.path=='/api/export':result=export_player(db,who)
                 elif self.path=='/api/foes':result=manage_foes(db,who[0],data)
                 elif self.path=='/api/import':
@@ -869,13 +905,13 @@ class Web(BaseHTTPRequestHandler):
                     else:result=team_ai.manage(db,who[0],data)
                 elif self.path in ('/api/settings','/api/test-mail'):
                     if not mail.admin(db,who,True):return self.reply(encode({'message':'仅管理员可用。'}),code=403)
-                    if self.path=='/api/settings':
+                    if self.path=='/api/test-mail':
+                        recipient=mail.address(data.get('testRecipient',who[1]))
+                        config=mail.configuration(db,data,protect)
+                    else:
                         result=mail.save(db,who,data,protect)
                         if 'ai' in data:team_ai.save(db,data['ai'],protect)
                         if result['isAdmin']:result['keyPreview']=team_ai.key_preview(db,protect)
-                    else:
-                        mail.send(db,who[1],'点将台 · 发信测试','本次测试邮件由你在点将台的系统配置中发起。',protect)
-                        result={'message':'已向当前管理员邮箱发送测试邮件。'}
                 elif self.path=='/api/avatar':
                     avatar=data['avatarId']
                     if avatar is not None and (type(avatar) is not int or avatar not in avatar_options(db)):
@@ -892,6 +928,9 @@ class Web(BaseHTTPRequestHandler):
                     changes={i:1 for i,name in candidates.items() if name in wanted and i not in pool['heroes']}
                     if changes:pool=change_pool(db,{'kind':'heroes','changes':changes},who[0])
                     result=[ids[i] for i in pool['heroes'] if i in candidates]
+            if self.path=='/api/test-mail':
+                mail.deliver(config,recipient,'点将台 · 发信测试','本次测试邮件由你在点将台的系统配置中发起。',protect)
+                result={'message':f'SMTP 服务器已接受发往 {recipient} 的测试邮件，请检查收件箱和垃圾邮件。'}
             return self.reply(encode(result))
         except mail.Problem as exc:return self.reply(encode({'message':str(exc)}),code=400)
         except (ValueError,KeyError,TypeError,IndexError,AttributeError,RecursionError,OverflowError):
