@@ -64,6 +64,37 @@ async function main(){
  console.log('PASS: initialization, opening drill, both previews and report handlers');
  require('./check_drill_treasures.cjs')(ctx);
  {
+  const original=ctx.poolState.teams[0],heroesBefore=ctx.byHero;
+  ctx.byHero=new Map(heroesBefore);
+  try{
+   for(const [id,name,camp] of [[10210,'黄盖','吴'],[10104,'马超','蜀'],[10202,'孙权','吴'],[10209,'盟约携带者','吴'],[10001,'曹操','魏']]){
+    ctx.byHero.set(id,{...heroesBefore.get(10101),id,name,camp});
+   }
+   const config={...ctx.poolState,peak:24,tacticSlots:{10202:[null,13202,null],10209:[13209,null,null]}};
+   const mixed=ctx.poolState.teams[0]={...original,members:[10210,10104,10202],config};
+   const checkCamp=(expected,source)=>{
+    const units=ctx.test.regularSides()[0];
+    assert.deepEqual(Array.from(units,u=>u.campRate),expected);
+    for(const [i,u] of units.entries()){
+     assert.equal(u.opening.alliance,source);
+     assert.equal(u.camp,ctx.byHero.get(u.id).camp);
+     const {rates,final,fixed}=u.statSteps;
+     assert.deepEqual(Array.from(rates),[expected[i],expected[i],expected[i],expected[i]+10]);
+     for(let k=0;k<4;k++)assert.equal(final[k],Math.round(fixed[k]*(100+rates[k]))/100);
+    }
+    const badges=ctx.teamBonuses(mixed);
+    assert.equal(badges.alliance?.id,source);
+    assert.equal(badges.recipients.length,expected.filter(Boolean).length);
+   };
+   checkCamp([3,0,3]); // The second slot is still locked.
+   config.peak=25;checkCamp([10,10,10],13202);
+   mixed.members=[10210,10001,10202];checkCamp([3,0,3]);
+   mixed.members=[10104,10209,10210];checkCamp([10,10,10],13209);
+   mixed.members=[10104,10202,10209];checkCamp([10,10,10],13202);
+   console.log('PASS: Wu alliance, locked slots, faction identity and four opening stats');
+  }finally{ctx.byHero=heroesBefore;ctx.poolState.teams[0]=original}
+ }
+ {
   const {default:MarkdownIt}=await import('./vendor/markdown-it/markdown-it.esm.min.mjs');
   const html=ctx.test.analysisMarkdown(MarkdownIt,['```markdown','## 调整','> **先手**','','1. 调整阵型','','|姓名|加点|','|---|---|','|甲|`30`|','','<img src=x> ![图](https://example.com) [链接](https://example.com)','```'].join('\n'));
   for(const tag of ['h2','strong','blockquote','ol','table','code'])assert.ok(html.includes(`<${tag}>`),html);

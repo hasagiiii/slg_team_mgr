@@ -829,16 +829,26 @@ class Web(BaseHTTPRequestHandler):
         except OSError:return
 
     def review_battle(self,uid,key,config,stream):
+        from mail_config import Problem
         prompt=real_reports.analysis_payload(uid,key)
         def generate(emit=None):
             if emit:emit('status','正在等待模型返回复盘内容…')
+            chunks={'summary':[],'output':[]}
+            def forward(event,value):
+                if event in chunks:chunks[event].append(value)
+                emit(event,value)
+            answer=None
             with ai_usage.track(connect,uid,self.path) as usage:
                 try:
-                    answer=team_ai.ask(config,real_reports.RULES,prompt,4500,protect,emit)
+                    answer=team_ai.ask(config,real_reports.RULES,prompt,4500,protect,forward if emit else None)
                 finally:
                     if 'start' in usage:
-                        try:real_reports.record_usage(uid,key,usage,sys.exc_info()[0] is None)
-                        except OSError:pass  # Never retry a billed operation to write its log.
+                        exc=sys.exc_info()[1]
+                        error=str(exc) if isinstance(exc,Problem) else '复盘中断，未收到完整结果。' if exc else ''
+                        try:
+                            real_reports.record_usage(uid,key,usage,exc is None,
+                                answer=answer or ''.join(chunks['output']),summary=''.join(chunks['summary']),error=error)
+                        except (OSError,ValueError):pass  # Never retry a billed operation to write its log.
             return {'answer':answer,'tokens':real_reports.usage(real_reports.archive(uid,key))}
         with team_ai.one_request(uid):
             if stream:return self.stream_ai(generate,'复盘中断，已保留收到的内容。')

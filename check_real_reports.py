@@ -131,6 +131,11 @@ class Reports(unittest.TestCase):
             detail=call(dict(action='detail',id=item['id'],account='test'))[1]
             self.assertEqual(detail['tokens']['calls'][0]['output'],47)
             self.assertEqual(call(data)[1]['items'][0]['tokens']['reported'],177)
+            first=detail['tokens']['calls'][0]['reviewId']
+            lookup=dict(action='review',account='test',id=item['id'],reviewId=first)
+            self.assertEqual(call(lookup),(200,dict(answer='测试复盘',summary='',error='')))
+            self.assertNotIn('测试复盘',json.dumps(detail,ensure_ascii=False))
+            self.assertNotIn('测试复盘',rr.analysis_payload(1,item['id']))
 
         # Hold the upstream response open until the client sees the first summary.
         received=threading.Event()
@@ -157,12 +162,79 @@ class Reports(unittest.TestCase):
             self.assertEqual(json.loads(response.readline()),{'type':'output','data':'双方克制'})
             result=json.loads(response.readline())
             self.assertEqual((result['type'],result['data']['answer'],result['data']['tokens']['reported']),('result','双方克制',205))
+            second=result['data']['tokens']['calls'][-1]['reviewId']
+            self.assertNotEqual(second,first)
+            self.assertEqual(call({**lookup,'reviewId':second}),(200,dict(answer='双方克制',summary='分析兵系',error='')))
+            self.assertEqual(call(lookup)[1]['answer'],'测试复盘')
+            self.assertEqual(opener.return_value.open.call_count,1)
+            delete=dict(action='removeReview',account='test',id=item['id'],callId=first,confirm=True)
+            self.assertEqual(call(delete)[1]['reported'],28)
+            self.assertEqual(call(lookup)[0],400)
+            self.assertEqual(call({**lookup,'reviewId':second})[1]['answer'],'双方克制')
+            self.assertEqual(opener.return_value.open.call_count,1)
             self.assertEqual(response.read(),b'')
             body=json.loads(opener.return_value.open.call_args.args[0].data)
             self.assertIs(body['stream'],True)
             self.assertEqual(body['reasoning']['summary'],'auto')
             for label in ('进攻方克制','进攻方被克制','防守方克制','防守方被克制'):
                 self.assertIn(label,body['instructions'])
+
+    def test_interrupted_review(self):
+        import slg_local as app
+        key=rr.dispatch(3,dict(action='import',text='第一回合'),False)['id']
+        def interrupted(*args):
+            app.ai_usage.start('fixture')
+            args[-1]('output','尚未完成的复盘')
+            raise Problem('接收超时')
+        handler=app.Web.__new__(app.Web)
+        handler.path='/api/real-analysis'
+        handler.stream_ai=lambda generate,failure:generate(lambda *_:None)
+        with patch.object(app.team_ai,'ask',side_effect=interrupted),patch.object(app,'connect',return_value=nullcontext(None)),patch.object(app.ai_usage,'logging'):
+            with self.assertRaises(Problem):handler.review_battle(3,key,{},True)
+        call=rr.dispatch(3,dict(action='usage',id=key),False)['calls'][0]
+        self.assertFalse(call['ok'])
+        saved=rr.dispatch(3,dict(action='review',id=key,reviewId=call['reviewId']),False)
+        self.assertEqual(saved,dict(answer='尚未完成的复盘',summary='',error='接收超时'))
+
+    def test_remove_single_review(self):
+        one,two=[rr.dispatch(3,dict(action='import',text='第一回合'),False)['id'] for _ in range(2)]
+        folder=rr.archive(3,one)
+        rr.record_usage(3,one,dict(model='legacy',total=35),True)
+        rr.record_usage(3,one,dict(model='failed'),False,answer='部分结果',error='连接中断')
+        rr.record_usage(3,one,dict(model='success',total=100),True,answer='正文',summary='摘要')
+        calls={c['model']:c for c in rr.usage(folder)['calls']}
+        legacy,failed,success=[calls[key]['callId'] for key in ('legacy','failed','success')]
+        self.assertNotIn('reviewId',calls['legacy'])
+        req=dict(action='removeReview',id=one,callId=failed,confirm=True)
+        for uid,request in [(4,req),(3,dict(req,id=two)),(3,dict(req,callId='../other')),
+                            (3,dict(req,confirm=False)),(3,dict(req,confirm=1)),(3,dict(req,callId=None))]:
+            with self.assertRaises(Problem):rr.dispatch(uid,request,True)
+        self.assertEqual(len(rr.usage(folder)['calls']),3)
+        totals=rr.dispatch(3,req,False)
+        self.assertEqual((totals['reported'],totals['unknown'],len(totals['calls'])),(135,0,2))
+        for prefix in ('usage','review'):self.assertFalse((folder/f'{prefix}-{failed}.json').exists())
+        with self.assertRaises(Problem):rr.dispatch(3,req,False)
+        self.assertEqual(rr.dispatch(3,dict(req,callId=legacy),False)['reported'],100)
+        self.assertEqual(rr.dispatch(3,dict(action='review',id=one,reviewId=success),False)['summary'],'摘要')
+        self.assertEqual(rr.dispatch(3,dict(req,callId=success),False),dict(calls=[],reported=0,unknown=0,capture=0))
+        self.assertFalse((folder/f'review-{success}.json').exists())
+        self.assertEqual(rr.dispatch(3,dict(action='detail',id=one),False)['lines'][0]['text'],'第一回合')
+        self.assertEqual([row['aiCalls'] for row in rr.history(3)],[0,0])
+
+    def test_review_isolation_and_legacy(self):
+        one,two=[rr.dispatch(3,dict(action='import',text='第一回合'),False)['id'] for _ in range(2)]
+        rr.record_usage(3,one,dict(model='legacy'),True)
+        msg='未完成的复盘'*3000
+        record=rr.record_usage(3,one,dict(model='new'),False,answer=msg,error='连接中断')
+        calls=rr.dispatch(3,dict(action='usage',id=one),False)['calls']
+        self.assertEqual(len(calls),2)
+        self.assertNotIn('reviewId',next(c for c in calls if c['model']=='legacy'))
+        req=dict(action='review',id=one,reviewId=record['reviewId'])
+        self.assertEqual(rr.dispatch(3,req,False),dict(answer=msg,summary='',error='连接中断'))
+        for uid,request in [(4,req),(3,dict(req,id=two)),(3,dict(req,reviewId='../other'))]:
+            with self.assertRaises(Problem):rr.dispatch(uid,request,True)
+        rr.dispatch(3,dict(action='remove',id=one,confirm=True),False)
+        with self.assertRaises(Problem):rr.dispatch(3,req,False)
 
     def test_public_summary_parts(self):
         import team_ai

@@ -168,6 +168,111 @@ def _winner(teams, stats, declared, ended):
     return 'unknown'
 
 
+_SECTIONS = {'阵营加成','阵型效果','兵种特性','技术加成','建筑加成','将缘加成','被动阶段','指挥阶段',
+             '武将战法','武将战具','武将坐骑','阵型阵石','武将宝物','普攻阶段','主动阶段','追击阶段','战斗结束'}
+_MODIFIER = re.compile(r'^(?:的|获得效果[:.])?([\u3400-\u9fff]{1,16}?)(提高|降低|增加|减少)(\d+(?:\.\d+)?)(%?)(?:\((-?\d+(?:\.\d+)?)(%?)\))?')
+
+
+def annotate_flow(report):
+    """Attach comparable facts to the existing OCR rows without changing their identity or stats."""
+    lines=report['lines']
+    anchors={_HEADINGS[l['text'].strip('【】。:')]:l['x'] for l in lines
+             if l.get('x') is not None and l['text'].strip('【】。:') in _HEADINGS}
+    anchors.update({l['side']:l['x'] for l in lines if l.get('kind')=='member' and l.get('side') and l.get('x') is not None})
+    split=sum(anchors.values())/2 if len(set(anchors.values()))==2 else None
+    names={h['name'] for side in ('attack','defense') for h in report[side]}
+    section=''
+    active=None
+    fragments={}
+    def bonus(target,stat,amount,unit,scope='',**extra):
+        return dict(kind='bonus',target=target,stat=stat,amount=amount,unit=unit,scope=scope,**extra)
+    for line in lines:
+        text=line['text']
+        label=text.strip('【】。:')
+        if label in _HEADINGS:
+            active=_HEADINGS[label]
+            line['event']=dict(kind='stage',target='阵容',targetSide=active)
+            continue
+        if label in _SECTIONS or _round_number(label):
+            section='回合开始' if _round_number(label) else label
+            fragments.clear()
+            line['event']=dict(kind='stage',target=section)
+            continue
+        side=line.get('targetSide') or line.get('side')
+        if not side:
+            side=('attack' if line['x']<split else 'defense') if split is not None and line.get('x') is not None else (line.get('event') or {}).get('targetSide') or active
+        if line.get('kind'):
+            fragments.pop(side,None)
+            continue
+        team=dict(target='全队',targetSide=side)
+        # A name may occupy its own OCR box. Keep that box and the effect's original line number.
+        previous=fragments.pop(side,None)
+        if (previous and previous.get('page')==line.get('page') and line.get('x',0)>previous.get('x',0)
+                and abs(previous.get('y',0)-line.get('y',0))<=10 and not text.startswith('【')):
+            text=previous['text']+text
+        if re.fullmatch(r'【[^】]+】',text):fragments[side]=line
+        m=re.search(r'战意值\s*[:：]?\s*(\d{1,3})(?!\d)',text)
+        if m:
+            line['event']=dict(kind='bonus',stat='战意',scope='队伍信息',unit='',amount=int(m[1]),**team);continue
+        if text.startswith('出手顺序'):
+            order=[n for n in _NAMES.findall(text) if n in names]
+            if order:line['event']=dict(kind='order',target='出手顺序',value=' → '.join(order))
+            continue
+        m=re.match(r'【([^】]+)】[^。]*兵系加成生效',text)
+        if m:line['event']=dict(kind='setting',stat='兵种',value=m[1],**team);continue
+        m=re.search(r'对([魏蜀吴群])阵营部队造成伤害提高(\d+(?:\.\d+)?)%,受到伤害降低(\d+(?:\.\d+)?)%',text)
+        if m:
+            line['event']=dict(kind='totem',stat=m[1]+'图腾',boost=float(m[2]),guard=float(m[3]),**team);continue
+        m=re.search(r'(所有武将|队伍武将)(武力|智力|统率|先攻)(?:额外)?(?:增加|提高)(\d+(?:\.\d+)?)(%?)',text)
+        if m:
+            line['event']=bonus('全队',m[2],float(m[3]),m[4],'属性科技' if m[1]=='所有武将' else '兵系科技',targetSide=side);continue
+        m=re.match(r'^(?:【([^】]+)】)?生效,?【([^】]+)】(.*)',text) if section=='阵型效果' else None
+        formation=m[1] if m else None
+        if m:name,tail=m[2],m[3]
+        else:
+            m=re.match(r'^【([^【】]{1,12})(?:】|(?=的【))(.*)',text)
+            if not m:continue
+            name,tail=m[1],m[2]
+        if name not in names:continue
+        m=re.match(r'来[自圭]?【([^】]+)】的+【?([^【】()。]{1,18}?)】?效果已?失效',tail)
+        if m:
+            line['event']=dict(kind='expire',target=name,effect=m[2],origin=m[1]);continue
+        m=re.match(r'的【([^】]+)】的概率(.+?)效果触发(成功|失败)',tail)
+        if m:
+            line['event']=dict(kind='roll',target=name,skill=m[1],value=m[3]);continue
+        m=re.match(r'(.{1,24}?)判断(成功|失败)',tail)
+        if m and '概率' not in m[1] and '【' not in m[1]:
+            line['event']=dict(kind='condition',target=name,stat=m[1],value=m[2]);continue
+        m=re.match(r'(抵御|闪避)来[自圭]?【([^】]+)】的伤害',tail)
+        if m:
+            line['event']=dict(kind='avoid',actor=m[2],target=name,effect=m[1]);continue
+        m=_MODIFIER.match(tail)
+        if m:
+            scope=section if section in ('阵营加成','阵型效果','兵种特性') else ''
+            total=float(m[5]) if m[5] and m[6]==m[4] else None
+            line['event']=bonus(name,m[1],float(m[3])*(-1 if m[2] in ('降低','减少') else 1),m[4],scope,formation=formation,total=total);continue
+        m=re.match(r'(?:【([^】]+)】\(预备\)|准备(?:自带)?宝物【([^】]+)】)',tail)
+        if m:line['event']=dict(kind='prepare',target=name,skill=m[1] or m[2]);continue
+        m=re.match(r'的(?:自?带)?宝物【([^】]+)】(?:概率判断(成功|失败)|因概率影响未发动)',tail)
+        if m:line['event']=dict(kind='roll',target=name,skill=m[1],value=m[2] or '失败');continue
+        m=re.match(r'(?:朝|向)【([^】]+)】方向移动',tail)
+        if m:line['event']=dict(kind='move',actor=name,target=m[1]);continue
+        m=re.match(r'的盾甲抵挡了(\d+)兵力损失',tail)
+        if m:line['event']=dict(kind='shield',target=name,stat='抵挡',amount=int(m[1]));continue
+        m=re.search(r'获得(\d+)(?:兵力的)?盾甲',tail)
+        if m:line['event']=dict(kind='shield',target=name,stat='获得',amount=int(m[1]));continue
+        m=re.match(r'为【([^】]+)】施加【([^】]+)】',tail)
+        if m and '失败' not in tail:
+            line['event']=dict(kind='control' if m[2] in _CONTROLS else 'status',actor=name,target=m[1],effect=m[2]);continue
+        m=re.search(r'【([^】]+)】(?:效果)?(?:结束|已?失效|消失|被清除)',tail)
+        if m:line['event']=dict(kind='expire',target=name,effect=m[1]);continue
+        m=re.match(r'(?:的【([^】]+)】效果已施加|(?:触发|使用?|携带|发动)(?:自?带)?(?:宝物|战法)?【([^】]+)】|触发([^【】]{1,12})效果)',tail)
+        if m:
+            outcome='未生效' if any(w in tail for w in ('失败','未触发','未生效')) else '携带' if tail.startswith('携带') else '生效'
+            line['event']=dict(kind='trigger',target=name,skill=next(v for v in m.groups() if v),value=outcome,scope=section if not line['round'] else '')
+    return report
+
+
 def parse_report(rows):
     """Return JSON-compatible battle details from rows, text lines, or a multiline string.
 
@@ -286,6 +391,6 @@ def parse_report(rows):
                 warnings.append(f"{hero['name']}的初始兵力减去兵损再加恢复与余兵不符，请复核。")
     if unattributed:
         warnings.append(f'有 {unattributed} 点兵损的来源无法确认，未计入任何武将的输出。')
-    return dict(lines=lines, rounds=highest, **teams, stats=stats,
+    return annotate_flow(dict(lines=lines, rounds=highest, **teams, stats=stats,
                 winner=_winner(teams, stats, declared, ended), statsNote=_STATS_NOTE,
-                warnings=warnings, unattributedLoss=unattributed)
+                warnings=warnings, unattributedLoss=unattributed))

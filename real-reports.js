@@ -39,7 +39,7 @@
   const total=a.reduce((s,h)=>s+h.troops,0);
   const portraits=a.map(h=>{
    const hero=heroesByName.get(h.name);
-   const portrait=window.reportDeckUI.portrait({id:hero?.id,face:hero?.face,name:h.name});
+   const portrait=window.reportDeckUI.portrait({id:hero?.id,face:hero?.face,name:h.name,...(Object.hasOwn(h,'stars')?{heroStars:h.stars,heroTier:h.tier}:{})});
    return `<span class="relayUnit">${portrait}<span class="relayUnitHP">${num(h.troops)} <span>${num(h.level)} 级</span></span></span>`;
   }).join('');
   return `<section class="duelSide ${side==='attack'?'':'away'}"><div class="duelHeader"><h3>${side==='attack'?'进攻方':'防守方'}</h3><small>开场兵力 ${a.length?num(total):'—'}</small></div><div class="relayUnits">${portraits||'阵容未识别'}</div></section>`;
@@ -51,7 +51,13 @@
  }
  function usageTable(r){
   const calls=r.tokens?.calls||[];
-  return `<p>${tokens(r)}。自动翻页、文字识别和反推均在本机完成。用量以服务商返回为准。</p>`+(calls.length?table(['时间','模型','状态','输入','输出','合计 Token'],calls.slice().reverse().map(c=>[time(c.at),c.model,c.ok?'完成':'失败',num(c.input),num(c.output),num(c.total)])):'');
+  const intro=`<p>${tokens(r)}。自动翻页、文字识别和反推均在本机完成。用量以服务商返回为准。</p>`;
+  if(!calls.length)return intro;
+  return intro+`<div class="duelTable rrScroll"><table><thead><tr><th>时间</th><th>模型</th><th>状态</th><th>输入</th><th>输出</th><th>合计 Token</th><th>历史记录</th></tr></thead><tbody>${calls.map((c,i)=>{
+   const when=time(c.at),label=c.reviewId&&c.ok?'查看复盘':'查看详情';
+   const remove=`<button type="button" data-remove-review aria-label="删除 ${esc(when)} 的复盘记录" ${c.callId?'':'disabled title="请重启点将台服务并刷新页面"'}>删除</button>`;
+   return `<tr data-review-index="${i}"><td>${esc(when)}</td><td>${esc(c.model)}</td><td>${c.ok?'完成':'失败'}</td><td>${num(c.input)}</td><td>${num(c.output)}</td><td>${num(c.total)}</td><td><button type="button" aria-label="${label} ${esc(when)}" aria-controls="rrHistory">${label}</button>${remove}</td></tr>`;
+  }).reverse().join('')}</tbody></table></div><small>点击记录可查看已保存的内容，不消耗 Token。</small>`;
  }
  function reportTitle(r){return r.title==='实战战报'?'采集战报':r.title}
  function title(r){return `<div class="rrHead"><strong class="rrBadge ${r.winner}">${winner[r.winner]}</strong><span>${r.rounds||'—'} 回合</span><small>${time(r.created)} · ${esc(reportTitle(r))} · ${r.pages} 张图 · ${r.count} 行</small><small class="rrTokens">${tokens(r)}</small></div>`}
@@ -127,30 +133,76 @@
  }
  // Build each entry once, before filtering. A filtered line still belongs to
  // the same phase, side and original screenshot as it did in the full report.
- function eventSide(e){return e.kind==='attack'||e.kind==='control'?e.actorSide:e.targetSide}
+ function eventSide(e){return ['attack','control','move','status'].includes(e.kind)?e.actorSide??e.targetSide:e.targetSide}
  function flowRows(report,rows){
   const sides=new Map(),columns={};
   for(const [i,key] of wings.entries())for(const h of report[key]){
    sides.set(h.name,sides.has(h.name)?null:i);
   }
-  for(const row of report.lines)if(row.kind==='member'&&row.side)columns[row.side]=row.x;
+  for(const row of report.lines){
+   if(row.x==null)continue;
+   if(row.kind==='member'&&row.side)columns[row.side]=row.x;
+   else if(!row.round&&row.text){
+    const title=lineupSide(flowLabel(row.text.normalize('NFKC').replace(/\s/g,'')));
+    if(title!=null)columns[wings[title]]??=row.x;
+   }
+  }
   const split=columns.attack<columns.defense?(columns.attack+columns.defense)/2:null;
   let passive=false,lineup=null;
-  return rows.map((l,index)=>{
+  const entries=rows.map((l,index)=>{
    const round=l.round||0,text=l.text;
    const compact=text.normalize('NFKC').replace(/\s/g,'');
-   const label=compact.replace(/^[《【]+|[】。:]+$/g,'');
+   const label=flowLabel(compact);
    if(!round&&/^(被动阶段|指挥阶段|武将战法|武将战具|武将坐骑|武将宝物)$/.test(label))passive=true;
    const phase=label==='战斗结束'?'end':round?String(round):passive?'0':'team';
-   const heading=/^出手顺序/.test(label)||/^(?:战斗阶段.?)?第[一二三四五六七八九十\d]+回合(?:开始)?$|^(?:攻击阵容|进攻阵容|防守阵容|防御阵容|队伍信息|战斗结束|战斗开始|.{1,5}阶段|阵营加成|阵型效果|兵种特性|技术加成|建筑加成|武将战法|武将宝物|武将坐骑|武将战具|阵型阵石)$/.test(label);
-   const teamTitle=/^(攻击|进攻)阵容$/.test(label)?0:/^(防守|防御)阵容$/.test(label)?1:null;
+   const teamTitle=lineupSide(label);
+   const heading=teamTitle!=null||!!flowStage(label)||/^出手顺序/.test(label)||/^.{1,5}阶段$/.test(label);
    if(heading||round)lineup=teamTitle;
    const first=(l.kind==='loss'||l.kind==='heal'?l.target:l.actor)||l.name||compact.match(/^【([^】]+)】/)?.[1];
-   const col=split!=null&&l.x>0?Number(l.x>=split):null;
-   const explicit=eventSide(l)||l.side;
+   const col=split!=null&&l.x!=null?Number(l.x>=split):null;
+   const explicit=eventSide(l)||l.side||(l.event?.target==='全队'&&l.event.targetSide);
    const side=teamTitle??(explicit?wings.indexOf(explicit):sides.get(first)??col??lineup);
    return {index,round,phase,text,side,heading:heading&&teamTitle==null,kind:teamTitle!=null?'teamTitle':l.kind,raw:l.raw,inferred:l.inferred};
   });
+  joinCampBonuses(rows,entries,sides,split);
+  return entries;
+ }
+ // OCR sorts boxes by y first. Within one visual line either the attribute or
+ // the hero can come first, and the other army's text may be interleaved.
+ function joinCampBonuses(rows,entries,sides,split){
+  const pending=new Map();let camp=false;
+  for(const entry of entries){
+   const line=rows[entry.index],text=entry.text.normalize('NFKC').replace(/\s/g,'');
+   if(entry.heading||entry.kind==='teamTitle'){
+    camp=flowLabel(text)==='阵营加成';pending.clear();continue;
+   }
+   if(!camp||entry.round)continue;
+   const col=split!=null&&line.x!=null?Number(line.x>=split):null;
+   const previous=pending.get(col);pending.delete(col);
+   const match=text.match(/^(?:【([^】]+)】)?(先攻|统率|武力|智力)(?:提高|增加)(\d+(?:\.\d+)?)%[。.]?$/);
+   const name=match?.[1]??text.match(/^【([^】]+)】$/)?.[1];
+   if(name?!sides.has(name):!match)continue;
+   const part={entry,line,name,match};
+   let hero=part,stat=part,owner=entry;
+   if(!name||!match){
+    if(!previous||!!previous.name===!!name){pending.set(col,part);continue}
+    hero=name?part:previous;stat=match?part:previous;
+    const gap=stat.line.x-hero.line.x;
+    if(line.page!==previous.line.page||!(Math.abs(line.y-previous.line.y)<=10)||!(gap>0&&gap<=260)||
+       (hero.entry.side!=null&&stat.entry.side!=null&&hero.entry.side!==stat.entry.side)){
+     pending.set(col,part);continue;
+    }
+    owner=previous.entry;
+    owner.text=hero.entry.text+stat.entry.text;
+    owner.raw=[hero.line.raw??hero.line.text,stat.line.raw??stat.line.text].join(' ');
+    owner.side=hero.entry.side??stat.entry.side;
+    owner.inferred=hero.line.inferred||stat.line.inferred;
+    entry.mergedInto=owner.index;
+   }
+   const event=stat.line.event;
+   owner.event={kind:'bonus',scope:'阵营加成',target:hero.name,targetSide:wings[owner.side],
+    stat:stat.match[2],amount:Number(stat.match[3]),unit:'%',...(event?.kind==='bonus'&&event.target===hero.name?event:{})};
+  }
  }
  function flowText(text,side){
   return text.split(/(【[^【】]{1,32}】|[+−-]?\d+(?:\.\d+)?%?)/g).map((t,i)=>{
@@ -162,15 +214,17 @@
    return `<b class="${which===0?'ally':which===1?'foe':''}">${esc(t)}</b>`;
   }).join('');
  }
- function actualLine(row){
+ function actualLine(row,badge=null){
   const {index,text,side,kind,raw,heading,inferred}=row;
   const style=heading?'combatHeading':side==null?'combatStep':`combatLine ${side?'foe':'ally'}`;
-  return `<button type="button" data-line="${index}" class="${style} ${kind||''}" title="${esc(raw)}"><span><small>${index+1}</small>${flowText(text,side)}${inferred?'（推算）':''}</span></button>`;
+  const attrs=badge==null?`data-line="${index}"`:`id="rrProof${index+1}" data-proof="${index+1}" data-wing="${heading?'unknown':wings[side]||'unknown'}"`;
+  const number=badge==null?`<small>${index+1}</small>`:'';
+  return `<button type="button" ${attrs} class="${style} ${kind||''}" title="${esc(raw)}"><span>${number}${flowText(text,side)}${inferred?'（推算）':''}${badge||''}</span></button>`;
  }
  let actualFlow=[];
  function lines(){
   const q=$('rrText').value.trim(),round=$('rrRound').value,kind=$('rrKind').value,log=$('rrLog');
-  const filtered=actualFlow.filter(l=>(!q||l.text.includes(q)||l.raw?.includes(q))&&(!round||l.round===+round)&&(!kind||l.kind===kind));
+  const filtered=actualFlow.filter(l=>l.mergedInto==null&&(!q||l.text.includes(q)||l.raw?.includes(q))&&(!round||l.round===+round)&&(!kind||l.kind===kind));
   $('rrMatched').textContent=`${filtered.length} 行`;
   if(!filtered.length){log.innerHTML='<p>没有匹配的记录。</p>';return}
   const phases=[],content=[];
@@ -216,7 +270,9 @@
    <p class="rrWarning">${esc(p.warnings.join(' '))}</p><div class="rrPanelGrid">${p.cards.map(c=>{
     const tag=c.side==='attack'?'攻方':c.side==='defense'?'守方':'未匹配';
     const id=c.index;
-    return `<section><div class="rrActions"><strong>${tag} · ${esc(c.name||'武将 '+(id+1))}　${star(c.stars)}</strong>${link(id+'-hero','属性')}${link(id+'-gear','装备')}</div>
+    const hero=heroesByName.get(c.name),name=c.name||'武将 '+(id+1);
+    const stars=heroStarField({name},{tier:hero?.byQuality?.[0]?.quality??4,stars:c.stars},true);
+    return `<section><div class="rrActions"><strong>${tag} · ${esc(name)}　${stars}</strong>${link(id+'-hero','属性')}${link(id+'-gear','装备')}</div>
      <div>${['武力','智力','统率','先攻'].map(k=>`${k} ${num(c.stats?.[k])}`).join('　')}</div>
      <div>战具　${esc(piece(c,'weapon'))}</div><div>坐骑　${esc(piece(c,'mount'))}</div>
      <div>战法　${esc((c.tactics||[]).map(t=>t||'待核对').join('、')||'待核对')}</div>
@@ -400,24 +456,54 @@
   }
   return {rounds,issues};
  }
- // Compare only facts shared by the OCR parser and the simulation ledger.
- function flowFact(row,index,roster,report){
+ // Some saved reports have comparable events on only part of the OCR rows.
+ function flowFact(row,index,roster,report,captureSide){
+  if(row.event)row={...row,...row.event};
+  // Compare section names independently of OCR columns. Only lineup titles have a side.
+  if(row.text&&(!row.kind||['note','teamTitle','stage','heading'].includes(row.kind)||row.stat==='战意')){
+   const compact=row.text.normalize('NFKC').replace(/\s/g,'');
+   const label=flowLabel(compact),side=lineupSide(label),stage=flowStage(label);
+   if(stage&&(!row.target||row.kind==='note'||row.kind==='heading'||row.kind==='stage')){
+    row={...row,kind:'stage',target:stage};
+   }else if(!row.round&&side!=null&&(!row.targetSide||row.targetSide===wings[side])){
+    row={...row,kind:'stage',target:'阵容',targetSide:wings[side]};
+   }else if(!row.round){
+    const morale=compact.match(/^(?:战意(?:高昂|衰弱|溃散)\()?战意值:?(\d{1,3})(?=\)|[,。]|$)/);
+    if(morale)row={...row,kind:'bonus',target:'全队',targetSide:row.targetSide??row.side??captureSide,
+     scope:'队伍信息',stat:'战意',unit:'',amount:Number.isFinite(row.amount)?row.amount:Number(morale[1])};
+   }
+  }
   const {kind,actor}=row;
-  if(!['member','attack','control','loss','heal'].includes(kind))return null;
   const member=kind==='member',target=member?row.name:row.target;
-  const targetSide=row.targetSide??row.side??roster.get(target),actorSide=row.actorSide??roster.get(actor);
+  const targetSide=kind==='stage'&&target!=='阵容'?null:row.targetSide??row.side??roster.get(target),actorSide=row.actorSide??roster.get(actor);
   const unit=member&&report[targetSide]?.find(h=>h.name===target);
   const amount=member?row.troops??unit?.troops:row.amount;
-  const metric={member:'初始兵力',loss:'兵损',heal:'恢复'}[kind];
-  if(!target||metric&&!Number.isFinite(amount)||!member&&amount===0)return null;
-  const phase=['普攻阶段','主动阶段'].includes(row.phase)?row.phase:null;
+  const metric={member:'初始兵力',loss:'兵损',heal:'恢复',bonus:row.stat,shield:'盾甲'}[kind];
+  const global=kind==='stage'||kind==='order';
+  if(!kind||kind==='note'||!target||metric&&!Number.isFinite(amount)){
+   return {kind:'note',index,round:row.round||0,raw:row.raw,detail:row.detail||row.text||'未识别',
+    targetSide:targetSide??roster.get(row.text?.match(/^【([^】]+)】/)?.[1]),uncertain:true};
+  }
+  const phase=!global&&['普攻阶段','主动阶段'].includes(row.phase)?row.phase:null;
   const attackType=({兵刃:'武力',谋略:'智力'})[row.attackType]??row.attackType;
   return {...row,round:row.round||0,index,target,targetSide,actorSide,phase,metric,amount,
    attackType:attackType==='攻击'?null:attackType,level:row.level??unit?.level,
-   uncertain:!targetSide||!!actor&&!actorSide||!!row.inferred};
+   uncertain:!global&&!targetSide||!!actor&&!actorSide||!!row.inferred};
+ }
+ function flowLabel(compact){return compact.replace(/^[《【〖\[]+|[》】〗\]。:]+$/g,'')}
+ function flowStage(label){
+  if(/^(?:战斗阶段.?)?第[一二三四五六七八九十\d]+回合(?:开始)?$/.test(label))return '回合开始';
+  if(label==='战斗结算')return '战斗结束';
+  if(label==='被动与指挥阶段')return '被动阶段';
+  return /^(?:队伍信息|阵营加成|阵型效果|兵种特性|技术加成|建筑加成|将缘加成|兵种地形效果|武将战法|武将战具|武将坐骑|阵型阵石|武将宝物|准备阶段|被动阶段|指挥阶段|普攻阶段|主动阶段|追击阶段|结算阶段|战斗开始|战斗结束|回合开始|回合结束)$/.test(label)?label:null;
+ }
+ function lineupSide(label){
+  return /^(攻击|进攻)阵容$/.test(label)?0:/^(防守|防御)阵容$/.test(label)?1:null;
  }
  function factChanges(a,b){
-  const fields={amount:a.metric,level:'等级',critical:'暴击',attackType:'攻击类型',effect:'控制'};
+  const fields={amount:a.metric,level:'等级',critical:'暴击',attackType:'攻击类型',effect:'状态',
+   value:a.kind==='order'?'出手顺序':'效果',formation:'阵型',boost:'图腾增伤',guard:'图腾减伤',total:'叠加后',
+   ...(a.kind==='settlement'?{remaining:'余兵',damage:'伤害',heals:'治疗',crits:'暴击次数'}:{})};
   return Object.keys(fields).filter(k=>a[k]!=null&&b[k]!=null&&a[k]!==b[k]).map(k=>fields[k]);
  }
  function alignFlow(left,right){
@@ -433,8 +519,8 @@
   const pair=(a,b)=>{
    const changes=a&&b?factChanges(a,b):[];
    const state=a?.uncertain||b?.uncertain?'uncertain':!a?'sim':!b?'real':changes.length?'changed':'same';
-   const delta=a?.amount!=null&&b?.amount!=null?b.amount-a.amount:null;
-   const estimated=delta!=null&&a.kind!=='member'&&(!a.actor||!b.actor);
+   const delta=a?.amount!=null&&b?.amount!=null?Number((b.amount-a.amount).toFixed(4)):null;
+   const estimated=delta!=null&&['loss','heal'].includes(a.kind)&&(!a.actor||!b.actor);
    pairs.push({a,b,state,delta,estimated,changes});
   };
   // Bound memory for long imports with missing round headers.
@@ -462,62 +548,144 @@
   while(j<right.length)pair(null,right[j++]);
   return pairs;
  }
- function compareFlows(report,actual,simulation){
+ function compareFlows(report,actual,simulation,captureRows){
   const roster=new Map();
   for(const key of wings)for(const h of report[key])roster.set(h.name,roster.has(h.name)?null:key);
-  const groups=new Map();
+  const groups=new Map(),pairs=[];
   for(const [side,rows] of [actual,simulation].entries())for(const [index,row] of rows.entries()){
-   const entry=flowFact(row,index,roster,report);if(!entry)continue;
-   const key=JSON.stringify([entry.round,entry.kind,entry.targetSide,entry.target]);
+   const capture=side?null:captureRows?.[index];
+   if(capture?.mergedInto!=null)continue;
+   const source=capture?.event?{...row,text:capture.text,raw:capture.raw,inferred:capture.inferred,event:capture.event}:row;
+   const entry=flowFact(source,index,roster,report,wings[capture?.side]);
+   if(entry.kind==='note'){
+    pairs.push({a:side?null:entry,b:side?entry:null,state:'uncertain',delta:null,changes:[]});continue;
+   }
+   const {round,kind,targetSide,target,stat,scope,unit,skill}=entry;
+   const key=JSON.stringify([round,kind,targetSide,target,stat,kind==='bonus'?scope||'':null,unit||'',
+    ['trigger','prepare','roll'].includes(kind)?skill:null]);
    if(!groups.has(key))groups.set(key,[[],[]]);
    groups.get(key)[side].push(entry);
   }
-  const pairs=[...groups.values()].flatMap(sides=>alignFlow(...sides));
+  for(const sides of groups.values())pairs.push(...alignFlow(...sides));
+  // Anchor simulation-only lines beside the last paired event, not at the round's end.
+  const bySim=new Map(pairs.filter(p=>p.b).map(p=>[p.b.index,p]));
+  let anchor=-1,lastRound=-1;
+  for(let i=0;i<simulation.length;i++){
+   const p=bySim.get(i);
+   if(p.b.round!==lastRound){lastRound=p.b.round;anchor=-1}
+   if(p.a)anchor=p.a.index;
+   else p.after=anchor;
+  }
   return pairs.sort((x,y)=>(x.a||x.b).round-(y.a||y.b).round||
-   (x.a?.index??Infinity)-(y.a?.index??Infinity)||(x.b?.index??0)-(y.b?.index??0));
+   (x.a?.index??x.after)-(y.a?.index??y.after)||Number(!x.a)-Number(!y.a)||(x.b?.index??0)-(y.b?.index??0));
  }
- function factText(e){
-  const who=(side,name)=>(side==='attack'?'攻·':side==='defense'?'守·':'')+name;
-  const target=who(e.targetSide,e.target);
-  if(e.kind==='member')return `${target} ${e.level??'—'}级 · 兵力 ${e.amount}`;
-  const source=e.actor?who(e.actorSide,e.actor)+' → ':'';
-  const skill=e.skill||e.cause;
-  const action=e.kind==='attack'?(e.attackType||'')+'攻击':e.kind==='control'?e.effect:
-   `${e.metric} ${e.amount}${e.critical?' 暴击':''}`;
-  return `${source}${target} · ${action}${skill?'【'+skill+'】':''}`;
+ function drillLine(view,index,badge){
+  const {html,side,depth,trait}=view;
+  const style=side==null?'combatStep':`combatLine ${side?'foe':'ally'}${trait?' traitLine':''}${view.rosterRow===0?' teamTitle':''}`;
+  const content=depth?`<span class="combatEffect" style="--depth:${depth}">${html}</span>`:html;
+  return `<small class="rrLineNo">${index+1}</small><div data-wing="${wings[side]||'unknown'}" class="${style}"><span>${content}${badge}</span></div>`;
+ }
+ // A match can cross another match when the two battles play out differently.
+ // Keep the longest increasing chain of matches on shared rows. All other
+ // entries stay in their own source order and keep their original diff result.
+ function orderedFlowRows(left,right){
+  const positions=new Map(right.map((p,i)=>[p,i])),tails=[],previous=new Map();
+  for(const p of left){
+   if(!positions.has(p))continue;
+   let lo=0,hi=tails.length;
+   while(lo<hi){
+    const mid=(lo+hi)>>1;
+    if(positions.get(tails[mid])<positions.get(p))lo=mid+1;else hi=mid;
+   }
+   previous.set(p,tails[lo-1]);tails[lo]=p;
+  }
+  const anchors=[];
+  for(let p=tails.at(-1);p;p=previous.get(p))anchors.push(p);
+  const rows=[];let i=0,j=0;
+  for(const match of [...anchors.reverse(),undefined]){
+   while(left[i]!==match)rows.push([left[i++],null]);
+   while(right[j]!==match)rows.push([null,right[j++]]);
+   if(match)rows.push([left[i++],right[j++]]);
+  }
+  return rows;
  }
  function showFlowDiff(panel,report,result,prior){
-  const pairs=compareFlows(report,report.lines,result.flow);
-  for(const {a,b} of pairs){if(a)a.text=factText(a);if(b)b.text=factText(b)}
+  const pairs=compareFlows(report,report.lines,result.flow,actualFlow);
+  for(const p of pairs){
+   p.actual=p.a&&actualFlow[p.a.index];
+   p.drill=p.b&&result.flowViews[p.b.index];
+   p.searchText=p.drill?.html.replace(/<[^>]*>/g,'');
+  }
   const labels={changed:'有变化',sim:'仅演练',real:'仅采集',same:'相同',uncertain:'待核对'};
   const rounds=[...new Set(pairs.map(p=>(p.a||p.b).round))];
   const count=kind=>pairs.filter(p=>p.state===kind).length;
   panel.innerHTML=`<div class="rrActions rrDiffTools">
    <select aria-label="流水对比回合" id="rrDiffRound"><option value="">全部回合</option>${rounds.map(n=>`<option value="${n}">${n?'第 '+n+' 回合':'战前'}</option>`).join('')}</select>
-   <select aria-label="流水差异类型" id="rrDiffKind"><option value="">全部流水</option><option value="diff">只看差异</option><option value="amount">兵损与恢复差额</option>${Object.entries(labels).map(([k,title])=>`<option value="${k}">${title} · ${count(k)}</option>`).join('')}</select>
+   <select aria-label="流水差异类型" id="rrDiffKind"><option value="">全部流水</option><option value="diff">只看差异</option><option value="bonus">属性与加成</option><option value="skill">被动与技能触发</option><option value="status">状态与盾甲</option><option value="amount">兵损与恢复差额</option>${Object.entries(labels).map(([k,title])=>`<option value="${k}">${title} · ${count(k)}</option>`).join('')}</select>
    <input type="search" id="rrDiffQuery" placeholder="检索武将、宝物或战法" aria-label="搜索对比流水"><small role="status" id="rrDiffCount"></small></div>
-   <p class="duelLimit">对比初始等级与兵力、攻击、控制、实际兵损、暴击和恢复。按回合、目标与同类事件顺序配对，双方都有记录时核对阶段和来源。差额为演练减采集，累计余兵见「采集差异」。点击右侧采集事件核对原文。推算或归属不清的记录单列为待核对。</p>
-   <div id="rrDiffLog" tabindex="0" aria-label="战斗事件对比"><div class="rrDiffGrid">
-    <div class="rrDiffHead"><b class="ally">演练 · 进攻方</b><b class="foe">演练 · 防守方</b><b class="ally">采集 · 进攻方</b><b class="foe">采集 · 防守方</b></div>
+   <p class="duelLimit">包含战前加成、被动与指挥、技能、状态和各回合战斗流水。差额为演练减采集。悬停可看原文，点击右侧可定位采集行。推算、归属不清和只有说明文字的记录标为待核对。</p>
+   <div id="rrDiffLog" tabindex="0" aria-label="战斗事件对比"><div class="rrDiffGrid combatTimeline">
+    <div class="rrDiffHead"><small>行号</small><b class="ally">演练 · 进攻方</b><b class="foe">演练 · 防守方</b><small>行号</small><b class="ally">采集 · 进攻方</b><b class="foe">采集 · 防守方</b></div>
     <div id="rrDiffRows"></div></div></div>`;
   const filter=$('rrDiffKind'),round=$('rrDiffRound'),search=$('rrDiffQuery'),log=$('rrDiffLog');
   if(prior){filter.value=prior.kind;search.value=prior.q;round.value=prior.round;if(round.selectedIndex<0)round.value=''}
   function draw(){
    const q=search.value.trim(),mode=filter.value;
-   const show=p=>(!round.value||(p.a||p.b).round===Number(round.value))&&(!q||p.a?.text.includes(q)||p.b?.text.includes(q))&&
-    (!mode||(mode==='diff'?['real','sim','changed'].includes(p.state):mode==='amount'?p.a?.kind!=='member'&&!!p.delta:p.state===mode));
-   const body=[];let last,n=0;
-   for(const p of pairs){
-    if(!show(p))continue;
-    const {a,b,state,delta}=p,entry=a||b;
-    if(entry.round!==last){last=entry.round;body.push(`<h4 class="combatHeading">${last?'第 '+last+' 回合':'战前'}</h4>`)}
-    const value=state==='changed'?p.changes.map(k=>k===a.metric?`${k} ${delta>0?'+':''}${num(delta)}`:k).join('、')+(p.estimated?'<small>来源待核对</small>':''):labels[state];
-    const badge=`<b class="rrDelta">${value}</b>`;
-    const left=b?`<span data-wing="${eventSide(b)||'unknown'}"><small>${b.index+1}</small>${flowText(b.text,wings.indexOf(eventSide(b)))}${badge}</span>`:'';
-    const right=a?`<button type="button" data-wing="${eventSide(a)||'unknown'}" data-proof="${a.index+1}" title="${esc(a.raw)}"><small>${a.index+1}</small>${flowText(a.text,wings.indexOf(eventSide(a)))}${a.inferred?'（推算）':''}${b?'':badge}</button>`:'';
-    body.push(`<div class="rrDiffRow ${state}">${left}${right}</div>`);n++;
+   const kinds={bonus:['bonus','totem','setting'],skill:['trigger','prepare','roll','condition'],status:['control','status','expire','shield','avoid']};
+   const show=p=>{
+    const e=p.a||p.b;
+    if(round.value&&e.round!==Number(round.value))return false;
+    if(q&&![p.actual?.text,p.actual?.raw,p.searchText,p.b?.detail].some(s=>s?.includes(q)))return false;
+    if(mode==='diff')return ['real','sim','changed'].includes(p.state);
+    if(mode==='amount')return ['loss','heal'].includes(e.kind)&&!!p.delta;
+    return !mode||(kinds[mode]?kinds[mode].includes(e.kind):p.state===mode);
+   };
+   const body=[],visible=pairs.filter(show),owners=new Map();let n=0;
+   // One original drill line can describe several comparisons. Render it once,
+   // preferring the actual result over a derived attack when both are visible.
+   for(const p of visible)if(p.drill){
+    if(!owners.has(p.drill)||p.b.sourceIndex==null)owners.set(p.drill,p);
    }
-   $('rrDiffCount').textContent=`显示 ${n} / ${pairs.length} 行`;
+   const extra=new Map();
+   for(const p of visible)if(!p.a&&p.drill&&owners.get(p.drill)!==p){
+    if(!extra.has(p.drill))extra.set(p.drill,[]);
+    extra.get(p.drill).push(p);
+   }
+   const rosterRows=[0,0,0,0];
+   function row(leftPair,rightPair,column){
+    const p=leftPair||rightPair,{a,b,state,delta}=p;
+    const value=state==='changed'?p.changes.map(k=>k===a.metric?`${esc(k)} ${delta>0?'+':''}${num(delta)}${a.unit==='%'?' 个百分点':''}`:k).join('、')+(p.estimated?'<small>来源待核对</small>':''):labels[state];
+    const ref=leftPair&&!rightPair&&a&&!column?` · 采集 ${a.index+1}`:'';
+    const badge=`<b class="rrDelta">${value}${ref}</b>`;
+    const also=extra.get(p.drill)||[];
+    const note=also.map(other=>`<b class="rrDelta">${({attack:'攻击 · ',shield:'盾甲 · '})[other.b.kind]||''}${labels[other.state]}</b>`).join('');
+    const left=leftPair?drillLine(p.drill,b.sourceIndex??b.index,badge+note):'';
+    const right=rightPair?`<label class="rrLineNo" for="rrProof${a.index+1}">${a.index+1}</label>`+actualLine(p.actual,left?'':badge):'';
+    const placement=column?` style="--roster-row:${++rosterRows[column-1]};--number-align:${column%2?'start':'end'}"`:'';
+    body.push(`<div class="rrDiffRow ${state}${leftPair&&also.some(other=>other.state==='sim')?' sim':''}"${placement}>${left}${right}</div>`);n++;
+   }
+   const drill=[...owners.values()].sort((x,y)=>(x.b.sourceIndex??x.b.index)-(y.b.sourceIndex??y.b.index));
+   const actual=visible.filter(p=>p.actual).sort((x,y)=>x.a.index-y.a.index);
+   // The opening roster uses the same two columns and first-turn order as details.
+   const lineup=drill.filter(p=>p.drill.rosterRow!=null).sort((x,y)=>x.drill.rosterRow-y.drill.rosterRow||x.drill.side-y.drill.side);
+   let start=0;
+   while(start<actual.length&&actual[start].actual.side!=null&&['teamTitle','member'].includes(actual[start].actual.kind))start++;
+   if(lineup.length||start){
+    body.push('<div class="rrDiffLineup">');
+    for(const p of lineup)row(p,null,1+p.drill.side);
+    for(const p of actual.slice(0,start))row(null,p,3+p.actual.side);
+    body.push('</div>');
+   }
+   // Keep round boundaries even when there are no matches in a whole round.
+   const sections=new Map(rounds.map(n=>[n,{left:[],right:[]}]));
+   for(const p of drill)if(p.drill.rosterRow==null)sections.get(p.b.round).left.push(p);
+   for(const p of actual.slice(start))sections.get(p.a.round).right.push(p);
+   for(const [roundNo,{left,right}] of sections){
+    if(!left.length&&!right.length)continue;
+    body.push(`<h4 class="combatHeading">${roundNo?'第 '+roundNo+' 回合':'战前'}</h4>`);
+    for(const [l,r] of orderedFlowRows(left,right))row(l,r);
+   }
+   $('rrDiffCount').textContent=`显示 ${n} 行 · ${visible.length} / ${pairs.length} 条记录`;
    $('rrDiffRows').innerHTML=body.join('')||'<p class="combatStep">没有符合筛选条件的流水。</p>';log.scrollTop=0;
   }
   panel.oninput=e=>{e.stopPropagation();draw()};
@@ -690,7 +858,8 @@
   f.oninput=e=>{clearBatch();if(!e||e.target.closest('.rrSet')||e.target.name==='mine')refreshDecks();clearTimeout(timeout);$('rrStored').textContent='';$('rrSaved').textContent='';if($('rrLive').checked)timeout=setTimeout(compare,200);else{$('rrCompared').textContent='参数已变化，请重新对比。'}};
   f.onclick=e=>{const b=e.target.closest('[data-proof]');if(!b)return;
    $('rrText').value=$('rrRound').value=$('rrKind').value='';lines();
-   const l=$('rrLog').querySelector(`[data-line="${Number(b.dataset.proof)-1}"]`);
+   const index=Number(b.dataset.proof)-1;
+   const l=$('rrLog').querySelector(`[data-line="${actualFlow[index]?.mergedInto??index}"]`);
    l?.click();l?.scrollIntoView({block:'center'});
   };
   $('rrDefault').onclick=()=>{for(const d of window.realRuleDefs)f.elements.namedItem(d.key).value=d.value;$('rrStored').textContent='已恢复默认值，尚未保存。';compare()};
@@ -790,6 +959,79 @@
   return [answer,'','## 双方克制与被克制队伍 · 本地补充','以下仅按本场兵种举例，未计算技能、练度和站位。','',
    '| 对局方向 | 对手三将 | 依据 |','| --- | --- | --- |',...missing].join('\n');
  }
+ function bindReviewHistory(r,id){
+  const list=$('rrUsage'),panel=$('rrHistory'),close=$('rrHistoryClose'),content=$('rrHistoryContent');
+  let selected=null,selectedId=null,version=0,removing=false;
+  close.onclick=()=>{
+   version++;panel.hidden=true;content.replaceChildren();
+   selected?.removeAttribute('aria-current');selected?.querySelector('button').focus();selected=null;selectedId=null;
+  };
+  list.onclick=async e=>{
+   const row=e.target.closest('[data-review-index]');if(!row)return;
+   const call=r.tokens.calls[Number(row.dataset.reviewIndex)];if(!call)return;
+   if(e.target.hasAttribute?.('data-remove-review')){
+    if(removing||!call.callId||current!==r)return;
+    const status=$('rrHistoryStatus'),send=$('rrAI');
+    if(send.disabled&&r.count){status.textContent='请等本次复盘结束后再删除。';return}
+    if(!confirm(`确定删除 ${time(call.at)}（${call.model||'未知模型'}）的复盘记录？\n本条用量明细及已保存的正文和摘要将永久删除。原战报和其他复盘会保留，已产生的费用不变。`))return;
+    const disabled=send.disabled;removing=true;send.disabled=true;e.target.disabled=true;status.textContent='正在删除…';
+    try{
+     const usage=await api('removeReview',{id,callId:call.callId,confirm:true});
+     if(current!==r)return;
+     if(selectedId===call.callId)close.onclick();
+     if(r.liveCallId===call.callId){
+      delete r.liveCallId;$('rrAnswer').replaceChildren();$('rrSummary').replaceChildren();
+      $('rrThinking').hidden=true;$('rrAIStatus').textContent='';
+     }
+     updateUsage(r,id,usage);
+     if(selectedId){
+      const index=usage.calls.findIndex(c=>c.callId===selectedId);
+      selected=list.querySelector(`[data-review-index="${index}"]`);
+      selected?.setAttribute('aria-current','true');
+     }
+     status.textContent='已删除该条复盘记录。';
+    }catch(err){status.textContent='删除失败。'+err.message}
+    finally{removing=false;send.disabled=disabled;e.target.disabled=false}
+    return;
+   }
+   const seq=++version,active=()=>seq===version&&current===r;
+   selected?.removeAttribute('aria-current');selected=row;selectedId=call.callId;row.setAttribute('aria-current','true');
+   $('rrHistoryStatus').textContent='';
+   $('rrHistoryMeta').textContent=`${time(call.at)} · ${call.model||'未知模型'} · ${call.ok?'完成':'失败'} · 输入 ${num(call.input)} · 输出 ${num(call.output)} · 合计 ${num(call.total)} Token`;
+   panel.hidden=false;content.scrollTop=0;close.focus({preventScroll:true});panel.scrollIntoView({block:'nearest'});
+   if(!call.reviewId){
+    content.textContent=call.archiveFailed?'本次复盘保存失败，仅保留用量记录。':call.ok?'这条旧记录只保存了用量，无法查看当时的复盘正文。':'这次请求失败，旧记录未保存失败原因或正文。';
+    return;
+   }
+   content.textContent='正在读取历史复盘…';
+   try{
+    const saved=await api('review',{id,reviewId:call.reviewId});if(!active())return;
+    content.replaceChildren();
+    if(!call.ok){
+     const error=document.createElement('p');error.className='rrWarning';
+     error.textContent=(saved.error||'本次复盘未完成。')+(saved.answer?' 以下为中断前收到的部分内容。':'');content.append(error);
+    }
+    if(saved.summary){
+     const details=document.createElement('details'),title=document.createElement('summary'),summary=document.createElement('div');
+     title.textContent='思考摘要';summary.className='rrPlain';summary.textContent=saved.summary;
+     details.append(title,summary);content.append(details);
+    }
+    if(saved.answer){
+     const answer=document.createElement('div');answer.className='drillAIAnswer';content.append(answer);
+     const text=call.ok?supplementMatchups(saved.answer,r):saved.answer;
+     const formatted=await window.reportDeckUI.renderAnalysis(answer,text);if(!active())return;
+     answer.classList.toggle('rrPlain',!formatted);linkReviewSkills(answer,r);
+    }else if(call.ok)content.append('本次记录没有保存复盘正文。');
+   }catch(err){if(active())content.textContent='读取历史复盘失败。'+err.message}
+  };
+  window.reportDeckUI.bindReport(content);
+ }
+ function updateUsage(r,id,usage){
+  r.tokens=usage;
+  const item=items.find(v=>v.id===id);if(item)item.tokens=usage;
+  if(current!==r)return;
+  $('rrUsage').innerHTML=usageTable(r);detail.querySelector('.rrTokens').textContent=tokens(r);
+ }
  let request=0;
  async function open(id){
   const token=++request,seq=epoch,r=await api('detail',{id});if(token!==request||seq!==epoch||root.hidden)return;
@@ -802,6 +1044,9 @@
    ${resultPanels(r)}
    <details><summary>武将统计</summary>${stats(r)}</details>
    <details><summary>AI 复盘与 Token 明细</summary><div id="rrUsage">${usageTable(r)}</div><p>将本场识别文字、阵容配置、统计、武将与自由宝物图鉴摘要和出场武将可选战法发送至已配置的 AI 服务，不发送截图。可能产生模型费用。</p>
+    <div id="rrHistoryStatus" role="status"></div>
+    <section id="rrHistory" hidden aria-label="历史复盘"><div class="rrActions"><strong>历史复盘</strong><button type="button" id="rrHistoryClose">收起</button></div><p id="rrHistoryMeta"></p><div id="rrHistoryContent" aria-live="polite"></div></section>
+    <p>新复盘的正文和公开摘要会随本场战报保存在本机，移除战报时一并删除。</p>
     <button id="rrAI" ${r.count?'':'disabled'}>发送并复盘</button> <span id="rrAIStatus" role="status"></span>
     <details id="rrThinking" hidden open><summary>思考摘要</summary><div id="rrSummary"></div></details>
     <div id="rrAnswer" class="drillAIAnswer"></div></details></div>
@@ -812,7 +1057,7 @@
      <div id="rrPicture"><img id="rrImage" alt="战报正文"><div id="rrMark" hidden></div></div></div></div></div>
      <dialog id="rrStrip"><div class="top"><h3>连续长图</h3><button id="rrEnd">关闭</button></div><div id="rrSlices"></div></dialog>`;
   $('rrBack').onclick=showList;$('rrExport').onclick=()=>download(r);
-  $('rrRemove').onclick=handle(async()=>{if(!confirm('确定移除这场战报及其存档截图？原始导入文件不受影响。'))return;await api('remove',{id,confirm:true});showList();await refresh()});
+  $('rrRemove').onclick=handle(async()=>{if(!confirm('确定移除这场战报及其存档截图、历史复盘和用量明细？原始导入文件不受影响。'))return;await api('remove',{id,confirm:true});showList();await refresh()});
   $('rrText').oninput=$('rrRound').onchange=$('rrKind').onchange=lines;
   actualFlow=flowRows(r,r.lines);
   window.reportDeckUI.bindReport($('rrLog'));
@@ -832,8 +1077,10 @@
   $('rrEnd').onclick=()=>$('rrStrip').close();$('rrStrip').onclose=()=>$('rrSlices').replaceChildren();
   bindLab(r);
   window.reportDeckUI.bindReport($('rrAnswer'));
+  bindReviewHistory(r,id);
   $('rrAI').onclick=async e=>{
    const b=e.currentTarget,a=$('rrAnswer'),status=$('rrAIStatus'),thinking=$('rrThinking'),summary=$('rrSummary');
+   delete r.liveCallId;$('rrHistoryStatus').textContent='';
    b.disabled=true;status.textContent='正在准备战报…';thinking.hidden=false;thinking.open=true;
    let hasSummary=false,legacy=false;
    summary.textContent='等待服务商返回思考摘要…';a.replaceChildren();a.classList.add('rrPlain');
@@ -856,10 +1103,10 @@
     }
    }
    try{
-    const result=await api('ai',{id,stream:true},progress);r.tokens=result.tokens;
-    const item=items.find(v=>v.id===id);if(item)item.tokens=r.tokens;
+    const result=await api('ai',{id,stream:true},progress);
+    r.liveCallId=result.tokens.calls?.at(-1)?.callId;
+    updateUsage(r,id,result.tokens);
     if(current!==r)return;
-    $('rrUsage').innerHTML=usageTable(r);detail.querySelector('.rrTokens').textContent=tokens(r);
     const answer=result.answer?.trim();
     if(!answer)throw Error('AI 没有返回复盘内容。');
     if(!hasSummary)summary.textContent=legacy?'本地服务返回了非流式结果，请重启点将台服务并刷新页面。':'本次模型未提供公开思考摘要。可检查模型是否支持摘要以及思考深度设置。';
@@ -867,7 +1114,16 @@
     a.classList.toggle('rrPlain',!formatted);
     linkReviewSkills(a,r);
     status.textContent='复盘完成';
-   }catch(err){status.textContent=err.message;if(!hasSummary)thinking.hidden=true}finally{b.disabled=false}
+   }catch(err){
+    status.textContent=err.message;if(!hasSummary)thinking.hidden=true;
+    const previous=r.tokens;
+    if(current===r)api('usage',{id}).then(usage=>{
+     if(current!==r||previous!==r.tokens||!usage.calls)return;
+     const last=usage.calls.at(-1);
+     if(last&&!last.ok&&!previous?.calls?.some(c=>c.callId===last.callId))r.liveCallId=last.callId;
+     updateUsage(r,id,usage);
+    }).catch(()=>{});
+   }finally{b.disabled=false}
   };
   showPage(0);lines();window.scrollTo(0,0);
  }

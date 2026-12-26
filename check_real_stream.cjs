@@ -55,6 +55,59 @@ async function main(){
   assert.equal($('rrAnswer').textContent,text);assert.match($('rrSummary').textContent,/未提供公开思考摘要/);
  }
  await noSummary;
+ // Opening a local history item never submits another AI request. A slow
+ // response for a previous selection must not replace the current selection.
+ ctx.time=String;ctx.num=String;ctx.esc=String;
+ ctx.window.reportDeckUI.bindReport=()=>{};
+ const fakeNode=()=>({children:[],classList:{toggle(){}},append(...items){this.children.push(...items)},
+  replaceChildren(){this.children=[]},set textContent(s){this.children=[s]},
+  get textContent(){return this.children.map(c=>c.textContent??c).join('')}});
+ ctx.document={createElement:fakeNode};nodes.rrHistoryContent=fakeNode();
+ $('rrHistoryClose').focus=()=>{};$('rrHistory').scrollIntoView=()=>{};
+ const call={model:'fixture',ok:true,at:'2026-12-27',input:10,output:12,total:22};
+ r.tokens.calls=[{...call,callId:'legacy'},{...call,callId:'one',reviewId:'one'},{...call,callId:'two',reviewId:'two',ok:false}];
+ vm.runInNewContext(part('real-reports.js','function tokens(r)','function title(r)'),ctx);
+ const history=ctx.usageTable(r);
+ assert.deepEqual([...history.matchAll(/data-review-index="(\d+)"/g)].map(m=>+m[1]),[2,1,0]);
+ assert.equal(history.match(/>查看复盘<\/button>/g).length,1);
+ assert.equal(history.match(/>查看详情<\/button>/g).length,2);
+ assert.equal(history.match(/data-remove-review/g).length,3);
+ let requests=0,resolveFirst;
+ ctx.fetch=async(url,options)=>{
+  assert.equal(url,'/api/real-reports');const body=JSON.parse(options.body);
+  assert.equal(body.action,'review');assert.equal(body.id,'test');requests++;
+  if(body.reviewId==='one'&&requests===1)return new Promise(resolve=>resolveFirst=resolve);
+  return Response.json(body.reviewId==='two'?{error:'连接中断',answer:'部分结果'}:{answer:'历史正文',summary:'历史摘要'});
+ };
+ ctx.bindReviewHistory(r,'test');
+ const click=i=>$('rrUsage').onclick({target:{closest:()=>({dataset:{reviewIndex:i},setAttribute(){},removeAttribute(){},querySelector:()=>({focus(){}})})}});
+ const live=$('rrAnswer').textContent;
+ await click(0);assert.equal(requests,0);assert.match($('rrHistoryContent').textContent,/只保存了用量/);
+ const first=click(1);await click(2);resolveFirst(Response.json({answer:'过时响应'}));await first;
+ assert.match($('rrHistoryContent').textContent,/连接中断.*部分结果/);assert.doesNotMatch($('rrHistoryContent').textContent,/过时响应|本地补充/);
+ await click(1);assert.match($('rrHistoryContent').textContent,/历史摘要.*历史正文/);
+ assert.equal($('rrAnswer').textContent,live);$('rrHistoryClose').onclick();assert($('rrHistory').hidden);
+ const remove=i=>$('rrUsage').onclick({target:{closest:()=>({dataset:{reviewIndex:i}}),hasAttribute:name=>name==='data-remove-review'}});
+ await click(1);const beforeDelete=requests;
+ ctx.confirm=()=>false;await remove(1);
+ assert.equal(requests,beforeDelete);assert.equal(r.tokens.calls.length,3);assert(!$('rrHistory').hidden);
+ ctx.confirm=()=>true;
+ const removed=[];
+ ctx.fetch=async(url,options)=>{
+  assert.equal(url,'/api/real-reports');const body=JSON.parse(options.body);
+  assert.equal(body.action,'removeReview');assert.equal(body.confirm,true);assert.equal(body.id,'test');
+  removed.push(body.callId);
+  const calls=r.tokens.calls.filter(c=>c.callId!==body.callId);
+  return Response.json({calls,reported:calls.length*22,unknown:0});
+ };
+ $('rrUsage').querySelector=()=>({setAttribute(){},removeAttribute(){},querySelector:()=>({focus(){}})});
+ r.liveCallId='two';await remove(0);assert(!$('rrHistory').hidden);assert.equal(r.tokens.reported,44);
+ await remove(0);assert($('rrHistory').hidden);assert.equal($('rrAnswer').textContent,live);
+ await remove(0);assert.equal($('rrAnswer').textContent,'');assert($('rrThinking').hidden);
+ assert.deepEqual(removed,['legacy','one','two']);assert.equal(r.tokens.calls.length,0);
+ assert.doesNotMatch($('rrUsage').innerHTML,/data-review-index/);assert.equal($('rrAI').disabled,false);
+ console.log('PASS: cancel, delete individual reviews, retain unrelated answers, empty history');
+ console.log('PASS: legacy, interrupted and successful review details, independent live answer, stale responses');
  console.log('PASS: incremental summary and text, UTF-8 boundaries, interrupted response and JSON fallback');
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

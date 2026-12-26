@@ -6,13 +6,47 @@ from pathlib import Path
 import sys
 import unittest
 
-from real_parse import parse_report
+from real_parse import annotate_flow, parse_report
 
 
 TEAM = ['【攻击阵容】', '【孙权】44级兵力1000。', '【防守阵容】', '【张辽】46级兵力800。']
 
 
 class ReportTest(unittest.TestCase):
+    def test_partial_archive_morale(self):
+        rows = [dict(x=x, text=text) for x,text in [
+            (48,TEAM[0]), (897,TEAM[2]), (112,TEAM[1]), (966,TEAM[3]),
+            (0,'战意高昂(战意值100),队伍伤害和治疗效果不受影响。'),
+            (850,'战意高昂（战意值93），队伍伤害和治疗效果不受影响。'),
+            (48,'【阵营加成】'), (112,'【孙权】先攻提高10%。')]]
+        report=parse_report(rows)
+        lines=report['lines']
+        expected=json.dumps(report,sort_keys=True,ensure_ascii=False)
+        for i in [4,5,7]: del lines[i]['event']
+        self.assertIn('event',lines[0])
+        annotate_flow(report)
+        self.assertEqual(json.dumps(report,sort_keys=True,ensure_ascii=False),expected)
+        for line,side,n in zip(lines[4:6],['attack','defense'],[100,93]):
+            self.assertEqual(line['event'],dict(kind='bonus',target='全队',targetSide=side,
+                                               scope='队伍信息',stat='战意',unit='',amount=n))
+
+    def test_full_flow(self):
+        lines=parse_report(TEAM+['【阵营加成】','【孙权】先攻提高10%。','【阵型效果】','【偃月阵】生效，【张辽】免伤增加4%。',
+            '【技术加成】','【兵机】效果生效，我方所有武将先攻增加20。','【建筑加成】','对魏阵营部队造成伤害提高3.6%，受到伤害降低2.4%。',
+            '被动阶段','【张辽】【冲锋】(预备)。','【武将战法】','【张辽】的【借刀杀人】效果已施加。',
+            {'text':'【孙权】','x':50,'y':150},{'text':'的智力减少6.5%(2.5%)。','x':160,'y':149},'第一回合',
+            '出手顺序【判断结果】：【张辽】【孙权】','【张辽】朝【孙权】方向移动。','【孙权】的盾甲抵挡了20兵力损失(0)。',
+            '【张辽】的宝物【玉杯】概率判断成功。','【张辽】准备宝物【玉杯】。','【张辽】为【孙权】施加【中毒】效果。','战斗结束'])['lines'][4:]
+        events=[l.get('event',{}) for l in lines]
+        self.assertEqual(events[1]['scope'],'阵营加成')
+        self.assertEqual(events[3]['formation'],'偃月阵')
+        self.assertEqual(events[5]['amount'],20)
+        self.assertEqual(events[7]['guard'],2.4)
+        self.assertEqual(events[9]['skill'],'冲锋')
+        self.assertEqual(events[11]['skill'],'借刀杀人')
+        self.assertEqual((events[13]['amount'],events[13]['total']),(-6.5,2.5))
+        self.assertEqual([e['kind'] for e in events[14:]],['stage','order','move','shield','roll','prepare','status','stage'])
+
     def test_roster_and_position(self):
         rows = [dict(page=0, x=x, y=y, text=t) for x,y,t in [
             (48,30,'〖 攻击阵容 ]'), (897,30,'〖 防守阵容 ]'),
@@ -122,7 +156,10 @@ def inspect_saved(root):
 
 if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[1] == '--json':
-        print(json.dumps(parse_saved(Path(sys.argv[2]))))
+        from real_infer import infer
+        sample=parse_saved(Path(sys.argv[2]))
+        sample['inferred']=infer(sample)
+        print(json.dumps(sample))
     elif len(sys.argv) == 3 and sys.argv[1] == '--saved':
         inspect_saved(Path(sys.argv[2]))
     else:

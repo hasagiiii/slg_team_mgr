@@ -16,8 +16,37 @@ async function check(){
  assert.equal(regular.roundData.length,regular.rounds);
  assert.equal(regular.roundData[0].order.length,6);
  const displayed=w.simulateRealReport(lineups,31,defaults,[{name:regular.units[0].name,side:'attack',remaining:1234}]);
- const {reportHtml,flow,...sameRun}=displayed;
- assert(flow.length>6&&flow[0].kind==='member'&&flow.at(-1).round<=regular.rounds);
+ const {reportHtml,flow,flowViews,...sameRun}=displayed;
+ assert.equal(flowViews.length,flow.length);
+ for(const [side,wing] of ['attack','defense'].entries()){
+  const roster=flowViews.filter(v=>v.side===side&&v.rosterRow!=null).sort((a,b)=>a.rosterRow-b.rosterRow);
+  assert.equal(roster[0].html,side?'【防守阵容】':'【攻击阵容】');
+  const order=regular.roundData[0].order.filter(u=>u.side===wing);
+  assert.equal(roster.length,order.length+1);
+  order.forEach((u,i)=>assert(roster[i+1].html.includes(`【${u.name}】`)));
+ }
+ for(const [i,e] of flow.entries()){
+  assert(flowViews[i]?.html,JSON.stringify(e));
+  if(e.detail)assert(reportHtml.includes(flowViews[i].html));
+ }
+ assert(flowViews.some(v=>v.html.includes('剩余')&&v.html.includes('data-report-actor')));
+ const attack=flow.findIndex(e=>e.kind==='attack'&&e.sourceIndex!=null);
+ assert(attack>=0);assert.equal(flowViews[attack],flowViews[flow[attack].sourceIndex]);
+ assert.equal(flow.filter(e=>e.kind==='member').length,6);
+ assert.equal(flow.filter(e=>e.kind==='settlement').length,6);
+ assert.equal(flow.at(-1).round,regular.rounds);
+ assert(flow.some(e=>e.kind==='stage'&&e.target==='被动阶段'));
+ assert(flow.some(e=>e.kind==='bonus'&&e.scope==='阵营加成'&&e.amount===10));
+ assert(flow.some(e=>e.kind==='bonus'&&e.scope==='兵种特性'&&e.stat==='先攻'));
+ assert(flow.some(e=>e.kind==='bonus'&&e.scope==='属性科技'&&e.amount===6));
+ assert(flow.some(e=>e.kind==='prepare'&&e.skill==='反制'));
+ assert(flow.some(e=>e.kind==='move'));
+ const passive=structuredClone(lineups);
+ passive[0].heroes[0].tactics=[14017];
+ const {flow:observed,flowViews:passiveViews}=w.simulateRealReport(passive,31,defaults,[]);
+ assert(passiveViews.some(v=>v?.depth&&v.html.includes('data-report-actor')));
+ assert(observed.some(e=>e.kind==='trigger'&&e.skill==='绝山依谷'&&e.round===0));
+ assert(observed.some(e=>e.kind==='bonus'&&e.stat==='普攻系数'&&e.unit==='%'));
  assert(flow.every(e=>!('text' in e)));
  assert(flow.some(e=>e.phase==='普攻阶段'&&e.kind==='attack'));
  const ledger=new Map();
@@ -32,8 +61,16 @@ async function check(){
  assert.match(reportHtml,/流水对比/);
  assert.deepEqual(json(sameRun),json(regular));
  assert.equal((reportHtml.match(/class="resultCard /g)||[]).length,6);
- const stars=Array.from(reportHtml.matchAll(/class="portraitStars[^"]*"[^>]*>([^<]+)</g),m=>m[1]);
- assert.deepEqual(stars,['☆ 0','★ 1','★ 4','★ 5','★ 2','☆ ?']);
+ const stars=reportHtml.split('<span class="portraitStars">').slice(1).map(s=>s.split('</span></span>')[0]);
+ assert.deepEqual(stars.map(s=>(s.match(/class="heroStar lit"/g)||[]).length),[0,1,4,5,2,0]);
+ assert.match(stars[0],/武将星级 0\/5 星/);assert.match(stars[5],/武将星级未确认.*\?/);
+ assert.doesNotMatch(reportHtml,/★|☆|data-hero-star=/);
+ for(const tier of [2,3,4]){
+  const icons=ctx.heroStarField({name:'测试'},{tier,stars:1},true);
+  assert.equal((icons.match(/class="heroStar(?: lit)?"/g)||[]).length,tier+1);
+  assert.equal((icons.match(/class="heroStar lit"/g)||[]).length,1);
+  assert.doesNotMatch(icons,/button|data-hero-star/);
+ }
  assert.equal((reportHtml.match(/采集余兵 1234/g)||[]).length,1);
  assert.match(reportHtml,/防守方（我方）/);
  assert.match(reportHtml,/统计总览/);

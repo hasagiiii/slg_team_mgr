@@ -1539,13 +1539,27 @@ function matchBonds(members,rowOf){
  }
  return bonds.sort((a,b)=>Number(b.active)-Number(a.active)||a.missing-b.missing||a.id-b.id);
 }
+function activeTactics(id,pool,peak){
+ return (pool.tacticSlots?.[id]||[]).filter((n,k)=>n&&peak>=skillUnlock[k]);
+}
+// An alliance changes only the faction tier used for the opening four stats.
+// Keep the original camp for totems and other combat checks.
+function wuAlliance(members,tacticsOf){
+ if(members.length!==3||members.filter(h=>h.camp==='吴').length!==2||!members.some(h=>h.camp==='蜀'))return null;
+ for(const id of [13202,13209]){
+  const tactic=byTactic.get(id);
+  if(tactic&&members.some(h=>tactic.owners.includes(h.id)&&tacticsOf(h).includes(id)))return tactic;
+ }
+ return null;
+}
 function teamBonuses(t){
  const state=positionState(t),members=t.members.filter(Boolean).map(id=>byHero.get(id));
  const faction=members.filter(h=>members.some(m=>m.id!==h.id&&m.camp===h.camp));
  const step=peakLevel(t.config);
  const phoenix=members.find(h=>gearPair(h.id,t.config).some((id,i)=>id===11404&&step>=(i?20:5)));
  const converted=!!phoenix&&members.length===3&&!faction.length;
- const recipients=converted?members:faction;
+ const alliance=wuAlliance(members,h=>activeTactics(h.id,t.config||poolState,step));
+ const recipients=converted||alliance?members:faction;
  const campText=armyRules.teamBonus.camp[recipients.length]||'';
  const campRate=campText.match(/[\d.]+%/)?.[0]||'';
  const matching=members.filter(h=>h.arms.includes(state.family));
@@ -1553,10 +1567,10 @@ function teamBonuses(t){
   .filter(rule=>rule.ids.filter(id=>byHero.has(id)).length>=rule.need);
  for(const b of bonds)b.others=b.ids.map(id=>byHero.get(id)).filter(h=>h&&!b.present.includes(h));
  const active=bonds.filter(b=>b.active);
- const lines={camp:converted?'凤凰步摇 · +'+campRate:recipients.length?`${recipients[0].camp} ${recipients.length} 人 · +${campRate}`:'同阵营不足 2 人',
+ const lines={camp:alliance?`${alliance.name} · 吴 3 人 · +${campRate}`:converted?'凤凰步摇 · +'+campRate:recipients.length?`${recipients[0].camp} ${recipients.length} 人 · +${campRate}`:'同阵营不足 2 人',
   arm:state.troop?`${state.rule.name} ${matching.length}/3${matching.length?' · 先攻 +'+state.rule.initiative+'%':''}`:'未选兵种',
   bond:active.length?active.map(b=>b.name).join('、'):'未激活将缘'};
- return {members,state,matching,recipients,converted,phoenix,campText,bonds,active,lines,on:{camp:!!recipients.length,arm:!!matching.length,bond:!!active.length}};
+ return {members,state,matching,recipients,converted,phoenix,alliance,campText,bonds,active,lines,on:{camp:!!recipients.length,arm:!!matching.length,bond:!!active.length}};
 }
 function badgePanel(t,i){
  const b=teamBonuses(t);
@@ -1627,7 +1641,8 @@ function showBonuses(index,section,draft=null){
  let html='';
  if(section==='camp'){
   html=`<h4>${esc(b.lines.camp)}</h4><div class="bonusPeople">${chips(b.members,b.recipients)}</div>
-   <p>${b.recipients.length?`${esc(b.campText)}受益武将：${names(b.recipients)}。`:'至少上阵两名同阵营武将，才有基础阵营加成。'}</p>
+    <p>${b.recipients.length?`${esc(b.campText)}受益武将：${names(b.recipients)}。`:'至少上阵两名同阵营武将，才有基础阵营加成。'}</p>
+    ${b.alliance?`<p>【${esc(b.alliance.name)}】生效，蜀将仅在计算阵营加成时计入吴阵营。</p>`:''}
    ${b.phoenix?`<p>${esc(b.phoenix.name)} · 凤凰步摇：${b.converted?'三人阵营各异，按三人同阵营加成展示。':'未满足三人阵营各异的条件。'}</p>`:''}
    <div class="bonusRules">${[2,3].map(n=>`<div class="${b.recipients.length===n?'isOn':''}"><b>${n} 人同阵营</b> ${esc(armyRules.teamBonus.camp[n])}</div>`).join('')}</div>
    <small>只展示最高一档。两人档按游戏队伍详情文案显示 3%，另有通用配置为 5%；此处不叠入四维试算。未实际装备的推荐战法不参与判断。</small>`;
@@ -1695,13 +1710,19 @@ $('tacitForm').onsubmit=e=>{
  if(tacitDraft){Object.assign(tacitDraft.team.config.familiarity,values);tacitDraft.commit();$('tacitDialog').close()}
  else if(saveChanges('tacit',{[tacitTeam]:values}))$('tacitDialog').close();
 };
-function heroStarField(h,build){
+function heroStarField(h,build,readOnly=false){
  const cap=build.tier+1;
+ const unknown=readOnly&&(!Number.isInteger(build.stars)||build.stars<0);
+ const label=esc(`${h.name} · 武将星级${unknown?'未确认':` ${build.stars}/${cap} 星`}`);
+ if(unknown)return `<span class="heroStars reportStars" role="img" aria-label="${label}" title="${label}"><span class="heroStar"></span>?</span>`;
  const buttons=Array.from({length:cap},(_,i)=>{
   const n=i+1,current=n===build.stars;
+  const cls=`heroStar${n<=build.stars?' lit':''}`;
+  if(readOnly)return `<span class="${cls}"></span>`;
   const label=`${h.name} · ${n} 星${current?'，再次点击清零':''}`;
-  return `<button type="button" class="heroStar${n<=build.stars?' lit':''}" data-hero-star="${h.id}" data-rank="${n}" aria-pressed="${current}" aria-label="${esc(label)}" title="${esc(label)}"></button>`;
+  return `<button type="button" class="${cls}" data-hero-star="${h.id}" data-rank="${n}" aria-pressed="${current}" aria-label="${esc(label)}" title="${esc(label)}"></button>`;
  });
+ if(readOnly)return `<span class="heroStars reportStars" role="img" aria-label="${label}" title="${label}">${buttons.join('')}</span>`;
  return `<span class="heroStars" role="group" aria-label="${esc(h.name)} · ${build.stars}/${cap} 星">${buttons.join('')}</span>`;
 }
 function changeHeroStar(button,draft=null){

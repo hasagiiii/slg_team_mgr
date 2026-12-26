@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from mail_config import Problem
-from real_parse import parse_report
+from real_parse import annotate_flow, parse_report
 import result_panels
 
 BASE = Path(__file__).resolve().parent
@@ -43,19 +43,30 @@ def replace_json(path, value):
         temp.unlink(missing_ok=True)
 
 
-def record_usage(uid,key,row,ok):
+def record_usage(uid,key,row,ok,*,answer='',summary='',error=''):
     """Keep provider-reported counts, including unknowns, separate from local OCR."""
     folder=archive(uid,key)
     with LOCK:
         if not (folder/'summary.json').exists():return None
         info={name:row.get(name) for name in ('model','input','output','total')}
         info.update(ok=ok,at=datetime.now(timezone.utc).isoformat())
-        replace_json(folder/('usage-'+uuid.uuid4().hex+'.json'),info)
+        call_id=uuid.uuid4().hex
+        # Load the review only on demand, never in lists or later AI prompts.
+        if answer or summary or error:
+            try:
+                replace_json(folder/f'review-{call_id}.json',dict(answer=answer,summary=summary,error=error))
+                info['reviewId']=call_id
+            except (OSError,ValueError):
+                info['archiveFailed']=True
+        replace_json(folder/f'usage-{call_id}.json',info)
         return info
 
 
 def usage(folder):
-    calls=sorted((load(path,8192) for path in folder.glob('usage-*.json')),key=lambda c:c['at'])
+    # The filename is stable even for old entries that predate review bodies.
+    with LOCK:
+        calls=sorted((dict(load(path,8192),callId=path.stem.removeprefix('usage-'))
+                      for path in folder.glob('usage-*.json')),key=lambda c:c['at'])
     return dict(capture=0,calls=calls,reported=sum(c['total'] or 0 for c in calls),
                 unknown=sum(c['total'] is None for c in calls))
 
@@ -296,10 +307,32 @@ def dispatch(uid,data,admin):
     if action=='list':return dict(items=history(uid),job=status(uid),local=admin,runs=attempts(uid))
     if action=='status':return status(uid)
     if action=='calibrate':return save_calibration(uid,data['id'],data['values'])
+    if action in ('review','usage','removeReview'):
+        folder=archive(uid,data['id'])
+        with LOCK:
+            if not (folder/'summary.json').is_file():raise Problem('战报不存在或已移除。')
+            if action=='usage':return usage(folder)
+            call_id=data.get('callId' if action=='removeReview' else 'reviewId')
+            if not isinstance(call_id,str) or not re.fullmatch('[a-f0-9]{32}',call_id):
+                raise Problem('复盘记录编号无效。')
+            entry=folder/f'usage-{call_id}.json'
+            review=folder/f'review-{call_id}.json'
+            if action=='removeReview':
+                if data.get('confirm') is not True:raise Problem('请确认删除这条复盘记录。')
+                if not entry.is_file():raise Problem('复盘记录不存在或已删除，请刷新页面。')
+                review.unlink(missing_ok=True)
+                entry.unlink()
+                return usage(folder)
+            if load(entry,8192).get('reviewId')!=call_id:
+                raise Problem('这次复盘没有保存正文。')
+            return load(review)
     if action=='detail':
         from real_infer import infer
         folder=archive(uid,data['id'])
         report=load(folder/'report.json',32*1024*1024)
+        # Event annotations are derived. Older archives may contain only some of them.
+        # Refresh in memory so newly supported rows work without re-importing screenshots.
+        annotate_flow(report)
         profile=folder/'calibration.json'
         report.update(inferred=infer(report),tokens=usage(folder),calibration=load(profile,16384) if profile.is_file() else {})
         return report
