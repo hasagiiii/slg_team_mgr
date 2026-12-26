@@ -75,7 +75,7 @@
  </section></section>`);
  const box=$('systemBox'),msg=$('settingsMsg');
  let viewId=0,usageId=0,cursors=[null],nextCursor=null;
- const features={'/api/team-ai':'AI 配将','/api/team-consult':'单队咨询','/api/drill-analysis':'战报解析','/api/test-ai':'配置测试','/api/kit-scan':'装备识别'};
+ const features={'/api/team-ai':'AI 配将','/api/team-consult':'单队咨询','/api/drill-analysis':'战报解析','/api/real-analysis':'实战复盘','/api/test-ai':'配置测试','/api/kit-scan':'装备识别'};
  const number=value=>value==null?'—':value.toLocaleString('zh-CN');
  const formatTime=new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
  let usersId=0,usersPage=1,usersQuery='';

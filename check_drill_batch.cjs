@@ -635,6 +635,45 @@ async function main(){
   console.log('PASS: damage conditions for control, intelligence comparison, mental attack and innate source');
  }
  {
+  // 对照同一击的实际兵损，并保留一名兵力上限不同的队友用于逐击排名。
+  function conditional(ids,{side=0,command=200,speed=250,reserve=8000,mental=false,details=true}={}){
+   const sides=ctx.test.regularSides(),attackers=sides[side],targets=sides[1-side];
+   attackers.length=1;targets.length=2;
+   const [a]=attackers,[b,c]=targets;
+   for(const [i,u] of [a,b,c].entries())Object.assign(u,{id:8000+i,name:['郭嘉','典韦','司马懿'][i],arm:4,skills:[],traits:[],tactics:[],guard:0,out:0,hp:50000,max:50000,stats:[200,200,180,120],x:i===2?3:0,y:i?2:1,disarm:8});
+   a.tactics=ids;a.stats[2]=command;a.stats[3]=speed;
+   b.hp=40000;c.hp=reserve;c.max=10000;
+   if(mental){a.skills[0]={type:'主动',chance:100,name:'试算',desc:'对敌方全体部队发动1次智力攻击（伤害率100%）'}}else a.disarm=0;
+   const result=ctx.test.battle(sides,767,'',details),lines=result.events[1].lines;
+   const loss=Number(lines.find(l=>l.includes('→')&&l.includes('典韦 −'))?.match(/−(\d+)/)?.[1]);
+   return {result,loss,lines};
+  }
+  for(const side of [0,1]){
+   for(const [ids,options,rate] of [
+    [[14009],{},1.065],[[14009],{speed:120},1],[[14009],{speed:90},1],
+    [[14008],{},1.065],[[14008],{command:180},1],[[14008],{command:170},1],
+    [[14004],{reserve:9000},1],[[14004],{reserve:7000},1.055],[[14004],{},1.055],
+    [[14004,14008,14009],{},1.185],[[14004,14008,14009],{mental:true},1.185]
+   ]){
+    const opts={side,...options},base=conditional([],opts),run=conditional(ids,opts);
+    assert.ok(base.loss>0&&Math.abs(run.loss-base.loss*rate)<=1,JSON.stringify({ids,opts,base:base.loss,actual:run.loss,rate}));
+   }
+   const ids=[14009,14004,14008],{result,lines}=conditional(ids,{side}),a=result.all.find(u=>u.name==='郭嘉');
+   assert.equal(a.tacticCount,3);assert.equal(a.out,0);
+   const html=ctx.test.report(result,767);
+   for(const id of ids){
+    const t=ctx.byTactic.get(id),text=id===14004?'对兵力比最高的敌方部队造成伤害提高5.5%。':t.effect;
+    assert.ok(result.events[0].lines.includes((side?'敌':'我')+'·郭嘉 获得效果：'+text));
+    assert.ok(html.includes(`data-report-tactic="${id}"`));
+   }
+   assert.equal(lines.filter(l=>l.includes('【决水千仞】对')&&l.includes('典韦生效')).length,1);
+   assert.equal(lines.filter(l=>l.includes('【借刀杀人】对')&&l.includes('典韦生效')).length,3);
+   const quick=conditional(ids,{side,details:false}).result;
+   assert.deepEqual(result.all.map(u=>[u.hp,u.damage]),quick.all.map(u=>[u.hp,u.damage]));
+  }
+  console.log('PASS: 声东击西、决水千仞、借刀杀人：战前显示、逐击判定、叠加与批量一致性');
+ }
+ {
   const cao=JSON.parse(fs.readFileSync('apk-1.0.7.0/heroes.json','utf8')).heroes.find(h=>h.id===10001);
   function cloak(side,stats,tactics,level=10,frontCount=1,observed){
    const sides=ctx.test.regularSides(),team=sides[side];
@@ -811,7 +850,10 @@ async function main(){
   for(const u of sides[0])assert.deepEqual(Array.from(u.stats.slice(1,3)),[239.6+delta,197.8+delta]);
   for(const u of sides[1])assert.deepEqual(Array.from(u.stats.slice(1,3)),[247,205.2]);
   assert.equal(e.attributes[0].after[3],250);assert.equal(home.stats[3],255);
-  assert.equal(r.events[1].initiative.find(v=>!v.side&&v.name===home.name).speed,255);
+  assert.deepEqual(r.events[1].initiative,e.initiative);
+  assert.equal(r.events[1].startFrame['我·'+home.name].values[7],255);
+  // 太平要术在首回合内还会改变先攻；次回合使用上回合结算后的数值。
+  assert.equal(r.events[2].initiative.find(v=>!v.side&&v.name===home.name).speed,r.events[1].endFrame['我·'+home.name].values[7]);
   const html=ctx.test.report(r,77).split('<section data-phase="0">')[1].split('</section>')[0];
   assert.ok(html.indexOf('【武将战法】')<html.indexOf('data-report-tactic='));
   assert.ok(html.lastIndexOf('data-report-tactic=')<html.indexOf('【武将宝物】'));
@@ -1578,6 +1620,42 @@ async function main(){
  assert.ok(ctx.test.report(shieldFight,12345).includes('获得<mark>190</mark>兵力的盾甲'));
  assert.ok(!ctx.test.report(shieldFight,12345).includes('data-report-treasure="举盾"'));
  console.log('PASS: linked tactic and shield gain before movement');
+ {
+  // 用受控攻防差构造战报中的 36、55、210 原始伤害，验证拆盾、伤兵和招降，不拟合武将面板。
+  const formation=[['郭嘉',0,0,500,104.4,200],['司马懿',0,1,300,130,300],['曹操',2,0,100,130,200],
+   ['郭嘉',2,6,600,34.4,200],['典韦',1,5,400,210.6,300],['司马懿',1,6,200,130,200]];
+  const setup=ctx.test.regularSides();
+  setup.flat().forEach((u,i)=>{
+   const [name,x,y,sp,force,command]=formation[i],hp=i===4?9576:9600;
+   Object.assign(u,{name,id:8000+i,x,y,front:y===1||y===5,arm:3,troop:3000,hp,max:hp,shield:0,traits:[],skills:[],tactics:[],stats:[force,150,command,sp],guard:0,out:0});
+   u.opening.morale=100;
+  });
+  const wei=setup[1][1];wei.tactics=[14031];
+  wei.skills=[null,{id:11019,name:'玉具剑',type:'被动',...JSON.parse(fs.readFileSync('apk-1.0.7.0/treasure-levels.json','utf8'))[11019][9]}];
+  wei.skills[1].desc=wei.skills[1].effect;
+  const run=(edit=()=>{},details=true,seed=42)=>{const sides=structuredClone(setup);edit(sides);return ctx.test.battle(sides,seed,'',details)};
+  const result=run(),[early,third]=result.events[1].lines.join('|').split('行动 3');
+  assert.equal(early.split('触发【举盾】').length-1,12);assert(!early.includes(' · 普攻 →'));
+  assert.match(third,/敌·郭嘉 朝我·司马懿方向移动。\（距离 2\.24 → 1\.41 格）\|敌·郭嘉 对我·司马懿发动普通攻击。\|敌·郭嘉 · 普攻 → 我·司马懿 −6（盾甲吸收 30，剩余盾甲 354）（剩余 9594）/);
+  assert.match(third,/我·郭嘉 朝敌·典韦方向移动。\（距离 1\.41 → 1 格）\|我·郭嘉 对敌·典韦发动普通攻击。\|我·郭嘉 · 普攻 → 敌·典韦 −9（盾甲吸收 46，剩余盾甲 338）（剩余 9567）/);
+  assert.match(third,/触发战法【急击勿疑】.*受伤后对伤害来源追加触发成功.*急击勿疑 → 我·郭嘉 −32（盾甲吸收 178，剩余盾甲 398）（剩余 9568）.*兵力招降恢复兵力 9（9576）。.*敌·典韦 · 普攻 → 我·司马懿/);
+  assert.equal(third.split('触发战法【急击勿疑】').length-1,1);
+  assert(!run(s=>s[1][1].tactics=[]).events[1].lines.join('').includes('急击勿疑'));
+  assert(!run(s=>s[0][0].disarm=1).events[1].lines.join('').includes('我·郭嘉 · 普攻 →'));
+  assert.match(run(s=>s[0][1].shield=500).events[1].lines.join(''),/敌·郭嘉 · 普攻 → 我·司马懿 −0（盾甲吸收 36/);
+  const short=run(s=>s[1][0].stats[0]=700).events[1].lines.join('');
+  assert.match(short,/敌·郭嘉 · 普攻 → 我·司马懿 −156（盾甲吸收 384，剩余盾甲 0）/);
+  const both=run(s=>s[0][0].tactics=[14031]);
+  for(const event of both.events.slice(1))for(const actor of ['我·郭嘉','敌·典韦']){
+   const checks=event.lines.filter(l=>l.startsWith(actor)&&l.includes('【急击勿疑】'));
+   assert(checks.length<=1,'每回合每人至多判定一次');
+  }
+  const failed=Array.from({length:10},(_,i)=>run(undefined,true,i+1).events[1].lines).find(lines=>lines.some(l=>l.includes('首次受伤追加判定失败')));
+  assert(failed&&!failed.some(l=>l.includes('触发战法【急击勿疑】')));
+  const totals=r=>Array.from(r.all,u=>[u.hp,u.blocked,u.damage,u.heals]);
+  assert.deepEqual(totals(result),totals(run(undefined,false)));
+  console.log('PASS: 盾兵第三次移动后斜向和正向普攻、三笔盾甲抵挡、受伤反击与招降');
+ }
  const fixtureHeroes=heroes.slice(0,3),savedCamps=fixtureHeroes.map(h=>h.camp),savedBonus=ctx.statBonuses;
  try{
   for(const h of fixtureHeroes)h.camp='吴';
@@ -1793,6 +1871,18 @@ async function main(){
   assert.equal(event.initiative.length,new Set(event.initiative.map(r=>r.side+':'+r.name)).size);
   for(const side of [0,1]){const seq=Array.from(event.initiative).filter(r=>r.side===side).map(r=>r.speed);assert.deepEqual(seq,[...seq].sort((a,b)=>b-a))}
  }
+ for(const seed of [1,12345,99999999]){
+  const sides=ctx.test.regularSides();
+  for(const [i,u] of sides.flat().entries())Object.assign(u,{id:8000+i,name:'将'+i,skills:[],traits:[],tactics:[14512],stats:[150,150,150,100],arm:4,hp:50000,max:50000,x:0,y:u.side?2:1});
+  const quick=ctx.test.battle(structuredClone(sides),seed,'',false),fight=ctx.test.battle(sides,seed,'');
+  const [opening,first,second]=fight.events,actors=Array.from(opening.initiative,r=>r.actor);
+  assert.deepEqual(first.initiative,opening.initiative);
+  assert.notDeepEqual(second.initiative,first.initiative);
+  assert.deepEqual(Array.from(first.lines.filter(l=>l.includes('触发战法【九地之变】')),l=>l.split(' ')[0]),actors);
+  assert.deepEqual(Array.from(first.lines.filter(l=>l.includes(' · 普攻 →')),l=>l.split(' ')[0]),[...actors,...actors,...actors]);
+  assert.deepEqual(quick.events[1].initiative,opening.initiative);
+  assert.deepEqual(Array.from(quick.all,u=>u.hp),Array.from(fight.all,u=>u.hp));
+ }
  const details=ctx.test.report(combat,12345);assert.match(details,/四维 \+10%/);assert.match(details,/阵营 \+10%/);assert.match(details,/出手顺序<strong>【判断结果】/);assert.match(details,/先手概率/);
  for(const [gap,upset] of [[0,50],[1.76,9.57],[14.21,6.53],[17.92,5.63],[20,5.12],[40,.24],[40.01,0]])for(const fast of [0,1]){
   const duel=ctx.test.regularSides().map(team=>team.slice(0,1));
@@ -1831,7 +1921,7 @@ async function main(){
   assert(rendered.includes(`<small>${skill.name}</small>`));
  }
  assert(rendered.includes(`class="resultActionHead"><button type="button" data-result-skill="${attacker.actions[3].name}"`));
- assert.match(resultCSS,/#drill \.resultActionHead\.resultTreasure\{color:#b58a00\}/,'仅战果宝物技能使用金黄色文字，无底色');
+ assert.match(resultCSS,/:is\(#drill,#rrCompared\) \.resultActionHead\.resultTreasure\{color:#b58a00\}/,'演练和战报对比的战果宝物技能共用金黄色文字，无底色');
  assert.match(resultCSS,/\.resultActionHead\s*\{[^}]*\bcolor:\s*var\(--army\)/,'战果技能默认使用敌我阵营色');
  assert.match(resultCSS,/\.resultActionHead \[data-result-skill\]\s*\{[^}]*\bcolor:\s*inherit/,'带提示的技能沿用标题颜色');
  assert(rendered.includes(`<div class="resultTotal">${resultRows(attacker)}</div>`));

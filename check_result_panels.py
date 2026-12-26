@@ -1,0 +1,146 @@
+"""No emulator input. Replay the stored screenshots and exercise account isolation."""
+import importlib
+import os
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+from unittest.mock import Mock, call, patch
+
+from PIL import Image
+import real_reports as reports
+import real_infer
+
+panels=importlib.import_module('battle-reader.panels')
+auto=importlib.import_module('battle-reader.auto')
+SAMPLE=Path(__file__).resolve().parent/'.scratch/hero-panels/live'
+NAMES=['孙权','黄盖','马超','司马懿','郭嘉','曹操']
+
+
+def teams():
+    return {'attack':[dict(name=n,level=47,troops=hp) for n,hp in zip(['黄盖','马超','孙权'],[9118,9700,9350])],
+            'defense':[dict(name=n,level=48,troops=9800) for n in ['曹操','郭嘉','司马懿']], 'lines':[]}
+
+
+class TestPanels(unittest.TestCase):
+    def setUp(self):
+        t=tempfile.TemporaryDirectory();self.addCleanup(t.cleanup)
+        self.root=Path(t.name)
+        self.enterContext(patch.object(reports,'STORE',self.root/'storage'))
+
+    def test_unknown_name_and_mirrors(self):
+        report=teams();report['defense'][0]['name']='马超'
+        report['panels']=dict(cards=[{'name':'马超','index':2,'stars':1},{'name':'马超','index':4,'stars':3}],warnings=[])
+        parsed=real_infer.infer(report)
+        for side in parsed.values():self.assertFalse(any('panelIndex' in h for h in side['heroes']))
+        self.assertTrue(report['panels']['warnings'])
+
+    def test_reversed_sides(self):
+        report=teams();report['panels']=dict(cards=[{'name':'司马懿','index':0,'stars':1},{'name':'黄盖','index':5,'stars':1}],warnings=[])
+        parsed=real_infer.infer(report)
+        self.assertEqual(parsed['defense']['heroes'][2]['panelIndex'],0)
+        self.assertEqual(parsed['attack']['heroes'][0]['panelIndex'],5)
+
+    def test_change_before_result(self):
+        guest=Mock();guest.page.return_value=(None,'detail');guest.layout.matches.return_value=False
+        panels.capture_results(guest,self.root,Mock(),10)
+        guest.gesture.assert_not_called()
+        self.assertTrue((self.root/'panels/warning.txt').is_file())
+
+    def test_return_to_detail(self):
+        for screen in ('result','gear','attributes','item','unknown'):
+            with self.subTest(screen=screen):
+                guest=Mock(cancel=threading.Event())
+                guest.page.return_value=(None,'detail')
+                error=panels.PanelError('补采中断')
+                with patch.object(panels.Panels,'run',side_effect=error), \
+                     patch.object(panels.Panels,'snap',return_value=screen), \
+                     patch.object(panels.Panels,'kind',side_effect=[screen,'attributes','result'] if screen=='item' else [screen,'result']):
+                    panels.capture_results(guest,self.root,Mock(),1)
+                taps=[(139,1035)]
+                if screen=='item':taps.append((1668,134))
+                if screen in ('gear','attributes','item'):taps.append((97,40))
+                if screen!='unknown':taps.append((698,1032))
+                self.assertEqual([c.args[1] for c in guest.gesture.call_args_list],taps)
+                guest.page.assert_called_with(allow_simple=True)
+                self.assertEqual((self.root/'panels/warning.txt').read_text(encoding='utf8'),'补采中断')
+
+    def test_retry_only_on_result(self):
+        for screen in ('result','unknown'):
+            guest=Mock();guest.cancel.is_set.return_value=False
+            guest.page.side_effect=[(None,'detail'),auto.CaptureError('切换中'),(None,'detail')]
+            with patch.object(panels.Panels,'run'),patch.object(panels.Panels,'snap'), \
+                 patch.object(panels.Panels,'kind',return_value=screen):
+                panels.capture_results(guest,self.root,Mock(),1)
+            expected=[call('tap',(139,1035),.62),call('tap',(698,1032),.5)]
+            if screen=='result':expected.append(call('tap',(698,1032),.7))
+            self.assertEqual(guest.gesture.call_args_list,expected)
+            self.assertEqual(guest.page.call_count,3)
+            self.assertFalse((self.root/'panels/warning.txt').exists())
+
+    def test_cancel_stops_gestures(self):
+        guest=Mock();guest.page.return_value=(None,'detail')
+        with patch.object(panels.Panels,'run',side_effect=panels.Cancelled),self.assertRaises(panels.Cancelled):
+            panels.capture_results(guest,self.root,Mock(),1)
+        guest.gesture.assert_called_once_with('tap',(139,1035),.62)
+
+    @unittest.skipUnless(os.name=='nt' and (SAMPLE/'5-gear.png').exists(),'optional local panel replay')
+    def test_panel_archive(self):
+        events=[]
+        class Guest:
+            layout=auto.Layout()
+            cancel=threading.Event()
+            def page(self,allow_simple=False):
+                if allow_simple:return None,'detail'
+                return self.last,'detail'
+            def gesture(self,kind,coords,delay):events.append(coords)
+        g=Guest();g.layout.size=(1920,1080)
+        g.last=Image.new('RGB',g.layout.size)
+        g.last.paste(Image.fromarray(g.layout.templates['end'].astype('uint8')),auto.BOXES['end'])
+        def frames():
+            yield 'result'
+            for i in range(6):
+                for k in ('hero','item0','item1','item2','hero','gear'):yield f'{i}-{k}'
+                yield 'result'
+        sequence=iter(frames())
+        def snap(_):
+            with Image.open(SAMPLE/(next(sequence)+'.png')) as im:return im.convert('RGB')
+        with patch.object(panels.Panels,'snap',snap):panels.capture_results(g,self.root,lambda *a:None,50)
+        self.assertEqual(len(events),44)
+        self.assertEqual(events[-1],(698,1032))
+        self.assertEqual(len(list((self.root/'panels').glob('*.png'))),31)
+        Image.new('RGB',(1680,795)).save(self.root/'0000.png')
+        reports.dump(self.root/'offsets.json',[795])
+        lines=[]
+        for key,label in [('attack','攻击阵容'),('defense','防守阵容')]:
+            lines.append('【'+label+'】')
+            lines.extend('【{name}】{level}级兵力{troops}。'.format(**h) for h in teams()[key])
+        reports.dump(self.root/'lines.json',[dict(page=0,x=0,y=20*i+15,text=t) for i,t in enumerate(lines)])
+        saved=reports.publish(7,'战果测试','test',folder=self.root)
+        self.assertEqual(saved['panelCount'],31)
+        data=reports.dispatch(7,dict(action='detail',id=saved['id']),True)
+        self.assertEqual(data['panels']['warnings'],[])
+        cards=data['panels']['cards']
+        self.assertEqual([c['name'] for c in cards],NAMES)
+        self.assertEqual(data['inferred']['attack']['heroes'][1]['itemQuality']['11511'],3)
+        self.assertEqual(data['inferred']['defense']['heroes'][1]['itemQuality']['11554'],4)
+        for side in ('attack','defense'):
+            for hero in data['inferred'][side]['heroes']:
+                card=cards[hero['panelIndex']]
+                self.assertEqual(card['name'],hero['name'])
+                self.assertEqual(hero['heroKit'],card['kit'])
+                self.assertEqual(len(card['kit']),2)
+                self.assertEqual(len(hero['panelStats']),4)
+                self.assertEqual(hero['stars'],card['stars'])
+                self.assertEqual(len(hero['itemStars']),2)
+                self.assertEqual(len(hero['itemLevels']),2)
+                self.assertEqual(len(hero['tactics']),3)
+        for k in data['panels']['images']:
+            self.assertTrue(reports.panel_image(7,saved['id'],k).startswith(b'RIFF'))
+            self.assertIsNone(reports.panel_image(8,saved['id'],k))
+        self.assertIsNone(reports.panel_image(7,saved['id'],'../summary'))
+        if os.environ.get('DJT_PANEL_FIXTURE')=='1':
+            reports.dump(SAMPLE.parent/'verified.json',data)
+
+
+if __name__=='__main__':unittest.main()

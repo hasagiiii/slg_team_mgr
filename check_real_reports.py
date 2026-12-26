@@ -1,0 +1,216 @@
+"""Account, capture and HTTP checks with temporary archives and no game input."""
+import io
+import json
+import tempfile
+import threading
+import time
+import unittest
+from contextlib import nullcontext
+from http.client import HTTPConnection
+from pathlib import Path
+from unittest.mock import patch
+
+import real_reports as rr
+from mail_config import Problem
+
+
+class Reports(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.store=Path(tmp.name)/'reports'
+        self.enterContext(patch.object(rr,'STORE',self.store))
+        self.enterContext(patch.object(rr,'JOBS',{}))
+
+    def test_identity_and_import(self):
+        a=rr.dispatch(8,dict(action='import',text='【攻击阵容】\n【曹操】47级兵力999\n第一回合\n战斗结束'),False)
+        self.assertEqual(a['attack'][0]['name'],'曹操')
+        self.assertEqual(rr.history(9),[])
+        self.assertEqual(rr.history(8),[a])
+        self.assertNotIn('截图',rr.analysis_payload(8,a['id']))
+        for key in (a['id'],'../8','x'*32):
+            for action in ('detail','remove'):
+                with self.assertRaises(Problem):rr.dispatch(9,dict(action=action,id=key,confirm=True),True)
+        for action in ('start','probe','cancel','sources','legacy'):
+            with self.assertRaises(Problem):rr.dispatch(8,dict(action=action),False)
+        with self.assertRaises(Problem):rr.dispatch(8,dict(action='legacy',source='../../'),True)
+        with self.assertRaises(Problem):rr.dispatch(8,dict(action='remove',id=a['id']),False)
+        rr.dispatch(8,dict(action='remove',id=a['id'],confirm=True),False)
+        self.assertEqual(rr.history(8),[])
+
+    def test_review_options(self):
+        text='\n'.join(['【攻击阵容】','【马超】47级兵力8643。','【防守阵容】','【郭嘉】48级兵力7855。',
+                       '【武将战法】','【马超】的【铁骑突袭】效果已施加。','【武将宝物】',
+                       '【马超】的自带宝物【玉狮银盔】10级。','【马超】使用宝物【游侠双戟】10级。',
+                       '【马超】使用宝物【重型长槊】。','【马超】加点武力+40智力+0统率+0先攻+7。',
+                       '第一回合','【马超】怯战，无法普攻。'])
+        key=rr.dispatch(8,dict(action='import',text=text),False)['id']
+        payload=json.loads(rr.analysis_payload(8,key))
+        a=payload['本场识别配置']['attack'][0]
+        self.assertEqual((a['武将'],a['固定自带'],a['战法'],a['加点']),('马超','玉狮银盔',['铁骑突袭'],[40,0,0,7]))
+        self.assertIn('溅射',a['自带满级参考'])
+        self.assertEqual([(t['名称'],t['等级']) for t in a['自由宝物']],[('游侠双戟',10),('重型长槊',None)])
+        self.assertIsNone(payload['本场识别配置']['defense'][0]['加点'])
+        self.assertIn('铁骑突袭',payload['可选战法']['马超'])
+        self.assertIn('十胜十败',payload['可选战法']['郭嘉'])
+        self.assertNotIn('十胜十败',payload['可选战法']['马超'])
+        self.assertIn('溅射',payload['战法效果']['铁骑突袭'])
+        candidates={row[0]:row[1:] for row in payload['对手候选（姓名、阵营、适配兵系、御、自带宝物、满级参考）']}
+        self.assertIn('刘备',candidates)
+        self.assertIn('玉狮银盔',candidates['马超'])
+        catalog={row[0]:row[1:] for row in payload['自由宝物图鉴（名称、品质、等级、类型、发动率%、效果）']}
+        self.assertEqual(len(catalog),113)
+        self.assertNotIn('玉狮银盔',catalog)
+        self.assertIn('随机清除自身1层负面状态',catalog['传国玉玺'][-1])
+        self.assertIn('怯战',payload['流水'][-1])
+        self.assertTrue({'panels','calibration','tokens','inferred'}.isdisjoint(payload))
+
+    def test_interrupt(self):
+        entered=threading.Event()
+        class Fake:
+            @staticmethod
+            def collect(folder,progress,event):
+                progress('capturing',3,'test')
+                entered.set()
+                event.wait(3)
+        with patch.object(rr,'collector',return_value=Fake):
+            rr.start(8,None)
+            self.assertTrue(entered.wait(2))
+            self.assertEqual(rr.status(8)['count'],3)
+            with self.assertRaises(Problem):rr.start(9,None)
+            rr.dispatch(9,dict(action='cancel'),True)
+            self.assertTrue(rr.status(8)['running'])
+            rr.dispatch(8,dict(action='cancel'),True)
+            self.wait(8)
+            self.assertEqual(rr.status(8)['stage'],'cancelled')
+            self.assertFalse(rr.history(8))
+            self.assertEqual(rr.attempts(8)[0]['stage'],'cancelled')
+            self.assertEqual(rr.attempts(9),[])
+
+    def wait(self,uid):
+        deadline=time.monotonic()+70
+        while rr.status(uid)['running'] and time.monotonic()<deadline:time.sleep(.04)
+        self.assertFalse(rr.status(uid)['running'])
+
+    def test_http(self):
+        import slg_local as app
+        srv=app.ThreadingHTTPServer(('127.0.0.1',0),app.Web)
+        self.addCleanup(srv.server_close)
+        threading.Thread(target=srv.serve_forever,daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        self.enterContext(patch.object(app,'connect',side_effect=lambda:nullcontext(None)))
+        who=self.enterContext(patch.object(app,'current',return_value=None))
+        self.enterContext(patch('mail_config.admin',return_value=True))
+        def call(body,route='/api/real-reports',**headers):
+            conn=HTTPConnection(*srv.server_address,timeout=5)
+            conn.request('POST',route,json.dumps(body),{'Content-Type':'application/json','Host':app.HOST,'Origin':app.ORIGIN,**headers})
+            response=conn.getresponse();data=response.read();conn.close()
+            return response.status,json.loads(data) if response.status!=403 else None
+        data={'action':'list','account':'test'}
+        self.assertEqual(call(data)[0],401)
+        who.return_value=(1,'test',None)
+        self.assertEqual(call(data,Origin='https://example.org')[0],403)
+        self.assertEqual(call({**data,'account':'old'})[0],409)
+        self.assertFalse(call(data,Forwarded='x')[1]['local'])
+        self.assertTrue(call(data)[1]['local'])
+        item=call(dict(action='import',text='第1回合\n战斗结束',account='test'))[1]
+        with patch.object(app.team_ai,'ai_config',return_value={}),patch.object(app.team_ai,'ask',return_value='复盘') as ai:
+            status,review=call({'account':'test','id':item['id']},'/api/real-analysis')
+            self.assertEqual((status,review['answer'],review['tokens']['capture']),(200,'复盘',0))
+            self.assertIn('战斗结束',ai.call_args.args[2])
+            self.assertIn('Markdown',ai.call_args.args[1])
+            self.assertIn('换下原名 → 换上新名',ai.call_args.args[1])
+            self.assertIn('传国玉玺',ai.call_args.args[2])
+        def mock_review(*args):
+            app.ai_usage.start('fixture')
+            app.ai_usage.capture({'usage':{'input_tokens':130,'output_tokens':47}})
+            return '测试复盘'
+        with patch.object(app.team_ai,'ai_config',return_value={}),patch.object(app.team_ai,'ask',side_effect=mock_review),patch.object(app.ai_usage,'logging'):
+            response=call({'account':'test','id':item['id']},'/api/real-analysis')[1]
+            self.assertEqual(response['tokens']['reported'],177)
+            detail=call(dict(action='detail',id=item['id'],account='test'))[1]
+            self.assertEqual(detail['tokens']['calls'][0]['output'],47)
+            self.assertEqual(call(data)[1]['items'][0]['tokens']['reported'],177)
+
+        # Hold the upstream response open until the client sees the first summary.
+        received=threading.Event()
+        class Stream(io.BytesIO):
+            def readline(self,*args):
+                line=super().readline(*args)
+                if b'output_text.delta' in line and not received.wait(3):raise TimeoutError()
+                return line
+        packets=[{'type':'response.reasoning_summary_text.delta','delta':'分析兵系'},
+                 {'type':'response.output_text.delta','delta':'双方克制'},
+                 {'type':'response.completed','response':{'usage':{'input_tokens':21,'output_tokens':7}}}]
+        config=('https://example.invalid/responses','fixture',None,'medium')
+        with patch.object(app.team_ai,'ai_config',return_value=config),patch('urllib.request.build_opener') as opener,patch.object(app.ai_usage,'logging'):
+            opener.return_value.open.return_value=Stream(b''.join(b'data: '+app.encode(p)+b'\n\n' for p in packets))
+            conn=HTTPConnection(*srv.server_address,timeout=5)
+            self.addCleanup(conn.close)
+            conn.request('POST','/api/real-analysis',app.encode(dict(account='test',id=item['id'],stream=True)),
+                         {'Content-Type':'application/json','Host':app.HOST,'Origin':app.ORIGIN})
+            response=conn.getresponse()
+            self.assertEqual(response.headers.get_content_type(),'application/x-ndjson')
+            self.assertEqual(json.loads(response.readline())['type'],'status')
+            self.assertEqual(json.loads(response.readline()),{'type':'summary','data':'分析兵系'})
+            received.set()
+            self.assertEqual(json.loads(response.readline()),{'type':'output','data':'双方克制'})
+            result=json.loads(response.readline())
+            self.assertEqual((result['type'],result['data']['answer'],result['data']['tokens']['reported']),('result','双方克制',205))
+            self.assertEqual(response.read(),b'')
+            body=json.loads(opener.return_value.open.call_args.args[0].data)
+            self.assertIs(body['stream'],True)
+            self.assertEqual(body['reasoning']['summary'],'auto')
+            for label in ('进攻方克制','进攻方被克制','防守方克制','防守方被克制'):
+                self.assertIn(label,body['instructions'])
+
+    def test_public_summary_parts(self):
+        import team_ai
+        events=[]
+        packets=[{'type':'response.reasoning_summary_text.delta','delta':'摘要一'},
+                 {'type':'response.reasoning_summary_part.done','part':{'type':'summary_text','text':'摘要一'}},
+                 {'type':'response.reasoning_summary_part.done','summary_index':1,'part':{'type':'summary_text','text':'摘要二'}},
+                 {'type':'response.reasoning_summary_part.done','summary_index':2,'part':{'type':'other','text':'跳过'}},
+                 {'type':'response.output_text.delta','delta':'复盘正文'},
+                 {'type':'response.completed'}]
+        stream=io.BytesIO(b''.join(b'data: '+json.dumps(p).encode()+b'\n\n' for p in packets))
+        result=team_ai.read_response(stream,lambda key,text:events.append((key,text)))
+        self.assertEqual(''.join(t for k,t in events if k=='summary'),'摘要一\n摘要二')
+        self.assertEqual(result['output_text'],'复盘正文')
+
+    def test_usage_and_profile(self):
+        key=rr.dispatch(3,dict(action='import',text='第一回合'),False)['id']
+        rr.record_usage(3,key,dict(model='fixture',input=90,output=13,total=103),True)
+        rr.record_usage(3,key,dict(model='fixture'),False)
+        rr.save_calibration(3,key,dict(seed=7,rule1=0.4))
+        detail=rr.dispatch(3,dict(action='detail',id=key),False)
+        self.assertEqual(detail['tokens']['reported'],103)
+        self.assertEqual(detail['tokens']['unknown'],1)
+        self.assertEqual(detail['calibration']['rule1'],0.4)
+        self.assertEqual(rr.history(3)[0]['aiCalls'],2)
+        self.assertIsNone(rr.record_usage(4,key,{},True))
+        for value in ({'x':float('nan')},{'x':'text'},{'__proto__':1}):
+            with self.assertRaises(Problem):rr.save_calibration(3,key,value)
+        with self.assertRaises(Problem):rr.save_calibration(4,key,dict(seed=1))
+
+    @unittest.skipUnless((rr.LEGACY/'guest-20261226-221650/lines.json').exists(),'optional local sample')
+    def test_real(self):
+        source='guest-20261226-221650'
+        rr.dispatch(8,dict(action='legacy',source=source),True)
+        self.wait(8)
+        status=rr.status(8)
+        self.assertEqual(status['stage'],'done',status)
+        self.assertEqual(rr.attempts(8)[0]['id'],status['id'])
+        self.assertEqual(rr.attempts(8)[0]['tokens'],0)
+        report=rr.dispatch(8,dict(action='detail',id=status['id']),False)
+        self.assertEqual((report['rounds'],report['count'],report['winner'],report['pages']),(6,958,'defense',91))
+        self.assertEqual(sum(report['offsets']),43451)
+        self.assertTrue(rr.screenshot(8,status['id'],90).startswith(b'RIFF'))
+        self.assertIsNone(rr.screenshot(9,status['id'],90))
+        self.assertEqual(sum(h['remaining'] for h in report['stats']),19189)
+        exported=json.dumps({'format':'djt-real-1','rows':[dict(text=l['raw'],x=l['x'],y=l['y'],page=l['page']) for l in report['lines']]})
+        self.assertEqual(rr.parse_report(rr.import_text(exported))['stats'],report['stats'])
+        self.assertIn('战斗结束',rr.analysis_payload(8,status['id']))
+
+
+if __name__=='__main__':unittest.main()

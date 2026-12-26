@@ -1,0 +1,273 @@
+"""Extract replay inputs and line-numbered evidence from parsed battle reports."""
+import json
+import re
+from functools import lru_cache
+from pathlib import Path
+
+import hero_kit
+import stat_tech
+from real_layout import infer_layouts
+
+ROOT = Path(__file__).resolve().parent / 'apk-1.0.7.0'
+SIDES = ('attack', 'defense')
+HEADINGS = {'攻击阵容': 'attack', '进攻阵容': 'attack', '防御阵容': 'defense', '防守阵容': 'defense'}
+SECTIONS = {'武将战法':'战法', '武将坐骑':'坐骑', '武将战具':'战具', '武将宝物':'宝物', '阵型阵石':'阵石'}
+SLOTS = {'战具':'weapon', '坐骑':'mount'}
+BRACKET = re.compile(r'【([^【】]{1,24})】')
+LEVEL = re.compile(r'^(?:等级[:：]?|[（(]?Lv\.?|[（(]?)(10|[1-9])(?:级|[)）]|$)', re.I)
+
+
+@lru_cache(maxsize=1)
+def _catalog():
+    def load(name):
+        return json.loads((ROOT / (name+'.json')).read_bytes())
+    rules=load('army-rules')
+    db={'heroes':{v['name']:v for v in load('heroes')['heroes']},'arms':rules['arms'],
+        'levels': load('treasure-levels')}
+    for key in ('troops','shapes'):
+        db[key]={v['name']:int(k) for k,v in rules[key].items() if v.get('name')}
+    for key in ('treasures','tactics'):
+        rows=load(key)
+        db[key]={v['name']:v['id'] for v in rows if v.get('name')}
+        db[key+'_by_id']={v['id']:v for v in rows if v.get('name')}
+    db['traits']={}
+    for key,v in hero_kit.CATALOG['skills'].items():
+        for name in [v['name'], *v.get('aliases',[])]:
+            db['traits'].setdefault(name,[]).append(int(key))
+    return db
+
+
+def review_options(inferred):
+    """Keep observed loadouts separate from catalog alternatives, even in mirror matches."""
+    db=_catalog()
+    items=db['treasures_by_id']
+    tactics=db['tactics_by_id']
+    current={side:[] for side in SIDES}
+    choices={}
+    effects={}
+    for side in SIDES:
+        for hero in inferred[side]['heroes']:
+            name=hero['name']
+            base=db['heroes'].get(name,{})
+            allowed=[t['id'] for group in ('exclusiveTactics','commonTactics')
+                     for t in base.get(group,[]) if t['id'] in tactics]
+            choices[name]=[tactics[i]['name'] for i in allowed]
+            for i in allowed+hero['tactics']:
+                effects[tactics[i]['name']]=tactics[i]['effect']
+            levels=base['byQuality'][0]['skillLevels'] if base else []
+            observed=[{'名称':items[i]['name'],'等级':hero['itemLevels'].get(str(i)),
+                       '星级':hero.get('itemStars',{}).get(str(i))} for i in hero['items']]
+            current[side].append({'武将':name,'固定自带':hero['innateName'],'自带等级':hero['innateLevel'],
+                                  '自带满级参考':levels[-1]['description'] if levels else None,
+                                  '自由宝物':observed,'战法':[tactics[i]['name'] for i in hero['tactics']],
+                                  '加点':hero['points'],'面板':hero.get('panelStats')})
+    opponents=[]
+    for h in db['heroes'].values():
+        if not h['isUnlock']:continue
+        levels=h['byQuality'][0]['skillLevels']
+        opponents.append([h['name'],h['camp'],h['soldierTypes'],h['cost'],h['mainSkill']['name'],
+                          levels[-1]['description'] if levels else None])
+    troops={i:name for name,i in db['troops'].items()}
+    return {'本场识别配置':current,'可选战法':choices,'战法效果':effects,
+            '本场兵种':{side:troops.get(inferred[side]['troop']) for side in SIDES},
+            '对手候选（姓名、阵营、适配兵系、御、自带宝物、满级参考）':opponents,
+            '自由宝物图鉴（名称、品质、等级、类型、发动率%、效果）':[
+                [t[k] for k in ('name','grade','level','type','chance','effect')] for t in items.values()]}
+
+
+def _fact(side, category, label, value, line, estimated=False):
+    side['facts'].append(dict(category=category,label=label,value=str(value),line=line,estimated=bool(estimated)))
+
+
+def _opening(side, text, i, db):
+    morale=re.search(r'战意(?:值)?[:：]?(\d{1,3})(?!\d)',text)
+    if morale and int(morale[1])<=100 and side['morale'] is None:
+        side['morale']=int(morale[1])
+        _fact(side,'队伍','战意',morale[1],i)
+    for name in BRACKET.findall(text):
+        for field,key,label in [('shape','shapes','阵型'), ('troop','troops','兵种')]:
+            if side[field] is None and name in db[key]:
+                side[field]=db[key][name]
+                _fact(side,'队伍',label,name,i)
+    research=side['research']
+    for key,rule in stat_tech.RULES.items():
+        if key in research or ('【'+rule['name']+'】' not in text and not (rule['name']=='雄杰' and '【难杰】' in text)):
+            continue
+        m=re.search(rule['stat']+r'(?:增加|提高|\+)(\d{1,3})(?![\d.%])',text)
+        if m and '武将' in text:
+            level,rem=divmod(int(m[1]),rule['perLevel'])
+            if not rem and level<=rule['maxLv']:
+                research[key]=level
+                _fact(side,'科技',rule['name'],f"{level}级（{rule['stat']}+{m[1]}）",i,True)
+    for key,rule in db['arms'].items():
+        if key in research or rule['name'] not in text:continue
+        m=re.search(r'队伍武将(?:武力|统率|智力)提高(\d{1,2}(?:\.\d+)?)%',text)
+        if m and rule['rates'].count(float(m[1]))==1:
+            level=rule['rates'].index(float(m[1]))
+            research[key]=level
+            _fact(side,'科技',rule['tech'],f"{level}级（{rule['name']}+{m[1]}%）",i,True)
+    m=re.search(r'对([魏蜀吴群])阵营部队造成伤害提高(\d{1,2}(?:\.\d+)?)%,受到伤害降低(\d{1,2}(?:\.\d+)?)%',text)
+    if m and 'totem'+m[1] not in research:
+        for level in range(11):
+            if (float(m[2]),float(m[3]))==(level*12/10,level*8/10):
+                research['totem'+m[1]]=level
+                _fact(side,'建筑',m[1]+'图腾',f'{level}级（增伤{m[2]}%，减伤{m[3]}%）',i,True)
+                break
+
+
+def _piece(side, hero, kind, name, i, estimated, text, db):
+    slot=SLOTS[kind]
+    candidates=[(int(k),v) for k,v in hero_kit.CATALOG['items'].items() if v['kind']==slot and v['name']==name]
+    if candidates:
+        if slot in hero['heroKit']:return
+        _fact(side,kind,hero['name'],name,i,estimated)
+        if len(candidates)==1:
+            attrs={}
+            for stat,v in re.findall(r'(武力|智力|先攻|统率|攻城)\+(\d{1,4}(?:\.\d{1,2})?)(?![\d.%])',text):
+                if 0<float(v) and len(attrs)<2:attrs[stat]=round(float(v)*100)
+            hero['heroKit'][slot]=dict(id=candidates[0][0],stats=attrs,skills=[None,None])
+        return
+    possible=[skill for skill in db['traits'].get(name,[]) if any(
+        v['kind']==slot and any(skill in p for p in v['pools']) for v in hero_kit.CATALOG['items'].values())]
+    if len(possible)==1 and possible[0] not in hero['traits'][slot]:
+        hero['traits'][slot].append(possible[0])
+        _fact(side,kind,hero['name']+' · 词条',name,i,estimated)
+
+
+def _equipment(side, hero, tail, section, i, estimated, db):
+    for m in BRACKET.finditer(tail):
+        name=m[1]
+        prefix=tail[:m.start()]
+        kind=next((k for k in ('战具','坐骑','战法','宝物') if k in prefix),section)
+        lv=LEVEL.match(tail[m.end():])
+        level=int(lv[1]) if lv else None
+        if kind in SLOTS:
+            _piece(side,hero,kind,name,i,estimated,tail,db)
+        elif kind=='战法' and name in db['tactics']:
+            sid=db['tactics'][name]
+            if sid not in hero['tactics'] and len(hero['tactics'])<3:
+                hero['tactics'].append(sid)
+                _fact(side,'战法',hero['name'],name,i,estimated)
+        elif kind=='宝物' or '触发' in prefix:
+            if name==hero['innateName']:
+                if level and hero['innateLevel'] is None:
+                    hero['innateLevel']=level
+                    _fact(side,'宝物',hero['name']+' · 自带等级',f'{name} {level}级',i,estimated)
+                continue
+            sid=db['treasures'].get(name)
+            if not sid or '自带' in prefix:continue
+            if sid not in hero['items'] and len(hero['items'])<2:
+                hero['items'].append(sid)
+                _fact(side,'宝物',hero['name']+' · 自由',name,i,estimated)
+            if level and sid in hero['items'] and str(sid) not in hero['itemLevels']:
+                hero['itemLevels'][str(sid)]=level
+                _fact(side,'宝物',hero['name']+' · '+name,f'{level}级',i,estimated)
+
+
+def _infer_level(side, hero, text, i, db, last):
+    # Use only fixed parameters with a single matching catalog level. Damage,
+    # recovery and attribute-scaled buffs cannot establish a treasure's level.
+    if hero['innateName']=='麈尾扇' and hero['innateLevel'] is None:
+        m=re.search(r'的(兵力策反|智力暴击率)增加([\d.]+)%.*每层\2%',text)
+        if m:
+            index=int(m[1]=='智力暴击率')
+            levels={q['level'] for v in db['heroes'][hero['name']]['byQuality'] for q in v['skillLevels']
+                    if q['parameters'][index]==m[2]+'%'}
+            if len(levels)==1:
+                hero['innateLevel']=levels.pop()
+                _fact(side,'宝物',hero['name']+' · 麈尾扇',f"{hero['innateLevel']}级（每层{m[2]}%）",i,True)
+    if '【天子冕】效果已施加' in last and '11407' not in hero['itemLevels'] and 11407 in hero['items']:
+        m=re.search(r'的统率增加(\d+)\(',text)
+        if m:
+            levels=[n for n,row in enumerate(db['levels']['11407'],1) if row['effect'].startswith('统率增加'+m[1]+'点')]
+            if len(levels)==1:
+                hero['itemLevels']['11407']=levels[0]
+                _fact(side,'宝物',hero['name']+' · 天子冕',f'{levels[0]}级（统率+{m[1]}）',i,True)
+
+
+def infer(report):
+    """Return both sides without mutating the report. Evidence lines are one-based."""
+    db=_catalog()
+    lines=report.get('lines',[])
+    result={k:dict(heroes=[],shape=None,troop=None,morale=None,research={},facts=[]) for k in SIDES}
+    roster={}
+    anchors={}
+    for key,side in result.items():
+        for member in report.get(key,[])[:3]:
+            name=member['name']
+            entry=db['heroes'].get(name,{})
+            innate=entry.get('mainSkill',{}).get('name')
+            hero=dict(**member,id=entry.get('id'),items=[],itemLevels={},tactics=[],points=None,
+                      innateName=innate,innateLevel=None,heroKit={},traits={'mount':[],'weapon':[]})
+            side['heroes'].append(hero)
+            roster.setdefault(name,{})[key]=hero
+    for i,row in enumerate(lines,1):
+        key=row.get('side')
+        if row.get('kind')=='member' and key in result:
+            anchors[key]=row.get('x',0)
+            hero=roster.get(row['name'],{}).get(key)
+            if hero:
+                _fact(result[key],'武将',hero['name'],f"{hero['level']}级 · 兵力{hero['troops']}",i)
+                if hero['innateName']:_fact(result[key],'宝物',hero['name']+' · 自带',hero['innateName']+'（图鉴）',i,True)
+    split=sum(anchors.values())/2 if len(set(anchors.values()))==2 else None
+    section=active=None
+    for index,row in enumerate(lines):
+        i=index+1
+        text=row['text']
+        label=text.strip('【】。:')
+        if label in HEADINGS:
+            active=HEADINGS[label]
+            continue
+        if label in SECTIONS:
+            section=SECTIONS[label]
+            continue
+        if row.get('round'):section=None
+        col=('attack' if row.get('x',0)<split else 'defense') if split is not None else active
+        if not row.get('round') and col and not section:
+            _opening(result[col],text,i,db)
+        previous=lines[index-1] if index else {}
+        last=previous.get('text','')
+        if (text.startswith('的【') and re.fullmatch(r'【[^】]+】',last) and previous.get('page')==row.get('page')
+                and abs(previous.get('y',0)-row.get('y',0))<=12):text=last+text
+        actor=re.match(r'^【([^【】]{1,12}?)(?:】|(?=的【))',text)
+        if not actor:continue
+        owners=roster.get(actor[1],{})
+        estimated='】' not in actor[0] or actor[1] not in re.sub(r'\s','',row.get('raw',text))
+        tail=text[actor.end():]
+        if not owners and section in SLOTS and i<len(lines) and '效果已施加' in tail:
+            # Only repair a missing OCR name when the following self-buff agrees.
+            nxt=lines[i]['text']
+            owner=re.match(r'【([^】]+)】获得效果:普攻系数增加',nxt)
+            if owner and '【奋击】' in tail:
+                owners=roster.get(owner[1],{})
+                estimated=True
+        key=next(iter(owners)) if len(owners)==1 else col if split is not None and col in owners and not row.get('round') else None
+        if not key:continue
+        hero=owners[key]
+        side=result[key]
+        if section=='宝物' and '鹦鹉战衤刨效果' in tail:
+            tail=tail.replace('鹦鹉战衤刨效果','鹦鹉战袍】效果')
+            estimated=True
+        if '加点' in tail:
+            attributes=dict(re.findall(r'(武力|智力|统率|先攻)[:+](\d{1,3})',tail))
+            if len(attributes)==4:
+                hero['points']=[int(attributes[k]) for k in hero_kit.ATTRS[:4]]
+                _fact(side,'加点',hero['name'],'、'.join(k+'+'+v for k,v in attributes.items()),i)
+        if not any(tag in tail for tag in ('来自','施加给','发动普通攻击','发动武力攻击','发动智力攻击','对【','为【')):
+            _equipment(side,hero,tail,section,i,estimated,db)
+        _infer_level(side,hero,text,i,db,last)
+    from result_panels import merge
+    merge(report.get('panels'),result,db)
+    for side in result.values():
+        for hero in side['heroes']:
+            for kind,piece in hero['heroKit'].items():
+                model=hero_kit.CATALOG['items'][str(piece['id'])]
+                for skill in hero['traits'][kind]:
+                    if kind=='weapon' and model['quality']==3 and any(piece['skills']):break
+                    for slot,pool in enumerate(model['pools']):
+                        if piece['skills'][slot] is None and skill in pool:
+                            piece['skills'][slot]=skill
+                            break
+        side['facts'].sort(key=lambda v:v['line'])
+    infer_layouts(lines,result,split)
+    return result

@@ -27,7 +27,7 @@ def track(connect, uid, feature):
     token = _current.set(row)
     ok = False
     try:
-        yield
+        yield row
         ok = True
     finally:
         _current.reset(token)

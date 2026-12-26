@@ -20,6 +20,7 @@ import guard_catalog
 import squad_gear
 import kit_scan
 import stat_tech
+import real_reports
 from team_slots import TEAM_COUNT, TEAM_KEYS, empty_teams
 DB='slg_team_mgr'
 PORT=17892 if __name__=='__main__' and sys.argv[1:]==['serve','--alternate'] else 17891
@@ -724,6 +725,7 @@ def catalog(db,player):
     result=db.execute('SELECT body FROM catalog_meta WHERE id=1').fetchone()[0]
     result['armyRules']=ARMY
     result['personalTeamCount']=TEAM_COUNT
+    result['realReportVersion']=3
     result['heroGear']=hero_kit.CATALOG
     result['media'].update(hero_kit.IMAGES)
     result['media'].update(TROOP_IMAGES)
@@ -767,7 +769,21 @@ class Web(BaseHTTPRequestHandler):
                 if not mail.admin(db,current(db,self)):return self.reply(encode({'message':'仅管理员可用。'}),code=403)
                 ai={**team_ai.read(db),'keyPreview':team_ai.key_preview(db,protect)}
                 return self.reply(encode({**mail.read(db),'ai':ai}))
-        if self.path in ('/catalog.css','/catalog.js','/local-catalog.js','/pool.js','/pool.css','/settings.js','/team-ai.js','/kit-scan.js','/kit-scan.css','/drill.js','/drill.css','/vendor/markdown-it/markdown-it.esm.min.mjs'):
+        panel=re.fullmatch(r'/api/real-reports/([a-f0-9]{32})/panel-([a-z0-9-]{1,14})\.webp',self.path)
+        if panel:
+            with connect() as db:who=current(db,self)
+            if not who:return self.send_error(401)
+            image=real_reports.panel_image(who[0],panel[1],panel[2])
+            if not image:return self.send_error(404)
+            return self.reply(image,'image/webp')
+        frame=re.fullmatch(r'/api/real-reports/([a-f0-9]{32})/(\d{1,3})\.webp',self.path)
+        if frame:
+            with connect() as db:who=current(db,self)
+            if not who:return self.send_error(401)
+            image=real_reports.screenshot(who[0],frame[1],int(frame[2]))
+            if not image:return self.send_error(404)
+            return self.reply(image,'image/webp')
+        if self.path in ('/catalog.css','/catalog.js','/local-catalog.js','/pool.js','/pool.css','/settings.js','/team-ai.js','/kit-scan.js','/kit-scan.css','/drill.js','/drill.css','/real-reports.js','/real-reports.css','/vendor/markdown-it/markdown-it.esm.min.mjs'):
             return self.reply(Path(self.path[1:]).read_bytes(),'text/css' if self.path.endswith('.css') else 'text/javascript; charset=utf-8')
         if self.path=='/api/npc-guards':
             with connect() as db:payload=encode(guard_catalog.read(db))
@@ -782,8 +798,17 @@ class Web(BaseHTTPRequestHandler):
             if row:return self.reply(bytes(row[0]),'image/webp','private, max-age=3600')
         self.send_error(404)
     def stream_team(self,uid,config,plan):
-        import mail_config as mail
         consulting=self.path=='/api/team-consult'
+        def generate(emit):
+            with ai_usage.track(connect,uid,self.path):
+                if consulting:return team_ai.consult(config,plan,protect,emit)
+                result=team_ai.run(config,plan,protect,emit)
+                with connect() as db:team_ai.remember(db,uid,result)
+                return result
+        return self.stream_ai(generate,'咨询中断，请稍后重试。' if consulting else '生成中断，未能完成校验或保存草稿。请稍后重试。')
+
+    def stream_ai(self,generate,failure):
+        import mail_config as mail
         self.send_response(200)
         self.send_header('Content-Type','application/x-ndjson; charset=utf-8')
         self.send_header('Cache-Control','private, no-store, no-transform')
@@ -797,19 +822,49 @@ class Web(BaseHTTPRequestHandler):
             self.wfile.flush()
         try:
             try:
-                with ai_usage.track(connect,uid,self.path):
-                    if consulting:result=team_ai.consult(config,plan,protect,emit)
-                    else:
-                        result=team_ai.run(config,plan,protect,emit)
-                        with connect() as db:team_ai.remember(db,uid,result)
-                emit('result',result)
+                emit('result',generate(emit))
             except mail.Problem as exc:emit('error',str(exc))
             except (BrokenPipeError,ConnectionResetError):return
-            except Exception:emit('error','咨询中断，请稍后重试。' if consulting else '生成中断，未能完成校验或保存草稿。请稍后重试。')
+            except Exception:emit('error',failure)
         except OSError:return
+
+    def review_battle(self,uid,key,config,stream):
+        prompt=real_reports.analysis_payload(uid,key)
+        def generate(emit=None):
+            if emit:emit('status','正在等待模型返回复盘内容…')
+            with ai_usage.track(connect,uid,self.path) as usage:
+                try:
+                    answer=team_ai.ask(config,real_reports.RULES,prompt,4500,protect,emit)
+                finally:
+                    if 'start' in usage:
+                        try:real_reports.record_usage(uid,key,usage,sys.exc_info()[0] is None)
+                        except OSError:pass  # Never retry a billed operation to write its log.
+            return {'answer':answer,'tokens':real_reports.usage(real_reports.archive(uid,key))}
+        with team_ai.one_request(uid):
+            if stream:return self.stream_ai(generate,'复盘中断，已保留收到的内容。')
+            return self.reply(encode(generate()))
 
     def do_POST(self):
         import mail_config as mail
+        if self.path in ('/api/real-reports','/api/real-analysis'):
+            if self.headers.get('Host')!=HOST or self.headers.get('Origin')!=ORIGIN or self.headers.get_content_type()!='application/json':return self.send_error(403)
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=3*1024*1024:raise mail.Problem('请选择小于 2 MB 的战报。')
+                data=json.loads(self.rfile.read(n))
+                with connect() as db:
+                    who=current(db,self)
+                    if not who:return self.reply(encode({'message':'请先登录。'}),code=401)
+                    if not isinstance(data,dict) or data.get('account')!=who[1]:return self.reply(encode({'message':'账号已切换，请刷新。'}),code=409)
+                    local=self.client_address[0]=='127.0.0.1' and not any(k in self.headers for k in ('Forwarded','X-Forwarded-For','X-Real-IP')) and bool(mail.admin(db,who))
+                    if self.path=='/api/real-analysis':config=team_ai.ai_config(db)
+                if self.path=='/api/real-analysis':
+                    return self.review_battle(who[0],data['id'],config,data.get('stream') is True)
+                result=real_reports.dispatch(who[0],data,local)
+                return self.reply(encode(result))
+            except mail.Problem as exc:return self.reply(encode({'message':str(exc)}),code=400)
+            except (ValueError,KeyError,TypeError,AttributeError,IndexError,RecursionError,OverflowError):return self.reply(encode({'message':'战报格式不正确，请检查文件。'}),code=400)
+            except OSError:return self.reply(encode({'message':'无法读写战报，请检查存储目录。'}),code=500)
         if self.path in ('/api/kit-scan','/api/kit-import'):
             if self.headers.get('Host')!=HOST or self.headers.get('Origin')!=ORIGIN or self.headers.get_content_type()!='application/json':return self.send_error(403)
             scanning=self.path=='/api/kit-scan'

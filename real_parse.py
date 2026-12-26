@@ -1,0 +1,291 @@
+"""Offline parsing of de-duplicated battle OCR. Keep one source location per row."""
+
+import math
+import re
+import unicodedata
+
+
+_STATS_NOTE = (
+    '兵损和恢复按本人实际损失及收到的治疗累计，盾甲抵挡不计入兵损。'
+    '攻击按明确发起的攻击记录计次，伤害和暴击只计能与目标兵损配对的攻击，'
+    '控制只计明确施加的控制状态。无法确认来源的兵损另列。恢复数值缺字时按余兵差额校验补全，识别可能有误，请以原图为准。'
+)
+_HEADINGS = {'攻击阵容': 'attack', '进攻阵容': 'attack', '防守阵容': 'defense', '防御阵容': 'defense'}
+_PHASES = {'队伍信息', '准备阶段', '被动阶段', '指挥阶段', '普攻阶段', '主动阶段',
+           '追击阶段', '结算阶段', '战斗结束', '战斗开始', '回合结束'}
+_CONTROLS = {'怯战', '失策', '内讧', '难愈', '挑衅', '虚弱', '眩晕', '震慑', '缴械', '沉默', '混乱', '技穷', '嘲讽', '计穷', '禁锢', '恐惧'}
+_ROUND = re.compile(r'^(?:战斗阶段[一—–\-·:]?)?第([0-9零一二三四五六七八九十]{1,3})回合(?:开始)?$')
+_HERO = r'[\u3400-\u9fffA-Za-z·]{1,12}'
+_MEMBER = re.compile(rf'【?({_HERO})】?(\d{{1,3}})级[，,]?兵力:?(\d{{1,7}})(?!\d)')
+_STRIKE = re.compile(rf'^【?({_HERO})】?对【?({_HERO})】?发动(普通|武力|智力|谋略|兵刃)?攻击')
+_CONTROL = re.compile(rf'^【?({_HERO})】?为【?({_HERO})】?施加【({_HERO})】(?:效果)?[。.]?$')
+_CHANGE = re.compile(
+    rf'^【?({_HERO}?)】?(的兵力策反|的兵力招降|受到【[^】]{{1,12}}】伤害,?)?(损失|恢复)兵力:?'
+    r'(\d{1,7})(暴击)?(?:\((\d{1,7})\)|M(?=.*已溃灭)|(?=[。.,]|$))'
+)
+_NUMBER = re.compile(
+    r'(兵力:?(?=[\d\]])|增加|降低|提高|减少|战意值|抵挡了|获得|每层|第|【[^【】\]]{1,12}】(?=[\d\]]{1,3}级)|\()'
+    r'([\d\]]+(?:\.[\d\]]+)?)(?=[%层级回)兵暴。M(,]|$)'
+)
+_NAMES = re.compile(r'【([^【】]{1,12})】')
+_VICTORY = re.compile(r'^(攻击方|进攻方|防守方|防御方|攻方|守方)(?:战斗)?(获胜|胜利|战败|失败|全军覆没)$')
+
+
+def _clean(raw):
+    value = re.sub(r'[\s\ufeff`]', '', unicodedata.normalize('NFKC', raw))
+    value = value.translate(str.maketrans('〖〗[', '【】【'))
+    # An ASCII ] may represent both a closing bracket and a misread 1.
+    value = re.sub(r'(【[^【】\]]{1,16})\]', r'\1】', value)
+    value = _NUMBER.sub(lambda m: m[1] + m[2].replace(']', '1'), value)
+    value = re.sub(r'(?<=\d),(?=\d{3}(?!\d))', '', value)
+    value = value.replace('岖刂鱼】', '【刈鱼】').replace('已溃火', '已溃灭')
+    return re.sub(r'槿(?=【)', '', value)
+
+
+def _round_number(label):
+    match = _ROUND.fullmatch(label)
+    if not match:
+        return 0
+    word = match[1]
+    if word.isdecimal():
+        return int(word)
+    digits = '零一二三四五六七八九'
+    if len(word) == 1 and word in digits:
+        return digits.index(word)
+    a, separator, b = word.partition('十')
+    if separator and a in digits and b in digits and len(a) <= 1 and len(b) <= 1:
+        return (digits.index(a) if a else 1) * 10 + digits.index(b)
+    return 0
+
+
+def _coordinate(number):
+    try:
+        value = float(number)
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    return value if math.isfinite(value) and value >= 0 else 0.0
+
+
+def _prepare(rows):
+    if isinstance(rows, str):
+        rows = rows.splitlines()
+    lines = []
+    for item in rows:
+        row = item if isinstance(item, dict) else {'text': item}
+        raw = str(row.get('text') or '')
+        if not raw.strip():
+            continue
+        lines.append(dict(raw=raw, text=_clean(raw), page=int(_coordinate(row.get('page'))),
+                          x=_coordinate(row.get('x')), y=_coordinate(row.get('y'))))
+    return lines
+
+
+def _identify(lines, warnings):
+    teams = {'attack': [], 'defense': []}
+    anchors = {}
+    current = None
+    for line in lines:
+        text = line['text']
+        label = text.strip('【】:。')
+        if _round_number(label) or label in ('被动阶段', '阵营加成', '战斗开始', '战斗结束'):
+            break
+        if label in _HEADINGS:
+            current = _HEADINGS[label]
+            anchors[current] = line['x']
+            if len(anchors) == 2 and len(set(anchors.values())) == 1 and not any(teams.values()):
+                warnings.append('攻守阵容标题并列且无分栏坐标，无法可靠区分武将所属队伍。')
+                break
+            continue
+        match = _MEMBER.fullmatch(text.rstrip('。.,;'))
+        if not (current and match):
+            continue
+        side = current
+        # The game renders two columns. Sorting by y interleaves their rows.
+        if len(set(anchors.values())) == 2:
+            side = min(anchors, key=lambda key: abs(line['x'] - anchors[key]))
+        name, level, troops = match.groups()
+        if not any(hero['name'] == name for hero in teams[side]):
+            teams[side].append(dict(name=name, level=int(level), troops=int(troops)))
+        line.update(side=side, kind='member', name=name, level=int(level), troops=int(troops))
+    if not all(teams.values()):
+        warnings.append('未能确认完整攻守阵容，统计可能不全。')
+    return teams
+
+
+def _correct_names(text, roster):
+    # Limit OCR substitutions to names independently attested in the two lineups.
+    def correct(match):
+        original = match[1]
+        if original in roster:
+            return match[0]
+        guess = {'刈鱼':'刘备', '禾羽':'关羽', '苤羽':'关羽', '诸葛壳':'诸葛亮'}.get(original)
+        return f'【{guess}】' if guess in roster else match[0]
+    return _NAMES.sub(correct, text)
+
+
+def _repair_change(line, neighbors, roster):
+    """Recover a split OCR entry only if its numbers also match the troop ledger."""
+    text = line['text']
+    if '恢复兵力' not in text and '损失兵力' not in text:
+        return text
+    fused = re.fullmatch(r'【([^】]+)】(的兵力策反)?恢复兵力(\d{0,6})巛([0-9\]]{1,7})\)。?', text)
+    if fused and fused[1] in roster:
+        before = roster[fused[1]]['remaining']
+        after = int(fused[4].replace(']', '1'))
+        if before is not None and after - before == int(fused[3] + '0'):
+            line['inferred'] = True
+            return f'【{fused[1]}】{fused[2] or ""}恢复兵力{after-before}({after})。'
+    # Some OCR rows contain only the tail of a name. Match only a unique balance.
+    short = re.fullmatch(r'[^【】]{0,2}】(恢复|损失)兵力(\d{1,7})(暴击)?\((\d{1,7})\)。?', text)
+    if short:
+        before = int(short[4]) + (1 if short[1] == '损失' else -1) * int(short[2])
+        names = [name for name, hero in roster.items() if hero['remaining'] == before]
+        if len(names) == 1 and int(short[2]) > 0:
+            line['inferred'] = True
+            return '【' + names[0] + '】' + text.split('】',1)[1]
+    for other in neighbors:
+        if (other['page'] != line['page'] or abs(line['y']-other['y']) > 10
+                or other['x'] <= line['x'] or not text.endswith('恢复兵力')):
+            continue
+        suffix = re.fullmatch(r'(\d{1,7})\((\d{1,7})\)。?', other['text'])
+        hero = roster.get(text.split('】')[0].lstrip('【'))
+        if suffix and hero and hero['remaining'] is not None:
+            amount = int(suffix[2]) - hero['remaining']
+            if amount > 0 and str(amount).endswith(suffix[1]):
+                line['inferred'] = True
+                return f'{text}{amount}({suffix[2]})。'
+    return text
+
+
+def _winner(teams, stats, declared, ended):
+    if declared:
+        return next(iter(declared)) if len(declared) == 1 else 'unknown'
+    if not ended or not all(teams.values()):
+        return 'unknown'
+    defeated = {side for side in teams if all(s['defeated'] for s in stats if s['side'] == side)}
+    if len(defeated) == 1:
+        return 'defense' if 'attack' in defeated else 'attack'
+    return 'unknown'
+
+
+def parse_report(rows):
+    """Return JSON-compatible battle details from rows, text lines, or a multiline string.
+
+    Page and coordinates refer to the original image. Round zero includes all
+    pre-battle records and reports with no explicit round markers.
+    """
+    lines = _prepare(rows)
+    warnings = []
+    teams = _identify(lines, warnings)
+    stats = [dict(name=h['name'], side=side, loss=0, heal=0, attacks=0, crits=0,
+                  controls=0, damage=0, defeated=False, remaining=h['troops'])
+             for side, heroes in teams.items() for h in heroes]
+    shared = {h['name'] for h in teams['attack']} & {h['name'] for h in teams['defense']}
+    if shared:
+        warnings.append('双方有同名武将，未将同名记录分配给任一方。')
+    by_name = {s['name']: s for s in stats if s['name'] not in shared}
+    phase = '队伍信息'
+    current_round = 0
+    rounds = set()
+    ended = False
+    declared = set()
+    pending = None
+    unattributed = 0
+    uncertain = 0
+    for index, line in enumerate(lines):
+        line['text'] = _correct_names(line['text'], by_name)
+        text = line['text'] = _repair_change(line, lines[max(0,index-1):index+2], by_name)
+        label = text.strip('【】。:')
+        number = _round_number(label)
+        if number:
+            current_round = number
+            rounds.add(number)
+            phase = '战斗阶段'
+        elif label in _PHASES:
+            phase = label
+            ended |= label == '战斗结束'
+        line.update(round=current_round, phase=phase)
+        outcome = _VICTORY.fullmatch(label)
+        if outcome:
+            attacking = outcome[1] in ('攻击方', '进攻方', '攻方')
+            won = outcome[2] in ('获胜', '胜利')
+            declared.add('attack' if attacking == won else 'defense')
+
+        # A direct loss can follow the matching hit, optionally after shield absorption.
+        # Do not carry an attacker past unrelated events, a second hit, or a new phase.
+        if pending:
+            actor, target = pending
+            if text.startswith(f'【{target}】的盾甲抵挡了') and '兵力损失' in text:
+                continue
+            # A mitigation proc can intervene before the target loses troops.
+            if (re.fullmatch(r'【[^】]+】触发[^【】]{1,12}效果。?', text)
+                    and index+1 < len(lines) and lines[index+1]['text'].startswith(f'【{actor}】获得效果')
+                    and '当次伤害降低' in lines[index+1]['text']):
+                continue
+            if text.startswith(f'【{actor}】获得效果') and '当次伤害降低' in text:
+                continue
+        hit, pending = pending, None
+        attack = _STRIKE.match(text)
+        if attack:
+            actor, target, attack_type = attack.groups()
+            line.update(kind='attack', actor=actor, target=target, attackType=attack_type or '攻击')
+            if actor in by_name:
+                by_name[actor]['attacks'] += 1
+                if target in by_name and by_name[actor]['side'] != by_name[target]['side']:
+                    pending = actor, target
+            continue
+        control = _CONTROL.fullmatch(text)
+        if control and control[3] in _CONTROLS:
+            actor, target, effect = control.groups()
+            line.update(kind='control', actor=actor, target=target, effect=effect)
+            if actor in by_name and target in by_name and by_name[actor]['side'] != by_name[target]['side']:
+                by_name[actor]['controls'] += 1
+            continue
+        change = _CHANGE.match(text)
+        if not change:
+            if '损失兵力' in text or '恢复兵力' in text:
+                uncertain += 1
+            continue
+        name, cause, verb, value, critical, remaining = change.groups()
+        field = 'loss' if verb == '损失' else 'heal'
+        amount = int(value)
+        line.update(kind=field, target=name, amount=amount, critical=bool(critical))
+        if cause:
+            line['cause'] = cause[1:] if cause.startswith('的') else cause[3:cause.index('】')]
+        if remaining is not None:
+            line['remaining'] = int(remaining)
+        if '已溃灭' in text:
+            line['remaining'] = 0
+        hero = by_name.get(name)
+        if hero:
+            hero[field] += amount
+            hero['remaining'] = line.get('remaining')
+            if '已溃灭' in text:
+                hero['remaining'] = 0
+            hero['defeated'] = hero['remaining'] == 0
+        else:
+            uncertain += 1
+        if field == 'loss':
+            if hit and hit[1] == name and not cause and not line.get('inferred'):
+                line['actor'] = hit[0]
+                by_name[hit[0]]['damage'] += amount
+                by_name[hit[0]]['crits'] += int(bool(critical))
+            else:
+                unattributed += amount
+    highest = max(rounds, default=0)
+    if highest != len(rounds):
+        warnings.append('回合标题不连续，请对照截图检查缺失回合。')
+    inferred = sum(bool(line.get('inferred')) for line in lines)
+    if inferred:
+        warnings.append(f'{inferred} 条兵力记录根据余兵差额补全，请核对原图。')
+    if uncertain:
+        warnings.append(f'{uncertain} 条兵力记录未识别完整或武将不明，未计入个人统计。')
+    for side, heroes in teams.items():
+        for hero, stat in zip(heroes, (s for s in stats if s['side'] == side)):
+            if stat['remaining'] is not None and hero['troops'] - stat['loss'] + stat['heal'] != stat['remaining']:
+                warnings.append(f"{hero['name']}的初始兵力减去兵损再加恢复与余兵不符，请复核。")
+    if unattributed:
+        warnings.append(f'有 {unattributed} 点兵损的来源无法确认，未计入任何武将的输出。')
+    return dict(lines=lines, rounds=highest, **teams, stats=stats,
+                winner=_winner(teams, stats, declared, ended), statsNote=_STATS_NOTE,
+                warnings=warnings, unattributedLoss=unattributed)

@@ -26,6 +26,84 @@ module.exports=function checkTreasures(ctx){
  const tested=new Set(),seen=new Set(),missing=[];
  ctx.byHero=heroMap;
  try{
+  for(const side of [0,1]){
+   const lineup=fixture(),guo=lineup[side][0];
+   for(const [i,u] of lineup.flat().entries()){
+    u.stats[3]=500-i*60;u.hp=u.max=50000;u.y=u.side?50:0;
+   }
+   for(const team of lineup)equip(team[1],10003);
+   equip(guo,10002);guo.stats[3]=650;guo.tactics=[12002];
+   guo.skills[1]=free(11003);guo.skills[2]=free(11409);
+   const run=(chance,seed=42,edit=()=>{},details=true)=>{
+    const sides=structuredClone(lineup),actor=sides[side][0];
+    for(const s of actor.skills)s.chance=chance;
+    edit(sides,actor);
+    return ctx.test.battle(sides,seed,'',details);
+   };
+   // 种子 6 首轮抽到伤损；其他种子也可抽到灼烧、中毒或溃逃。
+   const failed=run(0,6),lines=failed.events[1].lines.join('|').split('主动阶段|')[1];
+   assert.match(lines,/郭嘉 触发战法【十胜十败】.*施加【伤损】.*司马懿 触发【麈尾扇】效果.*司马懿 触发【麈尾扇】效果.*自带宝物【游龙珏】因概率影响未发动。.*宝物【孔雀羽扇】因概率影响未发动。.*宝物【碧血佩】因概率影响未发动。/);
+   const caster=failed.all.find(u=>u.id===10002),action=caster.actions.find(a=>a.name==='十胜十败');
+   assert.equal(action.count,8);assert(action.damage>0);assert.equal(action.damage,caster.damage);
+   assert(caster.actions.slice(0,3).every(a=>!a.count));
+   assert.equal(lines.split('触发【麈尾扇】效果').length-1,2);
+   const full=run(100),first=full.events[1].lines.join('|');
+   assert.match(first,/十胜十败.*触发【游龙珏】.*触发【孔雀羽扇】.*智力免伤减少.*触发【碧血佩】/);
+   assert(first.includes('概率 65%')&&first.includes('概率 40%'));
+   assert.equal(first.split('触发【麈尾扇】效果').length-1,2);
+   assert(full.events.some(e=>e.lines.some(l=>l.includes('获得【受伤】'))));
+   assert(full.events.some(e=>e.lines.some(l=>l.includes('已满 3 层'))));
+   const silent=run(100,42,(_,a)=>a.silence=1).events[1].lines.join('');
+   assert.match(silent,/十胜十败.*施加【灼烧】.*失策，游龙珏未能发动/);
+   const mirrored=run(0,6,sides=>{
+    const other=sides[1-side][0];
+    equip(other,10002);other.tactics=[12002];other.skills[0].chance=0;
+   });
+   const mirrorLines=mirrored.events[1].lines;
+   assert.equal(mirrorLines.filter(l=>l.includes('触发战法【十胜十败】')).length,2);
+   for(const prefix of ['我','敌'])assert.equal(mirrorLines.filter(l=>l.startsWith(prefix+'·司马懿 触发【麈尾扇】效果')).length,2);
+   const priority=run(0,6,sides=>{
+    const first=sides[side][2];first.stats[3]=800;
+    first.skills=[null,free(11301)];
+   }).events[1].lines;
+   const poisoned=priority.filter(l=>l.includes('施加【中毒】')).map(l=>l.split(' 为')[1].split('施加')[0]);
+   const chosen=priority[priority.findIndex(l=>l.includes('触发战法【十胜十败】'))+1].split(' 为')[1].split('施加')[0];
+   if(poisoned.length===2)assert(!poisoned.includes(chosen));
+   const noTactic=run(0,42,(_,a)=>a.tactics=[]);
+   assert(!noTactic.events[1].lines.some(l=>l.includes('触发【麈尾扇】效果')));
+   const summary=r=>Array.from(r.all,u=>[u.hp,u.damage,u.heals,u.tacticCount]);
+   assert.deepEqual(summary(full),summary(run(100,42,undefined,false)));
+  }
+  console.log('PASS: 十胜十败先于三槽判定、双方麈尾扇、持续伤害归属与控制联动');
+  // 典韦：玉具剑先取损兵快照，兕虎甲兵再按队内兵力占比决定治疗或援护。
+  for(const side of [0,1]){
+   const duel=(hp,max,allyHP,level=10)=>{
+    const sides=fixture(),u=sides[side][1];
+    for(const v of sides.flat()){v.hp=v.max=12000;v.arm=4;v.opening.morale=100}
+    Object.assign(u,{id:10007,name:'典韦',hp,max,stats:[200,50,180,600],tactics:[13007]});
+    sides[side][0].hp=allyHP;
+    u.skills[2]=free(11019,level);
+    return sides;
+   };
+   const full=duel(9576,9576,12000),round=play(full).events[1].lines.join(' ');
+   assert.match(round,/触发【玉具剑】.*兵力招降增加10\.8%.*武力增伤增加10\.8%.*触发战法【兕虎甲兵】.*自身判断成功.*施加【治疗】.*恢复兵力0（9576）/);
+   assert.match(round,/兵力招降临时效果结束（0%）/);
+   assert.match(round,/武力增伤临时效果结束（0%）/);
+   const hurt=duel(10000,20000,9000),batch=structuredClone(hurt),u=hurt[side][1];
+   const result=play(hurt),first=result.events[1].lines.join(' ');
+   assert.match(first,/兵力招降增加23\.4%.*武力增伤增加23\.4%.*自身判断成功.*恢复兵力405（10405）/);
+   assert.match(first,/兵力招降恢复兵力/);
+   const action=u.actions.find(a=>a.name==='兕虎甲兵');
+   assert(action.heals>=405);assert.equal(action.count,u.tacticCount);
+   assert.equal(u.actions[2].count,result.events.filter(e=>e.lines.some(l=>l.includes('触发【玉具剑】'))).length);
+   const quick=ctx.test.battle(batch,42,ctx.test.state.terrain,false);
+   assert.deepEqual(quick.all.map(v=>[v.hp,v.heals,v.damage]),result.all.map(v=>[v.hp,v.heals,v.damage]));
+   const aid=play(duel(8000,8000,9000,1)).events[1].lines.join(' ');
+   assert.match(aid,/武力增伤增加5\.4%.*自身判断失败.*援护增加30%.*援护临时效果结束（0%）/);
+   const miss=play(duel(9576,9576,12000),1000).events[1].lines.join(' ');
+   assert.match(miss,/玉具剑】触发失败.*兕虎甲兵】/);assert.doesNotMatch(miss,/武力增伤增加/);
+  }
+  console.log('PASS: 玉具剑损兵衰减、招降、兕虎甲兵自疗与援护、双方和批量一致');
   for(const t of [...heroes,...items]){
    const own=!!t.mainSkill,id=t.id,index=own?0:1;
    if(own&&!t.byQuality[0].skillLevels.length){missing.push(id);continue}

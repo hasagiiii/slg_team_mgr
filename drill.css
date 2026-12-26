@@ -7,20 +7,20 @@
 .drillDecks>.duelSide{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px 20px}
 .drillDecks .duelHeader:first-child,.drillDecks .relayTabs,.drillDecks :is(#allyPreview,#foePreview){grid-column:1/-1}
 .drillDecks .duelHeader:not(:first-child){grid-column:1/3;justify-content:flex-start;min-width:0}
-#foeBonuses{grid-column:1/-1;min-width:0;padding:10px 14px;border:1px solid #e1d6c5;border-radius:9px;background:#faf7ef;font-size:14px}
-#foeBonuses summary{cursor:pointer;color:#86412e;font-weight:600}
-#foeBonusSummary{font-weight:400;margin-left:10px;color:#675849;font-variant-numeric:tabular-nums}
-.foeBonusTools,#foeBonusFields label{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+:is(#foeBonuses,.foeBonuses){grid-column:1/-1;min-width:0;padding:10px 14px;border:1px solid #e1d6c5;border-radius:9px;background:#faf7ef;font-size:14px}
+:is(#foeBonuses,.foeBonuses) summary{cursor:pointer;color:#86412e;font-weight:600}
+:is(#foeBonusSummary,.foeBonusSummary){font-weight:400;margin-left:10px;color:#675849;font-variant-numeric:tabular-nums}
+.foeBonusTools,:is(#foeBonusFields,.foeBonusFields) label{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
 .foeBonusTools{margin-top:10px;color:var(--muted);font-size:13px}
 .foeBonusTools span{margin-right:auto}.foeBonusTools button{padding:5px 10px;font-size:13px}
-#foeBonusFields>small{margin-left:10px}
-#foeBonusFields :is(.researchLine,.totemFields){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:7px 0 12px}
-#foeBonusFields label{min-width:0;justify-content:space-between;padding:7px 10px;border-radius:7px;background:var(--paper)}
-#foeBonusFields select{padding-block:4px;font-size:13px;min-width:0}
-#foeBonusFields .statTechBlock label b{margin:0}
-#foeBonusFields .statTechBlock{border:none;margin:0;padding-bottom:0}
-@media(max-width:960px){#foeBonusFields :is(.researchLine,.totemFields){grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:580px){#foeBonuses{padding:9px}#foeBonusSummary,#foeBonusFields>small{display:block;margin:3px 0}.foeBonusTools span{width:100%}#foeBonusFields label{gap:4px;padding:6px;font-size:13px}#foeBonusFields .statTechBlock label b{width:100%}#foeBonusFields select{max-width:100%;padding-inline:5px 18px;background-position:right 5px center}}
+:is(#foeBonusFields,.foeBonusFields)>small{margin-left:10px}
+:is(#foeBonusFields,.foeBonusFields) :is(.researchLine,.totemFields){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:7px 0 12px}
+:is(#foeBonusFields,.foeBonusFields) label{min-width:0;justify-content:space-between;padding:7px 10px;border-radius:7px;background:var(--paper)}
+:is(#foeBonusFields,.foeBonusFields) select{padding-block:4px;font-size:13px;min-width:0}
+:is(#foeBonusFields,.foeBonusFields) .statTechBlock label b{margin:0}
+:is(#foeBonusFields,.foeBonusFields) .statTechBlock{border:none;margin:0;padding-bottom:0}
+@media(max-width:960px){:is(#foeBonusFields,.foeBonusFields) :is(.researchLine,.totemFields){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:580px){:is(#foeBonuses,.foeBonuses){padding:9px}:is(#foeBonusSummary,.foeBonusSummary),:is(#foeBonusFields,.foeBonusFields)>small{display:block;margin:3px 0}.foeBonusTools span{width:100%}:is(#foeBonusFields,.foeBonusFields) label{gap:4px;padding:6px;font-size:13px}:is(#foeBonusFields,.foeBonusFields) .statTechBlock label b{width:100%}:is(#foeBonusFields,.foeBonusFields) select{max-width:100%;padding-inline:5px 18px;background-position:right 5px center}}
 .foeMineTools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;--select-height:36px}
 #drill .foeMineTools>:is(#foeMine,#mirrorAlly){box-sizing:border-box;height:var(--select-height);min-height:0;margin:0;padding-block:0;font-size:14px;line-height:20px;border-radius:6px}
 #drill .foeMineTools select{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis}
@@ -28,7 +28,7 @@
 @media(max-width:440px){.foeMineTools{grid-template-columns:minmax(0,1fr)}}
 .drillDecks .foeTools{display:grid;grid-template-columns:minmax(0,320px) repeat(3,max-content);min-width:0;gap:8px}
 #drill .foeTools>button{width:100%;min-width:0;padding:0 14px;white-space:nowrap}
-#drill .drillDecks .foeTools select{min-width:0;width:100%;text-overflow:ellipsis}
+:is(#drill,#realReports) .drillDecks .foeTools select{min-width:0;width:100%;text-overflow:ellipsis}
 #foeLibrary[open]{display:flex;flex-direction:column;width:min(590px,95vw);max-height:85dvh;overflow:hidden}
 #foeLibrary [hidden]{display:none!important}
 #foeSaveForm{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:16px 16px 0}
@@ -74,9 +74,9 @@
 @media(max-width:680px){.drillDecks .foeTools{grid-template-columns:repeat(3,minmax(0,1fr))}.drillDecks .foeTools select{grid-column:1/-1}#drill .foeTools>button{padding-inline:3px}}
 @media(max-width:600px){#foeSaveForm label,#foeList article>div,#foeSearch{flex-basis:100%}#foeList article{flex-wrap:wrap}#foeTransfers button,#foeList button{flex:1}#drill .foeTools>button{font-size:14px}}
 .drillDecks .relayTabs:empty{display:none}
-#drill .drillDecks .duelHeader select{max-width:100%!important}
-#drill .drillDecks .deck{border:0;box-shadow:none;padding:8px 0 0}
-#drill .away .deckIdentity b{border-color:#984c36}
+:is(#drill,#realReports) .drillDecks .duelHeader select{max-width:100%!important}
+:is(#drill,#realReports) .drillDecks .deck{border:0;box-shadow:none;padding:8px 0 0}
+:is(#drill,#realReports) .away .deckIdentity b{border-color:#984c36}
 #drill .deck .heroLevel input{width:100%;min-width:0;padding:0 3px}
 #drill .deck .tacticCombo input{height:var(--select-height);font-size:13px;padding:0 20px 0 6px}
 .draftStats{font-size:12px;line-height:1.6;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -85,9 +85,9 @@
 .sealRates{font-size:13px;color:#62441e;padding:4px 0;border:0}
 .sealRates label{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:6px 0}
 .sealRates input{width:76px;margin-left:auto}.sealRates small{display:block;line-height:1.5}
-@media(max-width:900px){.drillDecks>.duelSide{grid-template-columns:minmax(0,1fr);gap:6px}.drillDecks .duelHeader:not(:first-child){grid-column:1/-1}#drill .drillDecks .duelHeader select{flex:1;min-width:0}}
-@media(max-width:600px){#drill .drillDecks .deck{grid-template-columns:minmax(0,1fr)}#drill .drillDecks .deck>.soldier{padding:9px}#drill .drillDecks .deck .positionBuff{flex-direction:row;justify-content:space-between}#drill .drillDecks .kitCompact button span{display:block}#drill .drillDecks .deckTop{grid-template-columns:minmax(0,1fr)}#drill .drillDecks .deckTop>*{grid-area:auto;width:100%;justify-self:start}#drill .drillDecks .deckIdentity{flex-direction:row;align-items:center;gap:8px}#drill .drillDecks .deckTop .deckActions{width:auto;position:absolute;right:0;top:0}#drill .drillDecks .deckTop{position:relative}}
-#drill .moraleField{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0;font-size:14px;color:var(--ink)}
+@media(max-width:900px){.drillDecks>.duelSide{grid-template-columns:minmax(0,1fr);gap:6px}.drillDecks .duelHeader:not(:first-child){grid-column:1/-1}:is(#drill,#realReports) .drillDecks .duelHeader select{flex:1;min-width:0}}
+@media(max-width:600px){:is(#drill,#realReports) .drillDecks .deck{grid-template-columns:minmax(0,1fr)}:is(#drill,#realReports) .drillDecks .deck>.soldier{padding:9px}:is(#drill,#realReports) .drillDecks .deck .positionBuff{flex-direction:row;justify-content:space-between}:is(#drill,#realReports) .drillDecks .kitCompact button span{display:block}:is(#drill,#realReports) .drillDecks .deckTop{grid-template-columns:minmax(0,1fr)}:is(#drill,#realReports) .drillDecks .deckTop>*{grid-area:auto;width:100%;justify-self:start}:is(#drill,#realReports) .drillDecks .deckIdentity{flex-direction:row;align-items:center;gap:8px}:is(#drill,#realReports) .drillDecks .deckTop .deckActions{width:auto;position:absolute;right:0;top:0}:is(#drill,#realReports) .drillDecks .deckTop{position:relative}}
+:is(#drill,#realReports) .moraleField{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0;font-size:14px;color:var(--ink)}
 #drillAIBox{width:min(860px,95vw);max-height:90dvh;padding:0;overflow:hidden;background:var(--paper,#faf7ee);border-radius:14px}
 #drillAIBox[open]{display:flex;flex-direction:column}
 #drillAIBox>.top{display:flex;align-items:center;justify-content:space-between;padding:14px 22px;background:#234b43;color:#fff8e6;flex:none}
@@ -112,82 +112,82 @@
 .drillAIAnswer>:first-child{margin-top:0}.drillAIAnswer>:last-child{margin-bottom:0}
 .drillAITools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0}.drillAITools small{color:var(--muted);flex:1 1 280px;line-height:1.6}
 @media(max-width:600px){#drillAIBox>.top,#drillAIStatus,.drillAIAnswer{padding-inline:14px}.drillAIAnswer :is(h1,h2){font-size:17px}.drillAIAnswer :is(th,td){padding:8px}}
-#drill .moraleField input{width:74px;font-variant-numeric:tabular-nums}
-#drill .moraleField small{color:#24614b;background:#e4f1e8;border-radius:5px;padding:2px 6px}
-#drill .moraleField small[data-penalty="25"]{color:#885116;background:#fff0cf}
-#drill .moraleField small[data-penalty="50"]{color:#972e25;background:#fbe6df}
-#drill .combatFormations>div{display:grid;grid-row:span 4;grid-template-rows:subgrid;min-width:0}
-#drill :is(.combatFormations,.bondReport) h5{background:linear-gradient(90deg,#155884,transparent 80%);color:#e0f0ff;padding:2px 9px;font:600 17px/1.6 var(--serif);margin:4px 0 6px}
-#drill :is(.combatFormations,.bondReport) .foe h5{background:linear-gradient(90deg,#8f332b,transparent 80%);color:#ffded1}
-#drill .formationRoster{padding-left:12px}
-#drill .counterReport{padding:6px 0 0 12px;margin-top:5px;border-top:1px solid #e4c48a38;color:#f3efe5}
-#drill .counterReport span{display:block;color:#ffe2a3;margin-left:-.5em;font:600 16px/1.7 var(--serif)}
-@media(max-width:650px){#drill .counterReport{padding-left:0}#drill .counterReport span{font-size:14px}}
-#drill .combatFormations .moraleReport{color:#f3efe5;font-size:14px;line-height:1.6;margin:6px 0 3px;padding-left:12px}
-#drill .moraleReport[data-penalty="25"]{color:#ffe2a3}#drill .moraleReport[data-penalty="50"]{color:#ffb6ac}
-@media(max-width:650px){#drill .formationRoster,#drill .combatFormations .moraleReport{padding-left:0;font-size:12px}#drill :is(.combatFormations,.bondReport) h5{font-size:14px;padding:3px}}
-#drill :is([data-report-tactic],[data-report-bond],[data-report-treasure],[data-report-trait]){display:inline;background:none;color:#ffdf96;font:inherit;line-height:inherit;vertical-align:baseline;cursor:help;border:0;padding:0;text-decoration:none}
-#drill :is([data-report-tactic],[data-report-bond],[data-report-treasure],[data-report-trait]):is(:hover,:focus-visible){color:#fff4d8;background:#ffdc8c20}
+:is(#drill,#realReports) .moraleField input{width:74px;font-variant-numeric:tabular-nums}
+:is(#drill,#realReports) .moraleField small{color:#24614b;background:#e4f1e8;border-radius:5px;padding:2px 6px}
+:is(#drill,#realReports) .moraleField small[data-penalty="25"]{color:#885116;background:#fff0cf}
+:is(#drill,#realReports) .moraleField small[data-penalty="50"]{color:#972e25;background:#fbe6df}
+:is(#drill,#rrCompared) .combatFormations>div{display:grid;grid-row:span 4;grid-template-rows:subgrid;min-width:0}
+:is(#drill,#rrCompared) :is(.combatFormations,.bondReport) h5{background:linear-gradient(90deg,#155884,transparent 80%);color:#e0f0ff;padding:2px 9px;font:600 17px/1.6 var(--serif);margin:4px 0 6px}
+:is(#drill,#rrCompared) :is(.combatFormations,.bondReport) .foe h5{background:linear-gradient(90deg,#8f332b,transparent 80%);color:#ffded1}
+:is(#drill,#rrCompared) .formationRoster{padding-left:12px}
+:is(#drill,#rrCompared) .counterReport{padding:6px 0 0 12px;margin-top:5px;border-top:1px solid #e4c48a38;color:#f3efe5}
+:is(#drill,#rrCompared) .counterReport span{display:block;color:#ffe2a3;margin-left:-.5em;font:600 16px/1.7 var(--serif)}
+@media(max-width:650px){:is(#drill,#rrCompared) .counterReport{padding-left:0}:is(#drill,#rrCompared) .counterReport span{font-size:14px}}
+:is(#drill,#rrCompared) .combatFormations .moraleReport{color:#f3efe5;font-size:14px;line-height:1.6;margin:6px 0 3px;padding-left:12px}
+:is(#drill,#rrCompared) .moraleReport[data-penalty="25"]{color:#ffe2a3}:is(#drill,#rrCompared) .moraleReport[data-penalty="50"]{color:#ffb6ac}
+@media(max-width:650px){:is(#drill,#rrCompared) .formationRoster,:is(#drill,#rrCompared) .combatFormations .moraleReport{padding-left:0;font-size:12px}:is(#drill,#rrCompared) :is(.combatFormations,.bondReport) h5{font-size:14px;padding:3px}}
+:is(#drill,#rrCompared) :is([data-report-tactic],[data-report-bond],[data-report-treasure],[data-report-trait]){display:inline;background:none;color:#ffdf96;font:inherit;line-height:inherit;vertical-align:baseline;cursor:help;border:0;padding:0;text-decoration:none}
+:is(#drill,#rrCompared) :is([data-report-tactic],[data-report-bond],[data-report-treasure],[data-report-trait]):is(:hover,:focus-visible){color:#fff4d8;background:#ffdc8c20}
 #drillTacticTip{position:fixed;z-index:1000;pointer-events:none;box-sizing:border-box;width:min(324px,calc(100vw - 16px));padding:12px 15px;background:#1b1c1ff7;color:#f7f1e5;border:1px solid #a18a5b;border-radius:8px;box-shadow:0 6px 24px #0005;font-size:14px;line-height:1.65;white-space:pre-line;overflow-wrap:anywhere}
 #drillTacticTip strong{display:block;color:#ffdc8c;font-size:16px;margin-bottom:4px}
-#drill [data-report-actor]{cursor:help;text-decoration:none}
-#drill [data-report-actor]:hover{background:#ffffff1c;border-radius:2px}
-#drill [data-report-actor]:focus-visible{outline:1px solid currentColor;outline-offset:2px}
+:is(#drill,#rrCompared) [data-report-actor]{cursor:help;text-decoration:none}
+:is(#drill,#rrCompared) [data-report-actor]:hover{background:#ffffff1c;border-radius:2px}
+:is(#drill,#rrCompared) [data-report-actor]:focus-visible{outline:1px solid currentColor;outline-offset:2px}
 #drillTacticTip.actorTip{width:min(360px,calc(100vw - 16px));color:#c3cbd1;font-size:13px;line-height:1.45;max-height:calc(100dvh - 16px);overflow:auto}
 #drillTacticTip .actorStats{display:grid;grid-template-columns:1fr 1fr;gap:5px 14px;margin-top:9px;padding-top:8px;border-top:1px solid #ffffff30;font-variant-numeric:tabular-nums}
 #drillTacticTip .actorStats span{display:flex;justify-content:space-between;align-items:baseline;gap:4px}
 #drillTacticTip .actorStats b{color:#fff6de;font-size:14px}
 #drillTacticTip .actorStats span:nth-child(7),#drillTacticTip .actorStats span:nth-child(8){border-top:1px solid #ffffff24;padding-top:7px;margin-top:2px}
 @media(max-height:490px) and (min-width:610px){#drillTacticTip.actorTip{width:590px}#drillTacticTip .actorStats{grid-template-columns:repeat(4,1fr)}}
-#drill .combatTimeline{position:relative;background:linear-gradient(100deg,#39424c,#323338 50%,#423839);border-radius:10px;color:#ede9df;padding-right:50px;isolation:isolate;overflow:hidden}
-#drill .combatScroll{height:clamp(450px,69vh,810px);overflow:auto;overscroll-behavior:contain;background:linear-gradient(90deg,transparent calc(50% - 1px),#14171999 50%,transparent calc(50% + 1px));scrollbar-width:thin;scrollbar-color:#a09071 transparent}
-#drill .combatScroll section{padding-bottom:10px}#drill .combatScroll section:last-child{min-height:100%;box-sizing:border-box}
-#drill .combatTimeline .ally{--army:#addcff}#drill .combatTimeline .foe{--army:#ffb5ae}
-#drill .combatHeading,#drill .combatStep{text-align:center;background:#222328;color:#f4d999;padding:10px 6px;margin:0;font:600 18px/1.45 var(--serif)}
-#drill .combatHeading:before,#drill .combatHeading:after{content:'◆';margin:0 14px;color:#8c7e60;font-size:11px}
-#drill .teamBrief h5{display:flex;align-items:center;gap:10px;margin:0;padding:7px 10px;background:#303137;color:#ffe2a3;font:600 16px/1.5 var(--serif)}
-#drill .teamBrief h5:before,#drill .teamBrief h5:after{content:'';flex:1;height:1px;background:#e4c48a47}
-#drill .briefSides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));font-size:15px;line-height:1.85;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-#drill .briefSides>div:is(.ally,.foe){padding:7px 16px 10px;color:#ede9df}
-#drill .briefSides strong{color:var(--army);font-weight:600}
-#drill .briefSides mark{color:#ffda73;background:none}
-#drill .techEffect mark{white-space:nowrap}
-@media(max-width:650px){#drill .techEffect+.techEffect{margin-top:6px}}
-@media(max-width:650px){#drill .briefSides{font-size:13px;line-height:1.6}#drill .briefSides>div:is(.ally,.foe){padding:6px}#drill .briefSides b{display:block}}
-#drill .combatStep{font:14px/1.45 inherit;font-family:inherit;font-size:14px;color:#d7d3c9;background:#333438;padding:5px}
-#drill .combatScroll .duelTable{background:#34363a;overflow:auto}#drill .combatScroll .duelTable :is(td,th){background:transparent;border-color:#ffffff25}#drill .combatScroll .duelTable thead th{color:#ffe2a3}
-#drill .combatScroll .openingStats tbody+tbody{border-top:2px solid #ffffff50}
-#drill .combatScroll .openingStats tbody :is(td,th){padding:5px 8px}
-#drill .combatScroll .openingStats th[scope=row]{font-weight:500;color:#f3e5c8}
-#drill .combatScroll .openingStats tbody td:last-child{white-space:normal;min-width:12em}
-#drill .combatScroll h3,#drill .combatScroll .duelLimit{margin:0;padding:8px 14px;color:#e5dfd1;background:#34363a}
-#drill .combatLine{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));font-size:16px;line-height:1.75;overflow-wrap:anywhere}
-#drill .combatLine>span{grid-column:1;color:#eeeae3;padding:3px 14px 3px 30px;position:relative}#drill .combatLine.foe>span{grid-column:2}
-#drill .combatLine>span:before{content:'◆';font-size:11px;color:#ebcc77;position:absolute;left:12px;top:8px}
-#drill .combatEffect{display:block;position:relative;margin-left:1em;padding-left:1.1em;color:#dddcd7;border-left:1px solid #ebcc774d;font-variant-numeric:tabular-nums}
-#drill .combatEffect:before{content:'';position:absolute;left:0;top:.86em;width:.7em;border-top:1px solid #ebcc7780}
-#drill .combatEffect mark{white-space:nowrap}
-@media(max-width:650px){#drill .combatEffect{margin-left:.4em;padding-left:.75em}#drill .combatEffect:before{width:.45em}}
-#drill :is(.troopReady,.bondReady)>span{padding:3px 10px;color:#d1dadd}
-#drill .troopReady>span{display:flex;align-items:center;flex-wrap:wrap;gap:0 4px}
-#drill :is(.troopReady,.bondReady)>span:before{content:none}
-#drill :is(.troopReady,.bondReady) .readyIcon{width:22px;height:22px;object-fit:contain}
-#drill :is(.bondReady,.traitLine) .readyIcon{display:inline-block;vertical-align:middle;margin-right:4px}
-#drill .traitLine>span{padding-left:10px}
-#drill .traitLine>span:before{content:none}
-#drill .traitLine .readyIcon{width:1.35em;height:1.35em;object-fit:contain}
-#drill :is(.troopReady,.bondReady) b{color:var(--army);font-weight:500}
-#drill .troopReady>span>span{white-space:nowrap}
-@media(max-width:650px){#drill :is(.troopReady,.bondReady) .readyIcon{width:16px;height:16px}#drill .troopReady>span{gap:0 2px}}
-#drill .combatLine mark{color:#ffda73;background:none}#drill .combatScroll .turnOrder{margin:0}#drill .combatScroll .turnOrder summary{background:#38393d;color:#e9e6df;border-radius:0;text-align:left;padding:8px 14px;font-size:16px}#drill .combatScroll .turnOrder summary strong{color:#ffda73}
-#drill .combatRail{position:absolute;right:0;top:0;bottom:0;width:50px;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;background:linear-gradient(to right,transparent 47%,#171819 47% 53%,transparent 53%)}
-#drill .combatRail button{width:28px;height:28px;transform:rotate(45deg);background:#141518;border:1px solid #796f5f;border-radius:3px;color:#fff;padding:0;display:grid;place-items:center}#drill .combatRail button span{transform:rotate(-45deg);font:600 15px var(--serif)}
-#drill .combatRail button:is(:hover,[aria-pressed=true]){background:#fff3d6;color:#382e19;box-shadow:0 0 10px #fff2bd99}
-@media(max-width:650px){#drill .combatTimeline{padding-right:36px}#drill .combatRail{width:36px}#drill .combatRail button{width:23px;height:23px}#drill .combatLine,#drill .combatScroll .turnOrder summary{font-size:13px}#drill .combatLine>span{padding:4px 6px}#drill .combatLine>span:before{display:none}}
-#drill [data-report-panel="2"] :is(.ally,.foe){color:var(--army)}
-#drill [data-report-panel="2"] tr:is(.ally,.foe) :is(th,td,b,small){color:var(--army)}
-#drill .battleReport .orderPanel .ally{--army:#a9dcff}
-#drill .battleReport .orderPanel .foe{--army:#ffb6ac}
+:is(#drill,#rrCompared,#rrLog) .combatTimeline{position:relative;background:linear-gradient(100deg,#39424c,#323338 50%,#423839);border-radius:10px;color:#ede9df;padding-right:50px;isolation:isolate;overflow:hidden}
+:is(#drill,#rrCompared,#rrLog) .combatScroll{height:clamp(450px,69vh,810px);overflow:auto;overscroll-behavior:contain;background:linear-gradient(90deg,transparent calc(50% - 1px),#14171999 50%,transparent calc(50% + 1px));scrollbar-width:thin;scrollbar-color:#a09071 transparent}
+:is(#drill,#rrCompared,#rrLog) .combatScroll section{padding-bottom:10px}:is(#drill,#rrCompared,#rrLog) .combatScroll section:last-child{min-height:100%;box-sizing:border-box}
+:is(#drill,#rrCompared,#rrLog) .combatTimeline .ally{--army:#addcff}:is(#drill,#rrCompared,#rrLog) .combatTimeline .foe{--army:#ffb5ae}
+:is(#drill,#rrCompared,#rrLog) .combatHeading,:is(#drill,#rrCompared,#rrLog) .combatStep{text-align:center;background:#222328;color:#f4d999;padding:10px 6px;margin:0;font:600 18px/1.45 var(--serif)}
+:is(#drill,#rrCompared,#rrLog) .combatHeading:before,:is(#drill,#rrCompared,#rrLog) .combatHeading:after{content:'◆';margin:0 14px;color:#8c7e60;font-size:11px}
+:is(#drill,#rrCompared) .teamBrief h5{display:flex;align-items:center;gap:10px;margin:0;padding:7px 10px;background:#303137;color:#ffe2a3;font:600 16px/1.5 var(--serif)}
+:is(#drill,#rrCompared) .teamBrief h5:before,:is(#drill,#rrCompared) .teamBrief h5:after{content:'';flex:1;height:1px;background:#e4c48a47}
+:is(#drill,#rrCompared) .briefSides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));font-size:15px;line-height:1.85;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+:is(#drill,#rrCompared) .briefSides>div:is(.ally,.foe){padding:7px 16px 10px;color:#ede9df}
+:is(#drill,#rrCompared) .briefSides strong{color:var(--army);font-weight:600}
+:is(#drill,#rrCompared) .briefSides mark{color:#ffda73;background:none}
+:is(#drill,#rrCompared) .techEffect mark{white-space:nowrap}
+@media(max-width:650px){:is(#drill,#rrCompared) .techEffect+.techEffect{margin-top:6px}}
+@media(max-width:650px){:is(#drill,#rrCompared) .briefSides{font-size:13px;line-height:1.6}:is(#drill,#rrCompared) .briefSides>div:is(.ally,.foe){padding:6px}:is(#drill,#rrCompared) .briefSides b{display:block}}
+:is(#drill,#rrCompared,#rrLog) .combatStep{font:14px/1.45 inherit;font-family:inherit;font-size:14px;color:#d7d3c9;background:#333438;padding:5px}
+:is(#drill,#rrCompared,#rrLog) .combatScroll .duelTable{background:#34363a;overflow:auto}:is(#drill,#rrCompared,#rrLog) .combatScroll .duelTable :is(td,th){background:transparent;border-color:#ffffff25}:is(#drill,#rrCompared,#rrLog) .combatScroll .duelTable thead th{color:#ffe2a3}
+:is(#drill,#rrCompared,#rrLog) .combatScroll .openingStats tbody+tbody{border-top:2px solid #ffffff50}
+:is(#drill,#rrCompared,#rrLog) .combatScroll .openingStats tbody :is(td,th){padding:5px 8px}
+:is(#drill,#rrCompared,#rrLog) .combatScroll .openingStats th[scope=row]{font-weight:500;color:#f3e5c8}
+:is(#drill,#rrCompared,#rrLog) .combatScroll .openingStats tbody td:last-child{white-space:normal;min-width:12em}
+:is(#drill,#rrCompared,#rrLog) .combatScroll h3,:is(#drill,#rrCompared,#rrLog) .combatScroll .duelLimit{margin:0;padding:8px 14px;color:#e5dfd1;background:#34363a}
+:is(#drill,#rrCompared,#rrLog) .combatLine{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));font-size:16px;line-height:1.75;overflow-wrap:anywhere}
+:is(#drill,#rrCompared,#rrLog) .combatLine>span{grid-column:1;color:#eeeae3;padding:3px 14px 3px 30px;position:relative}:is(#drill,#rrCompared,#rrLog) .combatLine.foe>span{grid-column:2}
+:is(#drill,#rrCompared,#rrLog) .combatLine>span:before{content:'◆';font-size:11px;color:#ebcc77;position:absolute;left:12px;top:8px}
+:is(#drill,#rrCompared,#rrLog) .combatEffect{display:block;position:relative;margin-left:1em;padding-left:1.1em;color:#dddcd7;border-left:1px solid #ebcc774d;font-variant-numeric:tabular-nums}
+:is(#drill,#rrCompared,#rrLog) .combatEffect:before{content:'';position:absolute;left:0;top:.86em;width:.7em;border-top:1px solid #ebcc7780}
+:is(#drill,#rrCompared,#rrLog) .combatEffect mark{white-space:nowrap}
+@media(max-width:650px){:is(#drill,#rrCompared,#rrLog) .combatEffect{margin-left:.4em;padding-left:.75em}:is(#drill,#rrCompared,#rrLog) .combatEffect:before{width:.45em}}
+:is(#drill,#rrCompared) :is(.troopReady,.bondReady)>span{padding:3px 10px;color:#d1dadd}
+:is(#drill,#rrCompared) .troopReady>span{display:flex;align-items:center;flex-wrap:wrap;gap:0 4px}
+:is(#drill,#rrCompared) :is(.troopReady,.bondReady)>span:before{content:none}
+:is(#drill,#rrCompared) :is(.troopReady,.bondReady) .readyIcon{width:22px;height:22px;object-fit:contain}
+:is(#drill,#rrCompared) :is(.bondReady,.traitLine) .readyIcon{display:inline-block;vertical-align:middle;margin-right:4px}
+:is(#drill,#rrCompared) .traitLine>span{padding-left:10px}
+:is(#drill,#rrCompared) .traitLine>span:before{content:none}
+:is(#drill,#rrCompared) .traitLine .readyIcon{width:1.35em;height:1.35em;object-fit:contain}
+:is(#drill,#rrCompared) :is(.troopReady,.bondReady) b{color:var(--army);font-weight:500}
+:is(#drill,#rrCompared) .troopReady>span>span{white-space:nowrap}
+@media(max-width:650px){:is(#drill,#rrCompared) :is(.troopReady,.bondReady) .readyIcon{width:16px;height:16px}:is(#drill,#rrCompared) .troopReady>span{gap:0 2px}}
+:is(#drill,#rrCompared,#rrLog) .combatLine mark{color:#ffda73;background:none}:is(#drill,#rrCompared,#rrLog) .combatScroll .turnOrder{margin:0}:is(#drill,#rrCompared,#rrLog) .combatScroll .turnOrder summary{background:#38393d;color:#e9e6df;border-radius:0;text-align:left;padding:8px 14px;font-size:16px}:is(#drill,#rrCompared,#rrLog) .combatScroll .turnOrder summary strong{color:#ffda73}
+:is(#drill,#rrCompared,#rrLog) .combatRail{position:absolute;right:0;top:0;bottom:0;width:50px;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;background:linear-gradient(to right,transparent 47%,#171819 47% 53%,transparent 53%)}
+:is(#drill,#rrCompared,#rrLog) .combatRail button{width:28px;height:28px;transform:rotate(45deg);background:#141518;border:1px solid #796f5f;border-radius:3px;color:#fff;padding:0;display:grid;place-items:center}:is(#drill,#rrCompared,#rrLog) .combatRail button span{transform:rotate(-45deg);font:600 15px var(--serif)}
+:is(#drill,#rrCompared,#rrLog) .combatRail button:is(:hover,[aria-pressed=true]){background:#fff3d6;color:#382e19;box-shadow:0 0 10px #fff2bd99}
+@media(max-width:650px){:is(#drill,#rrCompared,#rrLog) .combatTimeline{padding-right:36px}:is(#drill,#rrCompared,#rrLog) .combatRail{width:36px}:is(#drill,#rrCompared,#rrLog) .combatRail button{width:23px;height:23px}:is(#drill,#rrCompared,#rrLog) .combatLine,:is(#drill,#rrCompared,#rrLog) .combatScroll .turnOrder summary{font-size:13px}:is(#drill,#rrCompared,#rrLog) .combatLine>span{padding:4px 6px}:is(#drill,#rrCompared,#rrLog) .combatLine>span:before{display:none}}
+:is(#drill,#rrCompared) [data-report-panel="2"] :is(.ally,.foe){color:var(--army)}
+:is(#drill,#rrCompared) [data-report-panel="2"] tr:is(.ally,.foe) :is(th,td,b,small){color:var(--army)}
+:is(#drill,#rrCompared) .battleReport .orderPanel .ally{--army:#a9dcff}
+:is(#drill,#rrCompared) .battleReport .orderPanel .foe{--army:#ffb6ac}
 .relayBox label{display:inline-flex;gap:7px;align-items:center;flex-wrap:wrap}.relaySettings{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;font-size:14px}.relaySettings select{max-width:100%}.relaySettings input{width:72px}
 .relayHistory{display:grid;gap:14px;margin:14px 0;grid-template-columns:minmax(0,1fr);container:history / inline-size}
 .relayLog{min-width:0;border:1px solid #d8cdb5;border-radius:9px;overflow:hidden;padding:0;box-shadow:0 2px 5px #44311d0d}
@@ -213,6 +213,10 @@
 .relayMeter>span:first-child{background:var(--live)}.relayMeter>span+span{background:var(--hurt)}
 .relayUnits{display:flex;justify-content:center;gap:2%}.relayUnit{width:32%;display:block;min-width:0;text-align:center}
 .relayPortrait{display:block;position:relative;overflow:hidden;border-radius:5px 5px 0 0;aspect-ratio:1.55;isolation:isolate;background:#49443c}
+.resultPortrait{display:inline-grid;position:relative;max-width:100%}
+.portraitStars{position:absolute;z-index:1;right:3px;top:3px;padding:1px 5px;border:1px solid #fff3d54d;border-radius:5px;background:#16130fe0;color:#eee7d9;font:700 13px/1.25 'Microsoft Yahei',sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:0 1px 2px #000;pointer-events:auto}
+.portraitStars.lit{color:#ffda69;border-color:#ffda6980}
+@media(max-width:600px){.portraitStars{font-size:11px;top:2px;right:2px;padding:1px 3px}}
 .relayFace{display:block;width:100%;height:100%;object-fit:cover;object-position:center 55%;font:700 30px var(--serif)}
 .relayPortrait:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#15181147,transparent 35%),linear-gradient(transparent 49%,#18150dcf 95%,#cca133);pointer-events:none}
 .relayPortrait strong,.relayInsignia,.relayCost{position:absolute;z-index:1;text-shadow:0 1px 3px #181000,0 0 5px #191107}
@@ -251,14 +255,14 @@
 .relayTabs small{display:block;color:inherit;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;margin-top:2px}
 .relayTabs .relayRemove{color:#984c36;font-size:13px;margin-left:auto;align-self:center}
 @media(max-width:1100px){.relayTabs .relayRemove{flex-basis:100%;text-align:right;padding:2px 0;background:none;border:none}}
-#drill .turnOrder{margin:8px 0;padding:0;border:0;background:none}
-#drill .turnOrder summary{cursor:pointer;line-height:2;padding:6px 10px;background:#f6f3ea;border-radius:6px;font-size:14px}
-#drill .turnOrder summary strong{color:#885808;text-decoration:underline;text-underline-offset:3px}
+:is(#drill,#rrCompared) .turnOrder{margin:8px 0;padding:0;border:0;background:none}
+:is(#drill,#rrCompared) .turnOrder summary{cursor:pointer;line-height:2;padding:6px 10px;background:#f6f3ea;border-radius:6px;font-size:14px}
+:is(#drill,#rrCompared) .turnOrder summary strong{color:#885808;text-decoration:underline;text-underline-offset:3px}
 .turnOrder b{white-space:nowrap;color:var(--army)}
-#drill .orderPanel{padding:12px 16px;background:#1c282b;color:#fcf8ed;border-radius:8px;max-width:680px;margin:5px 0;line-height:1.6;font-size:14px;font-variant-numeric:tabular-nums}
-#drill .orderPanel h4{color:#ffdf96;font-size:16px}.orderPanel .ally{color:#a9dcff}.orderPanel .foe{color:#ffb6ac}
-#drill .orderPanel ol{padding:0;margin:6px 0;list-style:none}#drill .orderPanel small{display:block;color:#cad5d8;margin:0 0 6px 10px}
-#drill .orderPanel .orderRules{list-style:decimal;padding:9px 0 0 20px;border-top:1px solid #ffffff38}#drill .orderPanel p{color:#c1ced1;font-size:12px}
+:is(#drill,#rrCompared) .orderPanel{padding:12px 16px;background:#1c282b;color:#fcf8ed;border-radius:8px;max-width:680px;margin:5px 0;line-height:1.6;font-size:14px;font-variant-numeric:tabular-nums}
+:is(#drill,#rrCompared) .orderPanel h4{color:#ffdf96;font-size:16px}.orderPanel .ally{color:#a9dcff}.orderPanel .foe{color:#ffb6ac}
+:is(#drill,#rrCompared) .orderPanel ol{padding:0;margin:6px 0;list-style:none}:is(#drill,#rrCompared) .orderPanel small{display:block;color:#cad5d8;margin:0 0 6px 10px}
+:is(#drill,#rrCompared) .orderPanel .orderRules{list-style:decimal;padding:9px 0 0 20px;border-top:1px solid #ffffff38}:is(#drill,#rrCompared) .orderPanel p{color:#c1ced1;font-size:12px}
 .battleReport,.batchReview,.resultSide{min-width:0;font-variant-numeric:tabular-nums}
 .batchReview{padding-top:12px;border-top:1px solid var(--line)}.batchReview select{max-width:100%}
 .reportTabs{display:flex;gap:6px;margin:14px 0}.reportTabs button{min-width:76px}.reportTabs [aria-pressed=true]{color:#fff8e4;background:#245548;border-color:#245548}
@@ -285,16 +289,16 @@
 .resultActionHead,.resultMetric{display:flex;align-items:baseline;justify-content:space-between;gap:4px;padding:0 9px}
 .resultActionHead{color:var(--army);margin-bottom:3px;font-weight:600}
 .resultActionHead>span{color:var(--muted);font-weight:400;font-size:.92em}
-.resultActionHead b,#drill .resultActionHead [data-result-skill]{min-width:0;overflow-wrap:anywhere;white-space:normal}
-#drill .resultActionHead [data-result-skill]{background:none;border:0;box-shadow:none;border-radius:2px;padding:0;min-height:0;height:auto;color:inherit;font:inherit;text-align:left;cursor:help;text-decoration:none}
-#drill .resultActionHead [data-result-skill]:focus-visible{outline:2px solid var(--army);outline-offset:2px}
-#drill .resultActionHead.resultTreasure{color:#b58a00}
+.resultActionHead b,:is(#drill,#rrCompared) .resultActionHead [data-result-skill]{min-width:0;overflow-wrap:anywhere;white-space:normal}
+:is(#drill,#rrCompared) .resultActionHead [data-result-skill]{background:none;border:0;box-shadow:none;border-radius:2px;padding:0;min-height:0;height:auto;color:inherit;font:inherit;text-align:left;cursor:help;text-decoration:none}
+:is(#drill,#rrCompared) .resultActionHead [data-result-skill]:focus-visible{outline:2px solid var(--army);outline-offset:2px}
+:is(#drill,#rrCompared) .resultActionHead.resultTreasure{color:#b58a00}
 .resultActionHead>span,.resultMetric>span:last-child{white-space:nowrap;text-align:right}
 .resultAction .resultMetric>span:first-child,.resultAction.empty{color:var(--muted)}
 .resultAction.empty{display:grid;place-items:center}
 @container (max-width:145px){.resultActionHead,.resultMetric{padding-inline:5px}.resultActionHead{font-size:13px}}
-#drill .statGroup{padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:12px 0}#drill .statGroup summary{background:#253f39;color:#fff2cf;padding:10px 14px;cursor:pointer}
-#drill .statGroup table{min-width:100%;table-layout:auto;text-align:center}#drill .statGroup :is(td,th){white-space:nowrap;text-align:center;padding:8px 12px}#drill .statGroup thead th{background:var(--wash,var(--paper));color:var(--army,inherit)}#drill .statGroup tr>:first-child{position:sticky;left:0;background:var(--paper);text-align:left}#drill .statGroup small{color:var(--muted)}
+:is(#drill,#rrCompared) .statGroup{padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:12px 0}:is(#drill,#rrCompared) .statGroup summary{background:#253f39;color:#fff2cf;padding:10px 14px;cursor:pointer}
+:is(#drill,#rrCompared) .statGroup table{min-width:100%;table-layout:auto;text-align:center}:is(#drill,#rrCompared) .statGroup :is(td,th){white-space:nowrap;text-align:center;padding:8px 12px}:is(#drill,#rrCompared) .statGroup thead th{background:var(--wash,var(--paper));color:var(--army,inherit)}:is(#drill,#rrCompared) .statGroup tr>:first-child{position:sticky;left:0;background:var(--paper);text-align:left}:is(#drill,#rrCompared) .statGroup small{color:var(--muted)}
 @media(max-width:1020px){.battleReport .duelSides{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.reportTabs button{flex:1}.resultLine{grid-auto-columns:minmax(126px,1fr)}.resultAction{font-size:13px}.resultHero .duelFace{width:68px;height:68px}}
 #mine .deckTop [data-compare-team]{background:#245548;border-color:#245548;color:#fff7df;padding:3px 8px;font-size:13px}

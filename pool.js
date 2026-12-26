@@ -790,21 +790,59 @@ function loadPanelScript(src){
 const settingsReady=isAdmin?loadPanelScript('/settings.js'):Promise.resolve();
 const teamsReady=playerName?loadPanelScript('/team-ai.js'):Promise.resolve();
 const drillTab=document.createElement('button');drillTab.id='drillTab';drillTab.textContent='对战演练';drillTab.ariaPressed='false';mineTab.before(drillTab);
-function hideDrill(){drillTab.ariaPressed='false';if($('drill'))$('drill').hidden=true}
-let drillReady;
-async function openDrill(){
+const reportsTab=document.createElement('button');reportsTab.id='reportsTab';reportsTab.textContent='战报采集';reportsTab.ariaPressed='false';drillTab.after(reportsTab);
+const drillRoute=()=>['#drill','#reports','#drill-ai','#drill-history'].includes(location.hash);
+let drillReady,realReady,drillVisit=0,drillMounted=false;
+function hideDrill(){
+ drillVisit++;drillMounted=false;drillTab.ariaPressed=reportsTab.ariaPressed='false';
+ if($('drill'))$('drill').hidden=true;
+ if($('realReports'))$('realReports').hidden=true;
+ window.pauseRealReports?.();
+ if(drillRoute())history.replaceState(null,'',location.pathname+location.search);
+}
+async function openBattlePage(reports){
  if(!permitted())return;
+ const visit=++drillVisit;
  window.hideSettingsPage?.();
  if(editing)originalEdit();
  $('mine').hidden=$('roster').hidden=$('library').hidden=true;
  for(const key of ['heroTab','tacticTab','itemTab','mineTab'])$(key).ariaPressed='false';
- drillTab.ariaPressed='true';
+ drillTab.ariaPressed=String(!reports);reportsTab.ariaPressed=String(reports);
+ history.replaceState(null,'',location.pathname+location.search+(reports?'#reports':'#drill'));
+ if(!reports&&$('realReports')&&!$('realReports').hidden){$('realReports').hidden=true;window.pauseRealReports?.()}
+ if(reports&&$('drill'))$('drill').hidden=true;
+ // Both pages use the simulation engine. Each module loads its own stylesheet.
  drillReady??=loadPanelScript('/drill.js');await drillReady;
- if(drillTab.ariaPressed!=='true')return;
+ if(visit!==drillVisit)return;
  if(!window.showDrill){drillReady=null;goLibrary('hero');notice('演练模块读取失败，请刷新重试。',true);return}
- window.showDrill();window.scrollTo(0,0);
+ window.scrollTo(0,0);
+ if(reports){
+  realReady??=loadPanelScript('/real-reports.js');await realReady;
+  if(visit!==drillVisit)return;
+  if(!window.showRealReports||!$('realReports')){realReady=null;notice('战报采集模块读取失败，请刷新重试。',true);return openDrill()}
+  if($('realReports').hidden)await window.showRealReports();
+ }else if(drillMounted){
+  // Calling showDrill again would clear the result and exit comparison mode.
+  $('drill').hidden=false;
+ }else{
+  window.showDrill();drillMounted=true;
+ }
 }
-drillTab.onclick=openDrill;
+function openDrill(){return openBattlePage(false)}
+function openReal(){return openBattlePage(true)}
+drillTab.onclick=openDrill;reportsTab.onclick=openReal;
+async function openBattleLink(){
+ if(location.hash==='#reports')return openReal();
+ if(location.hash==='#drill')return openDrill();
+ // Bookmarks for the former drill subpages now open the original dialogs.
+ if(!permitted())return;
+ const button=location.hash==='#drill-ai'?'teamAI':'myPlans';
+ openMine('heroes');
+ const visit=drillVisit;await teamsReady;
+ if(visit!==drillVisit)return;
+ if($(button))return $(button).onclick();
+ notice('配将模块加载失败，请刷新重试。',true);
+}
 $('mine').addEventListener('click',async e=>{
  const button=e.target.closest('[data-compare-team]');
  if(!button||button.disabled)return;
@@ -908,10 +946,10 @@ function marquee(root,selector,kind){
 }
 const kitKinds={weapon:'战具',mount:'坐骑'},kitGrades=['','','蓝','紫','橙','红'];
 const kitStats=['武力','智力','统率','先攻','攻城'];
-function kitRow(id,compact=false,pool=poolState){
+function kitRow(id,compact=false,pool=poolState,allowScan=true){
  const label=esc(`${byHero.get(+id).name} · 从图片导入战具和坐骑`);
  // Lucide image-up, ISC license in kit-scan.css.
- const scan=compact?`<button type="button" data-scan-kit="${id}" aria-label="${label}" title="${label}"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10l-3.1-3.1a2 2 0 0 0-2.814.014L6 21"/><path d="m14 19.5 3-3 3 3"/><path d="M17 22v-5.5"/><circle cx="9" cy="9" r="2"/></svg></button>`:'';
+ const scan=compact&&allowScan?`<button type="button" data-scan-kit="${id}" aria-label="${label}" title="${label}"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10l-3.1-3.1a2 2 0 0 0-2.814.014L6 21"/><path d="m14 19.5 3-3 3 3"/><path d="M17 22v-5.5"/><circle cx="9" cy="9" r="2"/></svg></button>`:'';
  return `<div class="kitRow${compact?' kitCompact':''}">${Object.entries(kitKinds).map(([kind,title])=>{
   const worn=pool.heroKit?.[id]?.[kind],item=heroGear.items[worn?.id];
   const summary=worn?Object.entries(worn.stats).map(([k,v])=>`${esc(k)} +${(v/100).toFixed(2)}`).join(' · '):'';
@@ -1682,25 +1720,32 @@ function changeHeroStar(button,draft=null){
  else if(saveChanges('training',{[id]:next})&&focused)writeQueue.then(restoreFocus);
 }
 function teamDeck(t,i,draft=null){
+  // Report snapshots allow calibration, but never recruitment or personal training.
+  const snapshot=draft?.snapshot;
   const pool=t.config||(draft?{...poolState,prefix:'ally'}:poolState);
   const players=t.members.filter(Boolean),cost=players.reduce((sum,id)=>sum+trainedQuality(byHero.get(id),training(byHero.get(id),pool)).cost,0),s=positionState(t);
   const slots=positions(t).map((id,j)=>{
    const attrs=`data-team="${i}" data-slot="${j}"${draft?` data-duel-slot="${j}"`:''}`;
+   if(!id&&snapshot)return `<div class="slot" ${attrs}>未识别武将${buffLine(s,j,null)}</div>`;
    if(!id)return `<button class="slot" ${attrs} data-join="${i}">＋ 选择武将${buffLine(s,j,null)}</button>`;
     const h=byHero.get(id);
     const tacit=Number((t.config?pool.familiarity:pool.tacit?.[i])?.[id])||0;
     const build=training(h,pool),left=budget(h,build,peakLevel(pool))-spent(build);
-    const points=left>0?`<button type="button" class="pendingPoints" data-train-points="${id}" title="点击分配剩余的 ${left} 点属性">待加点 ${left}</button>`:'';
+    const tactics=snapshot?pool.tacticSlots[id].map((key,k)=>{
+     const skill=byTactic.get(key);
+     return `<label title="${esc(skill?.effect)}"><span>战法 ${k+1}</span><b>${esc(skill?.name||'未确认')}</b></label>`;
+    }).join(''):tacticFields(h,true,pool);
+    const points=!snapshot&&left>0?`<button type="button" class="pendingPoints" data-train-points="${id}" title="点击分配剩余的 ${left} 点属性">待加点 ${left}</button>`:'';
     return `<div class="soldier" ${attrs}>
      <div class="deckHeroHead">
       <button type="button" data-view-hero="${id}" title="拖动换位，点击培养">${img(h.face,h.name,'soldierPic')}<strong class="deckHeroName">${esc(h.name)}</strong><small>${t.level} 级</small><small class="heroTacit">默契 ${tacit}%</small></button>
       <div class="heroProgress">${heroStarField(h,build)}${points}</div>
      </div>
-     <button data-leave="${id}" aria-label="${h.name}离队" title="离队">×</button>${deckInnate(h,innateLevelField(h,pool),true,pool)}${gearSlots(id,true,false,pool)}${kitRow(id,true,pool)}<div class="deckTactics">${tacticFields(h,true,pool)}</div>${buffLine(s,j,h)}${draft?draft.footer(j):''}</div>`;
+     ${snapshot?'':`<button data-leave="${id}" aria-label="${h.name}离队" title="离队">×</button>`}${deckInnate(h,innateLevelField(h,pool),true,pool)}${gearSlots(id,true,false,pool)}${kitRow(id,true,pool,!snapshot)}<div class="deckTactics">${tactics}</div>${buffLine(s,j,h)}${draft?draft.footer(j):''}</div>`;
   }).join('');
   return `<section class="deck"><div class="deckTop">
    <div class="deckIdentity"><b>${draft?.title||'第 '+(i+1)+' 队'}</b><small>${players.length}/3 · ${cost} 御</small></div>
-   <div class="deckLevel">等级${levelField(true,t.level,'第'+(i+1)+'队',String(i),draft?.levelId)}</div>${armyControls(t,i,s)}
+   <div class="deckLevel">等级${snapshot?t.level:levelField(true,t.level,'第'+(i+1)+'队',String(i),draft?.levelId)}</div>${armyControls(t,i,s)}
    <div class="deckActions">${draft?draft.actions:`<button type="button" data-compare-team="${i}" class="editEyes" ${players.length?'':'disabled title="请先上阵武将"'}>单队对比</button>
    <button type="button" data-consult-team="${i}" class="editEyes" aria-label="第 ${i+1} 队 AI 咨询" aria-controls="consultPanel" ${players.length?'':'disabled title="请先上阵武将"'}>AI 咨询</button>`}</div>
   </div>${slots}<div class="deckBonuses"><h4>队伍加成</h4>${badgePanel(t,i)}${armySummary(t,s)}</div></section>`;
@@ -2216,7 +2261,7 @@ if(!playerName&&location.hash.startsWith('#import='))permitted();
 // Keep one navigation snapshot per browser tab. Never serialize a form or a dialog's HTML.
 const viewKey='dianjiang.reload.v1';
 function rememberView(){
- const page=$('systemSettings')?.ariaPressed==='true'?'settings':drillTab.ariaPressed==='true'?'drill':$('mine').hidden?tab:'mine';
+ const page=$('systemSettings')?.ariaPressed==='true'?'settings':reportsTab.ariaPressed==='true'?'reports':drillTab.ariaPressed==='true'?'drill':$('mine').hidden?tab:'mine';
  const fields=page==='mine'?['poolQuery']:page==='hero'?['query',...filters]:['tacticName','tacticType'];
   const state={page,kind:poolKind,account:playerName,arm,y:scrollY,fields:Object.fromEntries(fields.map(id=>[id,$(id).value]))};
   if(page==='drill')state.comparing=!!window.drillComparing?.();
@@ -2243,6 +2288,7 @@ function restoreFields(fields){
 }
 async function restoreView(){
  let state;
+ const linked=drillRoute();
  if(location.hash==='#settings'){
   if(!playerName){permitted();return}
   if(!isAdmin){notice('仅管理员可查看系统设置。',true);return}
@@ -2252,12 +2298,14 @@ async function restoreView(){
  }
  try{
   const raw=sessionStorage.getItem(viewKey);sessionStorage.removeItem(viewKey);
-  if(playerName&&sessionStorage.getItem('showMine')){sessionStorage.removeItem('showMine');openMine('heroes');return}
-  if(!raw||performance.getEntriesByType('navigation')[0]?.type!=='reload')return;
-  state=JSON.parse(raw);
- }catch{return}
+  if(linked)sessionStorage.removeItem('showMine');
+  else if(playerName&&sessionStorage.getItem('showMine')){sessionStorage.removeItem('showMine');openMine('heroes');return}
+  if(raw&&performance.getEntriesByType('navigation')[0]?.type==='reload')state=JSON.parse(raw);
+ }catch{}
+ if(linked&&(!playerName||state?.account!==playerName||'#'+state.page!==location.hash))return openBattleLink();
  if(!state||state.account!==playerName||$('authBox').open)return;
- if(state.page==='drill'&&playerName){await openDrill();if(state.comparing)window.resumeComparison?.()}
+ if(state.page==='drill'&&playerName){await openDrill();if(drillTab.ariaPressed!=='true')return;if(state.comparing)window.resumeComparison?.()}
+ else if(state.page==='reports'&&playerName){await openReal();if(reportsTab.ariaPressed!=='true')return}
  else if(state.page==='mine'&&playerName){
   openMine(['items','mount','weapon'].includes(state.kind)?state.kind:'heroes');restoreFields(state.fields);
   const shown=new Set(visibleEntries().map(t=>t.id));
@@ -2302,7 +2350,9 @@ async function restoreView(){
 }
 window.addEventListener('pagehide',rememberView);
 window.addEventListener('hashchange',()=>{
- if(location.hash==='#settings')restoreView();
- else if($('systemSettings')?.ariaPressed==='true')goLibrary('hero');
+ for(const id of ['teamWindow','planWindow'])if($(id)?.open)$(id).close();
+ if(drillRoute())openBattleLink();
+ else if(location.hash==='#settings')restoreView();
+ else if(drillTab.ariaPressed==='true'||reportsTab.ariaPressed==='true'||$('systemSettings')?.ariaPressed==='true')goLibrary('hero');
 });
 restoreView().catch(()=>notice('部分页面状态未能恢复，请重新选择。',true));

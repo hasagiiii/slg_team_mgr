@@ -288,6 +288,12 @@ def read_response(reply,emit):
                             if part.get('type')=='summary_text' and part.get('text'):emit('summary',part['text'])
             if result.get('output_text') or any(i.get('type')=='message' and i.get('content') for i in result.get('output') or []):return result
             complete=True;break
+        # Some Responses gateways send only completed public summary parts.
+        if kind=='response.reasoning_summary_part.done':
+            part=packet.get('part') or {}
+            if part.get('type')!='summary_text':continue
+            kind='response.reasoning_summary_text.done'
+            packet={**packet,'text':part.get('text')}
         if kind in ('response.output_text.delta','response.output_text.done','response.reasoning_summary_text.delta','response.reasoning_summary_text.done'):
             summary=kind.startswith('response.reasoning_summary_text.')
             seen=summaries if summary else parts_seen

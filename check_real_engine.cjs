@@ -1,0 +1,106 @@
+'use strict';
+const assert=require('node:assert/strict');
+const ctx=require('./check_drill_batch.cjs');
+const {window:w,test}=ctx;
+const lineups=[0,1].map(side=>({shape:15503,troop:1000,morale:100-side,isMine:side===1,
+ research:{'65092':3,'1':5},heroes:[10101,10102,10103].map((id,j)=>({id,level:40,troops:8000+100*side+j,
+ stars:side?[5,2,null][j]:[0,1,4][j],points:[5,0,0,0],innateLevel:1,items:[],tactics:[],heroKit:{}}))}));
+const defaults=Object.fromEntries(w.realRuleDefs.map(d=>[d.key,d.value]));
+const json=x=>JSON.parse(JSON.stringify(x));
+const take=()=>json([ctx.poolState,test.state,lineups]);
+async function check(){
+ const before=take();
+ assert.match(require('node:fs').readFileSync('pool.js','utf8'),/reportsTab\.textContent='战报采集'.*drillTab\.after\(reportsTab\)/);
+ const regular=w.simulateRealReport(lineups,31);
+ assert.deepEqual(regular,w.simulateRealReport(lineups,31,defaults));
+ assert.equal(regular.roundData.length,regular.rounds);
+ assert.equal(regular.roundData[0].order.length,6);
+ const displayed=w.simulateRealReport(lineups,31,defaults,[{name:regular.units[0].name,side:'attack',remaining:1234}]);
+ const {reportHtml,flow,...sameRun}=displayed;
+ assert(flow.length>6&&flow[0].kind==='member'&&flow.at(-1).round<=regular.rounds);
+ assert(flow.every(e=>!('text' in e)));
+ assert(flow.some(e=>e.phase==='普攻阶段'&&e.kind==='attack'));
+ const ledger=new Map();
+ for(const e of flow){
+  if(e.kind==='member')ledger.set(e.side+e.name,e.troops);
+  if(!['loss','heal'].includes(e.kind))continue;
+  const key=e.targetSide+e.target;
+  ledger.set(key,ledger.get(key)+(e.kind==='heal'?1:-1)*e.amount);
+  assert.equal(ledger.get(key),e.remaining);
+ }
+ for(const u of regular.roundData.at(-1).units)assert.equal(ledger.get(u.side+u.name),u.hp);
+ assert.match(reportHtml,/流水对比/);
+ assert.deepEqual(json(sameRun),json(regular));
+ assert.equal((reportHtml.match(/class="resultCard /g)||[]).length,6);
+ const stars=Array.from(reportHtml.matchAll(/class="portraitStars[^"]*"[^>]*>([^<]+)</g),m=>m[1]);
+ assert.deepEqual(stars,['☆ 0','★ 1','★ 4','★ 5','★ 2','☆ ?']);
+ assert.equal((reportHtml.match(/采集余兵 1234/g)||[]).length,1);
+ assert.match(reportHtml,/防守方（我方）/);
+ assert.match(reportHtml,/统计总览/);
+ assert.match(reportHtml,/data-phase-jump="end"/);
+ assert.match(reportHtml,/采集差异/);
+ assert.doesNotMatch(reportHtml,/data-drill-ai|undefined|NaN/);
+ const hp=regular.units.map(u=>u.max);
+ for(const r of regular.roundData){
+  assert.equal(r.units.length,6);
+  r.units.forEach((u,j)=>{
+   assert.equal(u.side,j<3?'attack':'defense');
+   assert.equal(u.hp,hp[j]-u.loss+u.heal);
+   hp[j]=u.hp;
+  });
+  for(let side=0;side<2;side++)assert.equal(r.left[side],hp.slice(side*3,side*3+3).reduce((a,b)=>a+b,0));
+ }
+ assert.deepEqual(hp,regular.units.map(u=>u.hp));
+ assert.notDeepEqual(regular.roundData,w.simulateRealReport(lineups,31,{basicRate:10}).roundData);
+ const rules={...defaults,basicRate:10},batch=()=>w.reportDeckUI.runRealBatch(lineups,31,rules,()=>true);
+ const series=await batch();
+ assert.equal(series.rows.length,100);
+ assert.deepEqual(series.rows.map(row=>row.seed),test.batchSeeds(31));
+ assert.deepEqual(await batch(),series);
+ assert.match(series.html,/防守方（我方）胜率/);
+ assert.match(series.html,/最低兵损/);
+ for(const row of series.rows){
+  const single=w.simulateRealReport(lineups,row.seed,rules);
+  assert.equal(row.outcome,single.outcome);
+  assert.deepEqual(json(row.loss),lineups.map((side,i)=>side.heroes.reduce((sum,h)=>sum+h.troops,0)-single.roundData.at(-1).left[i]));
+ }
+ for(const i of [0,1])assert(series.html.includes((series.rows.reduce((n,row)=>n+row.loss[i],0)/100).toFixed(2)));
+ await assert.rejects(w.reportDeckUI.runRealBatch(lineups,0,rules,()=>true),/种子/);
+ const clock=ctx.performance;let now=0;
+ try{
+  ctx.performance={now:()=>now+=7};
+  assert.equal(await w.reportDeckUI.runRealBatch(lineups,31,rules,()=>false),null);
+ }finally{ctx.performance=clock}
+ assert.deepEqual(take(),before);
+ console.log('PASS: 100 real-report seeds, repeatable calibrated outcomes, both loss ledgers, cancellation and isolation');
+ const usual=()=>test.battle(test.regularSides(),31).events.at(-1).hp;
+ const basic=usual();w.applyRealRules({base:250,healing:5000});
+ assert.equal(w.getRealRules().healing,200);
+ assert.notDeepEqual(usual(),basic);
+ assert.deepEqual(w.simulateRealReport(lineups,31),regular);
+ w.applyRealRules({});assert.deepEqual(usual(),basic);
+ assert.deepEqual(take(),before);
+ const sends=[];const real=ctx.fetch;
+ ctx.fetch=(url,opts)=>{sends.push(JSON.parse(opts.body));return real(url,opts)};
+ const copy=structuredClone(lineups);
+ ctx.byItem.set(11001,{id:11001,name:'模拟宝物'});
+ Object.assign(copy[0].heroes[0],{items:[11001],itemLevels:{11001:8},tactics:[14023],heroKit:{weapon:{id:1,stats:{},skills:[null,null]}}});
+ const name='攻守对照'.repeat(12);
+ const first=await w.saveRealTeams(copy,name),second=await w.saveRealTeams(copy,name);
+ assert(first[0].endsWith('敌方攻')&&first[1].endsWith('我方守'));
+ assert(second[0].endsWith('敌方攻 (2)')&&second[1].endsWith('我方守 (2)'));
+ assert([...first,...second].every(n=>n.length<=40));
+ const writes=sends.filter(r=>r.action==='merge');assert.equal(writes.length,2);
+ for(const call of writes){
+  assert.equal(call.savedFoes.length,2);assert.deepEqual(call.overwrite,[]);
+  const [att,def]=call.savedFoes,c=att.enemy.config;
+  assert.deepEqual(att.hp,[8000,8001,8002]);assert.equal(def.morale,99);
+  assert.deepEqual(c.equipment[10101],[11001,null]);assert.equal(c.items[11001],8);
+  assert.deepEqual(c.tacticSlots[10101],[14023,null,null]);
+  assert.deepEqual(c.research,copy[0].research);assert.deepEqual(c.training[10101].points,[5,0,0,0]);
+  assert.equal(c.customKits[c.kitKeys[10101].weapon].id,1);
+ }
+ assert.deepEqual(take(),before);
+ console.log('PASS: independent calibration, mirrored round ledger, opt-in local defaults and atomic non-overwriting pair saves');
+}
+check().catch(err=>{console.error(err);process.exitCode=1});

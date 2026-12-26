@@ -231,6 +231,7 @@
   }finally{reader.releaseLock()}
   if(!result)throw Error('响应提前结束，未收到完整结果。');return result;
  }
+ window.consumeAIResponse=consume;
  $('teamRequest').onsubmit=async e=>{
   e.preventDefault();if(waiting||!check())return;
   waiting=true;go.disabled=true;msg.textContent='正在为你的武将池配队…';
