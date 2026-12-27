@@ -62,6 +62,7 @@
 #foeOverwriteName{color:#923b2a}
 #foeOverwrite form{display:flex;justify-content:flex-end;gap:10px;padding:0 16px 16px}
 #foeTransfers{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 16px 12px}
+#foeTransfers button{font-size:14px;white-space:nowrap;padding:6px 9px}
 #foeSearch{flex:1;min-width:140px;font-size:14px}
 #foeList{padding:0 16px 16px;overflow:auto;overscroll-behavior:contain}
 #foeList article{display:flex;gap:8px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
@@ -69,10 +70,26 @@
 #foeList article span,#foeList article small{display:block;font-size:13px}
 #foeList button{font-size:14px;padding:6px 10px}
 #foeList [data-delete-foe]{color:#923b2a}
+#tempLibrary{width:min(870px,96vw);max-height:90dvh;color:#234b3e}
+#tempLibrary[open]{display:grid;grid-template-rows:auto auto auto minmax(0,1fr)}
+#tempLibrary .tempBar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+#tempLibrary>.tempBar{margin:14px 16px 0}#tempSearch{flex:1;min-width:100px}
+#tempHint{margin:8px 16px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+#tempList{padding:0 16px 16px;overflow:auto;overscroll-behavior:contain}
+#tempList article{padding:14px;border:1px solid var(--line);border-radius:12px;margin-top:10px;background:var(--paper);overflow-wrap:anywhere}
+#tempList strong{font:700 18px var(--serif)}#tempList small{display:block;color:var(--muted);font-size:13px}
+#tempList details{padding:10px 0;margin:8px 0;border-block:1px solid var(--line);font-size:14px}
+#tempList summary{cursor:pointer;font-weight:600}#tempList details>label{display:flex;align-items:center;gap:8px;margin:10px 0}#tempList input{max-width:100%}
+#tempList [data-temp=delete]{margin-left:auto;color:#983e28}
+.tempRoster{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.tempRoster>div{display:flex;align-items:center;gap:9px}.tempRoster b{font-size:15px}
+#foeList article,.foeMineTools{flex-wrap:wrap}
+@media(max-width:650px){.tempRoster{grid-template-columns:1fr}.tempRoster .foeChoiceFace{width:36px;height:36px}#tempList{padding-inline:8px}#tempList article{padding:10px}#tempList button{padding:6px 8px;font-size:13px}#tempList .foeBonusFields :is(.researchLine,.totemFields){grid-template-columns:repeat(2,minmax(0,1fr))}}
 #foeLibrary .top button,#wearDialog .top button,#joinBox .top button{flex:none;white-space:nowrap}
 @media(max-width:480px){#wearTitle,#foeLibraryTitle{font-size:17px;line-height:1.4;text-wrap:balance}}
 @media(max-width:680px){.drillDecks .foeTools{grid-template-columns:repeat(3,minmax(0,1fr))}.drillDecks .foeTools select{grid-column:1/-1}#drill .foeTools>button{padding-inline:3px}}
 @media(max-width:600px){#foeSaveForm label,#foeList article>div,#foeSearch{flex-basis:100%}#foeList article{flex-wrap:wrap}#foeTransfers button,#foeList button{flex:1}#drill .foeTools>button{font-size:14px}}
+@media(max-width:480px){#foeTransfers button{flex-basis:40%;padding:5px}#foeList article button{padding-inline:4px;white-space:nowrap}}
 .drillDecks .relayTabs:empty{display:none}
 :is(#drill,#realReports) .drillDecks .duelHeader select{max-width:100%!important}
 :is(#drill,#realReports) .drillDecks .deck{border:0;box-shadow:none;padding:8px 0 0}

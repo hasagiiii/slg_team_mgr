@@ -11,9 +11,14 @@ from mail_config import Problem
 class Fixture:
     def __init__(self):
         self.rows = {17: [], 18: []}
+        self.temporary = {17: [], 18: []}
 
     def execute(self, sql, args=None):
-        if sql.startswith('SELECT saved_foes FROM players WHERE id=%s'):
+        if sql.startswith('SELECT temporary_teams FROM players WHERE id=%s'):
+            self.result = (deepcopy(self.temporary[args[0]]),)
+        elif sql == 'UPDATE players SET temporary_teams=%s WHERE id=%s':
+            self.temporary[args[1]] = deepcopy(args[0].obj)
+        elif sql.startswith('SELECT saved_foes FROM players WHERE id=%s'):
             self.result = (deepcopy(self.rows[args[0]]),)
         elif sql == 'UPDATE players SET saved_foes=%s WHERE id=%s':
             self.rows[args[1]] = deepcopy(args[0].obj)
@@ -51,6 +56,27 @@ class Foes(unittest.TestCase):
         with patch.object(catalog_launch, 'current', side_effect=[False, True]), patch('builtins.print') as log:
             self.assertEqual(catalog_launch.launch('verify'), 0)
             log.assert_called_once_with('Verified current catalog:', catalog_launch.URLS[1])
+
+    def test_temporary_copies_and_account_isolation(self):
+        def temp(action,uid=17,**args):
+            return app.manage_foes(self.db,uid,deepcopy(dict(library='temporary',action=action,**args)))['temporaryTeams']
+        kit={'id':32001,'stats':{'智力':250},'skills':[320014,None]}
+        self.team['enemy']['config'].update(heroKit={'10101':{'weapon':kit}},research={'65092':4,'totem蜀':3})
+        self.act('merge',savedFoes=[self.team])
+        first,=temp('add',teams=[self.team]);second,first=temp('add',teams=[self.team])
+        self.assertEqual(second['name'],'甲队 (2)')
+        self.assertEqual(temp('list',18),[])
+        second['enemy']['config']['research']={'65092':10,'totem蜀':1}
+        second['name']='换装试验'
+        temp('update',name='甲队 (2)',team=second)
+        other,original=temp('list')
+        self.assertEqual(other['enemy']['config']['research'],{'65092':10,'totem蜀':1})
+        self.assertEqual(original['enemy']['config']['research'],{'65092':4,'totem蜀':3})
+        self.assertEqual(original['enemy']['config']['heroKit'],other['enemy']['config']['heroKit'])
+        self.assertEqual(self.act('list'),[first])
+        other['enemy']['config']['research']['65092']=11
+        with self.assertRaises(Problem):temp('update',name=other['name'],team=other)
+        self.assertEqual(temp('delete',name=other['name']),[first])
 
     def test_merge_and_migration(self):
         self.act('merge', savedFoes=[self.team])

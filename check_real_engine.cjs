@@ -15,9 +15,41 @@ async function check(){
  assert.deepEqual(regular,w.simulateRealReport(lineups,31,defaults));
  assert.equal(regular.roundData.length,regular.rounds);
  assert.equal(regular.roundData[0].order.length,6);
- const displayed=w.simulateRealReport(lineups,31,defaults,[{name:regular.units[0].name,side:'attack',remaining:1234}]);
+ const displayed=w.simulateRealReport(lineups,31,defaults,[{name:regular.units[0].name,side:'attack',remaining:1234,netLoss:6766,loss:6766,heal:0},
+  {name:regular.units[3].name,side:'defense',remaining:regular.units[3].hp+15,netLoss:6675,loss:7000,heal:325}]);
  const {reportHtml,flow,flowViews,...sameRun}=displayed;
  assert.equal(flowViews.length,flow.length);
+ const bondStage=flow.findIndex(e=>e.kind==='stage'&&e.target==='将缘加成');
+ assert(bondStage>flow.findIndex(e=>e.target==='建筑加成')&&bondStage<flow.findIndex(e=>e.target==='被动阶段'));
+ assert.equal(flowViews[bondStage].html,'【将缘加成】');
+ const effects=flow.filter(e=>e.scope==='将缘加成');
+ assert.deepEqual(Array.from(effects,e=>e.targetSide),['attack','defense']);
+ for(const effect of effects){
+  assert.equal(effect.value,true);
+  assert.equal(flowViews[flow.indexOf(effect)].html.replace(/<[^>]+>/g,''),`【${effect.stat}】将缘效果生效。`);
+ }
+ function checkCounters(run,expected,relation){
+  const i=run.flow.findIndex(e=>e.kind==='stage'&&e.target==='兵种克制');
+  assert.equal(run.flow[i-1].stat,'战意');assert.equal(run.flow[i+3].target,'阵营加成');
+  assert.equal(run.flowViews[i].html,'【兵种克制】');
+  assert.deepEqual(Array.from(run.reportHtml.matchAll(/【兵种克制】<\/span>([^<]+)/g),m=>m[1]),expected);
+  for(const [side,value] of expected.entries()){
+   const event=run.flow[i+1+side],view=run.flowViews[i+1+side];
+   assert.equal(event.targetSide,side?'defense':'attack');assert.equal(event.stat,'兵种克制');
+   assert.deepEqual(json(event.counter),relation);
+   assert.equal(event.value,value);assert.equal(view.html,value);assert.equal(view.side,side);
+  }
+ }
+ checkCounters(displayed,['双方兵种互不克制。','双方兵种互不克制。'],{mode:'neutral'});
+ const matchup=structuredClone(lineups);
+ const troops=ctx.armyRules.troops;
+ for(const [id,expected] of [[4000,['受到弓兵队伍克制。','对枪兵队伍形成克制。']],[4002,['本场不计兵种克制。','本场不计兵种克制。']]]){
+  const saved=troops[id];
+  troops[id]={...troops[1000],arm:4,name:'弓兵'};matchup[1].troop=id;
+  try{checkCounters(w.simulateRealReport(matchup,31,defaults,[]),expected,
+   id===4002?{mode:'disabled'}:{mode:'counter',by:'defense',attackArm:1,defenseArm:4})}
+  finally{if(saved)troops[id]=saved;else delete troops[id]}
+ }
  for(const [side,wing] of ['attack','defense'].entries()){
   const roster=flowViews.filter(v=>v.side===side&&v.rosterRow!=null).sort((a,b)=>a.rosterRow-b.rosterRow);
   assert.equal(roster[0].html,side?'【防守阵容】':'【攻击阵容】');
@@ -60,8 +92,17 @@ async function check(){
  for(const u of regular.roundData.at(-1).units)assert.equal(ledger.get(u.side+u.name),u.hp);
  assert.match(reportHtml,/流水对比/);
  assert.deepEqual(json(sameRun),json(regular));
- assert.equal((reportHtml.match(/class="resultCard /g)||[]).length,6);
- const stars=reportHtml.split('<span class="portraitStars">').slice(1).map(s=>s.split('</span></span>')[0]);
+ const panel=n=>reportHtml.split(`data-report-panel="${n}"`)[1].split('data-report-panel=')[0];
+ const cards=n=>panel(n).split('<article class="resultCard ').slice(1).map(s=>s.split('</article>')[0]);
+ const checks=cards(3),results=cards(0);
+ assert.equal(results.length,6);assert.equal(checks.length,6);
+ assert.match(panel(3),/武将兵力校验.*duelSides.*resultSide ally.*resultLine.*resultSide foe.*resultLine/s);
+ const header=s=>s.split(/<div class="(?:rrTroopPair|resultHP)"/)[0].trim();
+ assert.deepEqual(checks.map(header),results.map(header));
+ assert.match(checks[0],/采集余兵<\/span><span>1,234.*采集净兵损<\/span><span>6,766.*采集受疗<\/span><span>0</s);
+ assert.match(checks[3],/余兵差值<\/span><span>-15.*采集净兵损<\/span><span>6,675.*采集累计受损<\/span><span>7,000.*采集受疗<\/span><span>325</s);
+ assert.equal((checks[1].match(/<span>—<\/span>/g)||[]).length,5);
+ const stars=reportHtml.split('data-report-panel="3"')[0].split('<span class="portraitStars">').slice(1).map(s=>s.split('</span></span>')[0]);
  assert.deepEqual(stars.map(s=>(s.match(/class="heroStar lit"/g)||[]).length),[0,1,4,5,2,0]);
  assert.match(stars[0],/武将星级 0\/5 星/);assert.match(stars[5],/武将星级未确认.*\?/);
  assert.doesNotMatch(reportHtml,/★|☆|data-hero-star=/);

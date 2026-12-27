@@ -38,6 +38,22 @@ class Reports(unittest.TestCase):
         rr.dispatch(8,dict(action='remove',id=a['id'],confirm=True),False)
         self.assertEqual(rr.history(8),[])
 
+    def test_legacy_troop_stats_refresh_in_memory(self):
+        text='\n'.join(['【攻击阵容】','【黄盖】47级兵力9700。','【防守阵容】','【甘宁】48级兵力6838。',
+                        '第一回合','【黄盖】损失兵力582(9118)。','【马超】为【黄盖】恢复兵力504(9622)。',
+                        '【黄盖】损失兵力9622(0)。(已溃灭)','战斗结束'])
+        key=rr.dispatch(8,dict(action='import',text=text),False)['id']
+        path=rr.archive(8,key)/'report.json'
+        old=json.loads(path.read_bytes())
+        old['stats'][0].pop('netLoss')
+        old['stats'][0]['heal']=0
+        rr.dump(path,old)
+        saved=path.read_bytes()
+        report=rr.dispatch(8,dict(action='detail',id=key),False)
+        hero=report['stats'][0]
+        self.assertEqual((hero['netLoss'],hero['loss'],hero['heal']),(9700,10204,504))
+        self.assertEqual(saved,path.read_bytes())
+
     def test_review_options(self):
         text='\n'.join(['【攻击阵容】','【马超】47级兵力8643。','【防守阵容】','【郭嘉】48级兵力7855。',
                        '【武将战法】','【马超】的【铁骑突袭】效果已施加。','【武将宝物】',
@@ -64,6 +80,120 @@ class Reports(unittest.TestCase):
         self.assertIn('随机清除自身1层负面状态',catalog['传国玉玺'][-1])
         self.assertIn('怯战',payload['流水'][-1])
         self.assertTrue({'panels','calibration','tokens','inferred'}.isdisjoint(payload))
+
+    def saved_capture(self):
+        from PIL import Image
+        folder=self.store.parent/'fixture'
+        folder.mkdir()
+        rr.dump(folder/'offsets.json',[100,60])
+        for i in range(2):Image.new('RGB',(120,100),('red','blue')[i]).save(folder/f'{i:04}.png')
+        (folder/'panels').mkdir()
+        def panels(src,dest,*args):
+            Image.new('RGB',(60,40),'yellow').save(dest/'panel-result.webp')
+            return dict(images=['result'],cards=[],warnings=['面板提示'])
+        with patch.object(rr.result_panels,'archive_panels',side_effect=panels):
+            key=rr.publish(8,'测试战报','capture',folder=folder)['id']
+        return rr.archive(8,key)
+
+    def test_full_frames_and_retry(self):
+        from PIL import Image
+        folder=self.store.parent/'full'
+        folder.mkdir()
+        rr.dump(folder/'offsets.json',[795,500])
+        rr.dump(folder/'viewport.json',[190,985])
+        lines=[dict(page=0,x=1020,y=642,text='武力/智力/统率'),dict(page=0,y=652,text='重复'),
+               dict(page=1,y=142,text='重复'),dict(page=1,x=1020,y=152,text='额外增加10点。')]
+        rr.dump(folder/'lines.json',lines)
+        for i in range(2):Image.new('RGB',(1920,1080),'red').save(folder/f'{i:04}.png')
+        key=rr.publish(8,'完整截图','capture',folder=folder)['id']
+        def check(key):
+            report=rr.load(rr.archive(8,key)/'report.json')
+            self.assertEqual((report['width'],report['height'],report['offsets']),(1920,1080,[795,500]))
+            self.assertEqual([(r['page'],r['x'],r['y']) for r in report['lines']],[(0,1020,832),(1,1020,342)])
+            with Image.open(io.BytesIO(rr.screenshot(8,key,1))) as image:self.assertEqual(image.size,(1920,1080))
+        check(key)
+        def recognize(root,*args,**kwargs):
+            self.assertEqual(rr.load(root/'viewport.json'),[190,985])
+            return lines
+        reader=rr.importlib.import_module('battle-reader.reader')
+        with patch.object(reader,'recognize_battle',side_effect=recognize):
+            copy=rr.publish(8,'重识别','retry',retry=rr.archive(8,key),progress=lambda *args:None,cancel=threading.Event())
+        check(copy['id'])
+        rr.dump(folder/'viewport.json',[190,986])
+        with self.assertRaises(Problem):rr.publish(8,'无效区域','capture',folder=folder)
+
+    def test_retry_copy(self):
+        folder=self.saved_capture()
+        rr.save_calibration(8,folder.name,dict(seed=8))
+        rr.record_usage(8,folder.name,dict(model='fixture',total=30),True,answer='原复盘')
+        before={p.name:p.read_bytes() for p in folder.iterdir()}
+        old=rr.load(folder/'report.json')
+        self.assertIn('RapidOCR',old['warnings'][0])
+        def recognize(root,cancel,*,suffix,progress):
+            self.assertEqual(suffix,'.webp')
+            self.assertEqual({p.name for p in root.iterdir()},{'0000.webp','0001.webp'})
+            self.assertEqual((root/'0000.webp').read_bytes(),before['0000.webp'])
+            return [dict(page=1,y=40,text='战斗结束'),dict(page=0,y=90,text='重复'),
+                    dict(page=1,y=10,text='重复'),dict(page=0,y=40,text='第一回合')]
+        reader=rr.importlib.import_module('battle-reader.reader')
+        with patch.object(reader,'recognize_battle',side_effect=recognize,create=True),patch.object(rr,'collector',side_effect=AssertionError):
+            rr.dispatch(8,dict(action='retry',id=folder.name),True)
+            self.wait(8)
+        job=rr.status(8)
+        self.assertEqual(job['stage'],'done',job)
+        self.assertEqual(rr.attempts(8)[0]['source'],'retry')
+        self.assertNotEqual(job['id'],folder.name)
+        self.assertEqual(len(rr.history(8)),2)
+        copy=rr.dispatch(8,dict(action='detail',id=job['id']),False)
+        self.assertEqual((copy['count'],copy['rounds'],copy['panelCount']),(2,1,1))
+        self.assertEqual([l['raw'] for l in copy['lines']],['第一回合','战斗结束'])
+        self.assertEqual((copy['tokens']['calls'],copy['calibration']),([],{}))
+        for field in ('width','height','offsets','panels'):self.assertEqual(copy[field],old[field])
+        self.assertEqual({p.name:p.read_bytes() for p in folder.iterdir()},before)
+        rr.dispatch(8,dict(action='remove',id=folder.name,confirm=True),True)
+        self.assertEqual(rr.panel_image(8,job['id'],'result'),before['panel-result.webp'])
+        self.assertEqual(rr.screenshot(8,job['id'],1),before['0001.webp'])
+
+    def test_retry_permissions(self):
+        folder=self.saved_capture()
+        text=rr.dispatch(8,dict(action='import',text='第一回合'),False)
+        for uid,key,admin in ((8,folder.name,False),(9,folder.name,True),(8,None,True),
+                              (8,'../8',True),(8,text['id'],True)):
+            with self.assertRaises(Problem):rr.dispatch(uid,dict(action='retry',id=key),admin)
+        self.assertFalse(rr.JOBS)
+
+    def test_retry_failure_and_cancel(self):
+        folder=self.saved_capture()
+        req=dict(action='retry',id=folder.name)
+        reader=rr.importlib.import_module('battle-reader.reader')
+        entered=threading.Event()
+        def slow(root,cancel,*,suffix,progress):
+            progress('ocr',1,'重新识别 1 / 2')
+            entered.set()
+            cancel.wait(3)
+            return [dict(page=0,y=40,text='第一回合')]
+        with patch.object(reader,'recognize_battle',side_effect=slow,create=True) as recognize:
+            rr.dispatch(8,req,True)
+            self.assertTrue(entered.wait(2))
+            self.assertEqual(rr.status(8)['stage'],'ocr')
+            self.assertEqual(rr.status(8)['message'],'重新识别 1 / 2')
+            with self.assertRaises(Problem):rr.dispatch(8,dict(req,action='remove',confirm=True),True)
+            rr.dispatch(8,dict(action='cancel'),True)
+            self.wait(8)
+            self.assertEqual(rr.status(8)['stage'],'cancelled')
+            for outcome in ([],RuntimeError('engine failed')):
+                recognize.side_effect=[outcome]
+                rr.dispatch(8,req,True)
+                self.wait(8)
+                self.assertEqual(rr.status(8)['stage'],'error')
+                self.assertIn('RapidOCR',rr.status(8)['message'])
+            (folder/'0001.webp').unlink()
+            rr.dispatch(8,req,True)
+            self.wait(8)
+            self.assertEqual(rr.status(8)['stage'],'error')
+            self.assertEqual(recognize.call_count,3)
+        self.assertEqual([r['id'] for r in rr.history(8)],[folder.name])
+        self.assertFalse(list(folder.parent.glob('.draft-*')))
 
     def test_interrupt(self):
         entered=threading.Event()

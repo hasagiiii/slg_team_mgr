@@ -80,6 +80,30 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(obj['unattributedLoss'], 190)
         self.assertEqual(obj['winner'], 'defense')
 
+    def test_healed_troops_and_duplicate_capture(self):
+        rows = TEAM + ['第1回合', '【孙权】损失兵力600(400)。', '【马超】为【孙权】恢复兵力265(665)。',
+                       '【呈】为【孙权】恢复兵力9巛755)。', '【马超】为【塾】恢复兵力45(800)。',
+                       '【张辽】受到溅射伤害,损失兵力78(722)。', '【孙权】损失兵力300(500)。',
+                       '【孙权】损失兵力300(500)。', '损失兵力500(0)。(已溃灭)']
+        report = parse_report(rows)
+        a, d = report['stats']
+        self.assertEqual((a['netLoss'], a['loss'], a['heal'], a['remaining']), (1000,1400,400,0))
+        self.assertEqual((d['netLoss'],d['remaining']), (78,722))
+        self.assertEqual(len(rows),len(report['lines']))
+        self.assertEqual(report['lines'][-4]['cause'],'溅射')
+        self.assertTrue(report['lines'][-2]['duplicate'])
+        self.assertNotIn('kind',report['lines'][-2])
+        self.assertEqual(report['lines'][-1]['target'],'孙权')
+        self.assertEqual(report['lines'][-5]['raw'],rows[-5])
+
+    def test_ambiguous_change_and_repeated_real_hit(self):
+        report = parse_report(TEAM + ['【孙权】损失兵力200(800)。', '【马超】为【塾】恢复兵力45(845)。',
+                                      '【孙权】恢复兵力200(1000)。', '【孙权】损失兵力200(800)。'])
+        self.assertFalse(report['lines'][-3].get('inferred'))
+        self.assertEqual(report['stats'][0]['loss'],400)
+        self.assertEqual(report['stats'][0]['netLoss'],200)
+        self.assertEqual(report['stats'][1]['heal'],0)
+
     def test_diff_facts(self):
         rows=parse_report(TEAM+['第1回合','【张辽】为【孙权】施加【怯战】效果。',
                                 '【孙权】受到【中毒】伤害，损失兵力60(940)。',

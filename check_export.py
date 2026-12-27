@@ -27,6 +27,8 @@ class Snapshot:
                     (7, None, datetime(2025, 1, 1, tzinfo=timezone.utc), {'teams': []})]
         if query.startswith('SELECT saved_foes'):
             self.row = ([{'name': '守军'}],)
+        elif query.startswith('SELECT temporary_teams'):
+            self.row = ([{'name':'试验队'}],)
         elif query.startswith('SELECT names,'):
             teams = [{'level': 42, 'members': [None, 10001], 'positions': [2, 0, 1]}]
             self.row = (['曹操', '郭嘉'], {}, {'11002': 9}, {'10001': {'innateLevel': 5}},
@@ -64,7 +66,8 @@ class ExportTest(unittest.TestCase):
     def test_data(self):
         code, data = self.request((17, 'owner', 10001))
         self.assertEqual(code, 200)
-        self.assertEqual(set(data), {'avatarId', 'personalPool', 'plans', 'savedRoster', 'savedFoes'})
+        self.assertEqual(set(data), {'avatarId', 'personalPool', 'plans', 'savedRoster', 'savedFoes','temporaryTeams'})
+        self.assertEqual(data['temporaryTeams'],[{'name':'试验队'}])
         self.assertEqual(data['savedFoes'], [{'name': '守军'}])
         self.assertEqual(data['avatarId'], 10001)
         self.assertEqual([p['id'] for p in data['plans']], [9, 7])

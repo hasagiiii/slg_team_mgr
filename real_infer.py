@@ -80,6 +80,8 @@ def _fact(side, category, label, value, line, estimated=False):
 
 
 def _opening(side, text, i, db):
+    # The right column sometimes has a closing brace in place of the OCR bracket.
+    text = re.sub(r'【([^【】}]{1,12})}(?=效果生效)', r'【\1】', text)
     morale=re.search(r'战意(?:值)?[:：]?(\d{1,3})(?!\d)',text)
     if morale and int(morale[1])<=100 and side['morale'] is None:
         side['morale']=int(morale[1])
@@ -101,6 +103,10 @@ def _opening(side, text, i, db):
                 _fact(side,'科技',rule['name'],f"{level}级（{rule['stat']}+{m[1]}）",i,True)
     for key,rule in db['arms'].items():
         if key in research or rule['name'] not in text:continue
+        if key=='4' and re.match(r'【弦惊[】}]满级效果生效,?【弓兵系[】}]队伍武将武力/智力/',text):
+            research[key]=rule['maxLv']
+            _fact(side,'科技',rule['tech'],f"{rule['maxLv']}级（满级效果生效）",i,True)
+            continue
         m=re.search(r'队伍武将(?:武力|统率|智力)提高(\d{1,2}(?:\.\d+)?)%',text)
         if m and rule['rates'].count(float(m[1]))==1:
             level=rule['rates'].index(float(m[1]))
@@ -185,6 +191,35 @@ def _infer_level(side, hero, text, i, db, last):
                 _fact(side,'宝物',hero['name']+' · 天子冕',f'{levels[0]}级（统率+{m[1]}）',i,True)
 
 
+def _panel_points(side,hero,db):
+    """Invert the integer hero panel, before any battle bonuses."""
+    if hero['points'] is not None:return
+    panel=hero.get('panelStats') or {}
+    level=hero.get('level')
+    qualities=db['heroes'].get(hero['name'],{}).get('byQuality',[])
+    if not level or not qualities or any(type(panel.get(k)) is not int for k in hero_kit.ATTRS[:4]):return
+    tier=hero.get('tier')
+    if tier is None and len(qualities)>1:return
+    quality=next((q for q in qualities if q['quality']==tier),None) if tier is not None else qualities[0]
+    if not quality:return
+    equipment=[]
+    if level>=30:
+        for kind in ('weapon','mount'):
+            stats=hero['heroKit'].get(kind,{}).get('stats')
+            if not stats:return
+            equipment.append(stats)
+    points=[]
+    for name,base,growth in quality['stats']:
+        fixed=round(base*10000)+round(growth*10000)*(level-1)+100*sum(s.get(name,0) for s in equipment)
+        points.append(panel[name]-fixed//10000)
+    promotions=sum(q+2 for q in range(qualities[0]['quality'],quality['quality']))
+    limit=10*(level//10+promotions+(hero.get('stars') or 0))
+    if len(points)!=4 or min(points)<0 or sum(points)>limit:return
+    hero['points']=points
+    hero['pointsSource']='panel'
+    _fact(side,'加点',hero['name'],'面板扣除成长和装备后，'+'、'.join(f'{k}+{v}' for k,v in zip(hero_kit.ATTRS,points)),0,True)
+
+
 def infer(report):
     """Return both sides without mutating the report. Evidence lines are one-based."""
     db=_catalog()
@@ -210,6 +245,17 @@ def infer(report):
                 _fact(result[key],'武将',hero['name'],f"{hero['level']}级 · 兵力{hero['troops']}",i)
                 if hero['innateName']:_fact(result[key],'宝物',hero['name']+' · 自带',hero['innateName']+'（图鉴）',i,True)
     split=sum(anchors.values())/2 if len(set(anchors.values()))==2 else None
+    # Explicit troop declarations outrank incidental names in earlier sections.
+    # Use the same side as the structured comparison, even without both column anchors.
+    for i,row in enumerate(lines,1):
+        event=row.get('event') or {}
+        key=event.get('targetSide')
+        if (row.get('round') or event.get('kind')!='setting' or event.get('stat')!='兵种'
+                or key not in result or result[key]['troop'] is not None):continue
+        name=event.get('value')
+        if name in db['troops']:
+            result[key]['troop']=db['troops'][name]
+            _fact(result[key],'队伍','兵种',name,i)
     section=active=None
     for index,row in enumerate(lines):
         i=index+1
@@ -223,6 +269,8 @@ def infer(report):
             continue
         if row.get('round'):section=None
         col=('attack' if row.get('x',0)<split else 'defense') if split is not None else active
+        event=row.get('event') or {}
+        if event.get('stat')=='兵种' and event.get('targetSide') in result:col=event['targetSide']
         if not row.get('round') and col and not section:
             _opening(result[col],text,i,db)
         previous=lines[index-1] if index else {}
@@ -259,7 +307,17 @@ def infer(report):
     from result_panels import merge
     merge(report.get('panels'),result,db)
     for side in result.values():
+        # Panel indices follow the left-to-right taps on each half of the result screen.
+        # Keep the original order if the panel set cannot identify the whole team.
+        heroes=side['heroes']
+        cards=[h.get('panelIndex') for h in heroes]
+        if (heroes and all(type(i) is int and 0<=i<6 for i in cards)
+                and len(set(cards))==len(heroes) and len({i//3 for i in cards})==1):
+            order=sorted(range(len(heroes)),key=cards.__getitem__)
+            side['sourceSlots']=order
+            side['heroes']=[heroes[j] for j in order]
         for hero in side['heroes']:
+            _panel_points(side,hero,db)
             for kind,piece in hero['heroKit'].items():
                 model=hero_kit.CATALOG['items'][str(piece['id'])]
                 for skill in hero['traits'][kind]:

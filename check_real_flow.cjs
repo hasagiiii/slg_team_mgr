@@ -6,12 +6,21 @@ function section(from,to){
  const a=code.indexOf(' function '+from+'('),b=code.indexOf(' function '+to+'(',a);
  assert(a>0&&b>a);return code.slice(a,b);
 }
-const ctx={wings:['attack','defense']};
+const ctx={wings:['attack','defense'],armName:['','枪兵','骑兵','盾兵','弓兵']};
 vm.runInNewContext(section('flowFact','showFlowDiff'),ctx);
 const report={attack:[{name:'马超'},{name:'孙权'},{name:'曹操'}],defense:[{name:'司马懿'},{name:'曹操'}]};
 const loss={round:1,phase:'普攻阶段',kind:'loss',actor:'马超',target:'司马懿',amount:84,critical:false,remaining:9348,text:'完全不同的文案'};
 const damage={...loss,actorSide:'attack',targetSide:'defense',skill:'普通攻击',text:undefined};
 const compare=(a,b)=>ctx.compareFlows(report,a,b);
+{
+ const spear={kind:'setting',stat:'兵种',value:'枪兵',target:'全队',targetSide:'attack'};
+ const bow={...spear,value:'弓兵',targetSide:'defense'};
+ const capture=[{text:'【弓兵】弓兵系加成生效。',event:bow},{text:'【枪兵】枪兵系加成生效。',event:spear}];
+ assert.deepEqual(Array.from(compare(capture,[spear,bow]),p=>p.state),['same','same']);
+ const changed=compare(capture,[{...spear,value:'枪戟兵'},bow]);
+ assert.deepEqual(Array.from(changed,p=>p.state),['same','changed']);
+ assert.equal(changed[1].changes[0],'兵种');
+}
 const noise={round:1,text:'【司马懿】损失兵力999(0)。'};
 const rows=compare([noise,loss,noise,loss],[damage,{...damage,amount:29},{...damage,round:2}]);
 assert.deepEqual(Array.from(rows,p=>p.state),['uncertain','same','uncertain','changed','sim']);
@@ -101,7 +110,7 @@ for(const lines of [
   [['same','attack','attack'],['same','defense','defense']]);
  report.lines=lines;vm.runInNewContext('actualFlow=flowRows(current,current.lines)',ctx);
  fields.rrDiffKind.value='';ctx.showFlowDiff(panel,report,{flow:headers,flowViews:headerViews});
- assert.equal((rendered().match(/class="rrDelta">相同</g)||[]).length,4);
+ assert.deepEqual([...rendered().matchAll(/class="rrDiffSame">([^<]+)</g)].map(m=>m[1]),['相同']);
  assert.doesNotMatch(rendered(),/待核对|仅演练|仅采集/);
  for(const mode of ['diff','uncertain']){
   fields.rrDiffKind.value=mode;panel.oninput({stopPropagation(){}});
@@ -122,17 +131,62 @@ report.lines=[{text:'【攻击阵容】',x:50,event:headers[0]},{text:'【防守
 vm.runInNewContext('actualFlow=flowRows(current,current.lines)',ctx);
 fields.rrDiffQuery.value='战意';fields.rrDiffKind.value='';
 ctx.showFlowDiff(panel,report,{flow:moraleFacts,flowViews:moraleViews});
-assert.equal((rendered().match(/rrDiffRow same/g)||[]).length,2);
+assert.equal((rendered().match(/rrDiffRow same/g)||[]).length,1);
 assert.match(rendered(),/data-proof="9" data-wing="attack"/);
 assert.match(rendered(),/data-proof="10" data-wing="defense"/);
+assert.equal((rendered().match(/<\/div><b class="rrDiffSame">相同<\/b><label class="rrLineNo"/g)||[]).length,1);
 assert.doesNotMatch(rendered(),/待核对|仅演练|仅采集/);
 fields.rrDiffKind.value='diff';panel.oninput({stopPropagation(){}});
 assert(!rendered().includes('战意高昂'));
 ctx.showFlowDiff(panel,report,{flow:[moraleFacts[0],{...moraleFacts[1],amount:94}],flowViews:[moraleViews[0],{html:moraleText(94),side:1}]});
-assert.match(rendered(),/战意 \+1/);assert(!rendered().includes('data-proof="9"'));
+assert.match(rendered(),/战意 \+1/);assert(rendered().includes('data-proof="9"'));
+assert.match(rendered(),/rrDiffRow mixed/);
 fields.rrDiffKind.value=fields.rrDiffQuery.value='';
 assert.deepEqual(Array.from(compare([{side:'defense',text:moraleText(93)},{side:'attack',text:moraleText(100)}],moraleFacts),p=>p.state),['same','same']);
 console.log('PASS: 100/93 opening morale, opposite column order, delta and original capture line numbers');
+{
+ const captured={...report,lines:[...report.lines,{text:'【兵种克制】',x:48},{text:'队伍被弓兵克制。',x:61},{text:'【阵营加成】',x:48}]};
+ const counter=(targetSide,value)=>({kind:'setting',stat:'兵种克制',target:'全队',targetSide,value});
+ const flow=[...moraleFacts,{kind:'stage',target:'兵种克制'},counter('attack','受到弓兵队伍克制。'),counter('defense','对枪兵队伍形成克制。'),{kind:'stage',target:'阵营加成'}];
+ const flowViews=[...moraleViews,...flow.slice(2).map(e=>e.kind==='stage'?{side:null,html:`【${e.target}】`}:{side:ctx.wings.indexOf(e.targetSide),html:e.value})];
+ ctx.current=captured;vm.runInNewContext('actualFlow=flowRows(current,current.lines)',ctx);
+ ctx.showFlowDiff(panel,captured,{flow,flowViews});
+ checkOrder('战意高昂','【兵种克制】','受到弓兵队伍克制。','对枪兵队伍形成克制。','队伍被弓兵克制。','【阵营加成】');
+ assert.match(rendered(),/rrDiffRow same[^]*?【兵种克制】[^]*?data-proof="11"/);
+ assert.match(rendered(),/rrDiffRow same">[^\n]*?受到弓兵队伍克制。.*?对枪兵队伍形成克制。.*?rrDiffSame">相同.*?data-proof="12" data-wing="attack"/);
+ assert.equal((rendered().match(/data-proof="12"/g)||[]).length,1);
+ assert.deepEqual(Array.from(ctx.compareFlows(captured,captured.lines,flow,ctx.flowRows(captured,captured.lines)).filter(p=>p.b?.stat==='兵种克制'),p=>p.state),['same','same']);
+ const states=(actual,sim)=>Array.from(compare(actual,sim),p=>p.state);
+ const one={text:'队伍被弓兵克制。',side:'attack'},both=flow.slice(3,5);
+ const relation={mode:'counter',by:'defense',attackArm:1,defenseArm:4};
+ const typed=both.map(e=>({...e,counter:relation,value:'展示文案改变'}));
+ assert.deepEqual(states([one],typed),['same','same']);
+ assert.deepEqual(states([{event:counter('defense','队伍克制枪兵。')}],both),['same','same']);
+ assert.deepEqual(states([one,{side:'defense',text:'队伍克制枪兵。'}],both),['same','same']);
+ assert.deepEqual(states([{...one,inferred:true}],both),['uncertain','uncertain']);
+ assert.deepEqual(states([],both),['sim','sim']);
+ for(const wrong of [{...one,side:'defense'},{...one,text:'队伍被骑兵克制。'}])assert.deepEqual(states([wrong],both),['changed','changed']);
+ for(const [strong,weak] of [['弓兵','枪兵'],['枪兵','骑兵'],['骑兵','盾兵'],['盾兵','弓兵']]){
+  const two=[counter('attack',`对${weak}队伍形成克制。`),counter('defense',`受到${strong}队伍克制。`)];
+  assert.deepEqual(states([{side:'defense',text:`队伍被${strong}克 制。`}],two),['same','same']);
+ }
+ const neutral='双方兵种互不克制。';
+ const disabled='本场不计兵种克制。';
+ for(const text of [neutral,disabled])assert.deepEqual(states([{text,side:'attack'}],ctx.wings.map(s=>counter(s,text))),['same','same']);
+ assert.deepEqual(states([{text:neutral,side:'attack'}],[counter('attack',disabled)]),['changed']);
+ assert.equal(compare([{text:neutral,side:'attack'}],[counter('attack',neutral)])[0].state,'same');
+ assert.equal(compare([{text:'队伍被弓兵克制。',side:'attack'}],[counter('attack',neutral)])[0].state,'changed');
+ assert.equal(compare([{text:'队伍被弓兵克制。'}],[])[0].state,'uncertain');
+ fields.rrDiffQuery.value='克制';fields.rrDiffKind.value='diff';panel.oninput({stopPropagation(){}});
+ assert.doesNotMatch(rendered(),/克制|仅演练/);
+ const different=flow.map(e=>e.stat==='兵种克制'?{...e,value:neutral}:e);
+ ctx.showFlowDiff(panel,captured,{flow:different,flowViews:flowViews.map((v,i)=>different[i].stat==='兵种克制'?{...v,html:neutral}:v)});
+ assert.match(rendered(),/rrDiffRow changed.*双方兵种互不克制。.*data-proof="12"/);
+ assert.doesNotMatch(rendered(),/仅演练|仅采集/);
+ fields.rrDiffQuery.value=fields.rrDiffKind.value='';ctx.current=report;
+ vm.runInNewContext('actualFlow=flowRows(current,current.lines)',ctx);
+ console.log('PASS: counter perspectives share one relation, preserving source proof, true changes and filtering');
+}
 // Global headings must not acquire an army from the OCR column or the preceding row.
 const stages=['阵营加成','阵型效果','兵种特性','技术加成','建筑加成','将缘加成','被动阶段','指挥阶段','武将战法','武将战具','武将坐骑','阵型阵石','武将宝物','普攻阶段','主动阶段','战斗结束'];
 for(const target of stages){
@@ -181,13 +235,210 @@ console.log('PASS: section headings, separate source gutters and original line 1
  assert.equal((rendered().match(/rrDiffRow same/g)||[]).length,4);
  assert.deepEqual([...rendered().matchAll(/data-proof="(\d+)"/g)].map(m=>+m[1]),[12,15,19,21]);
  assert.doesNotMatch(rendered(),/待核对|仅演练|仅采集/);
+ const defenders=flow.map(e=>({...e,target:'曹操',targetSide:'defense'}));
+ const roster=[{...member,name:'黄盖',troops:9118},{...member,name:'曹操',level:48,side:'defense',troops:9800}];
+ const paired=[...roster,stageFlow[10],...flow,...defenders];
+ const pairedViews=paired.map(e=>e.kind==='stage'?{side:null,html:'【阵营加成】'}:
+  {side:ctx.wings.indexOf(e.side||e.targetSide),html:e.name?`${e.name}兵力${e.troops}`:`${e.target}${e.stat}`,rosterRow:e.name?1:undefined});
+ camp.lines=[...roster.map((e,i)=>({...e,x:i?880:80,text:`【${e.name}】兵力${e.troops}`})),...camp.lines.slice(10)];
+ camp.lines[1]={...camp.lines[1],troops:9700,text:'【曹操】兵力9700'};
+ camp.lines.push(box(860,235,'【曹操】智力提高10%。'));
+ vm.runInNewContext('actualFlow=flowRows(current,current.lines)',ctx);
+ fields.rrDiffQuery.value='';ctx.showFlowDiff(panel,camp,{flow:paired,flowViews:pairedViews});
+ const renderedRows=()=>rendered().split('<div class="rrDiffRow ').slice(1);
+ const brief=renderedRows();
+ assert.equal(brief.length,6);
+ assert.match(brief[0],/^mixed.*黄盖兵力9118.*曹操兵力9800.*初始兵力 \+100.*data-proof="1".*data-proof="2"/);
+ for(const [i,stat] of ['先攻','统率','武力','智力'].entries()){
+  const row=brief[i+2];assert(row.includes('黄盖'+stat)&&row.includes('曹操'+stat));
+  assert.equal((row.match(/data-proof=/g)||[]).length,i===2?1:2);
+  assert(row.startsWith(i===2?'mixed':'same'));
+ }
+ fields.rrDiffKind.value='diff';panel.oninput({stopPropagation(){}});
+ assert.deepEqual(renderedRows(),[brief[0],brief[4]]);
+ fields.rrDiffKind.value='';fields.rrDiffQuery.value='曹操统率';panel.oninput({stopPropagation(){}});
+ assert.deepEqual(renderedRows(),[brief[3]]);
+ console.log('PASS: 黄盖 and 曹操 share one row, one changed troop count and one missing stat stay aligned');
+ const formation=roster.map(e=>({kind:'bonus',scope:'阵型效果',target:e.name,targetSide:e.side,stat:'增伤',amount:8,unit:'%'}));
+ const archive={...camp,lines:formation.map(event=>({text:`【阵型】生效,【${event.target}】增伤提高8%。`,event})).reverse()};
+ ctx.current=archive;fields.rrDiffQuery.value='';
+ vm.runInNewContext('actualFlow=flowRows(current,current.lines)',ctx);
+ ctx.showFlowDiff(panel,archive,{flow:formation,flowViews:formation.map((e,side)=>({side,html:e.target}))});
+ assert.equal(renderedRows().length,1);
+ assert.match(rendered(),/data-proof="2" data-wing="attack".*data-proof="1" data-wing="defense"/);
  for(const wrong of [box(190,144,'先攻提高10%。'),box(190,101,'先攻提高10%。',2),box(980,101,'先攻提高10%。'),box(190,101,'伤害提高10%。')]){
-  const test=ctx.flowRows(camp,[camp.lines[10],box(65,100,'【黄盖】'),wrong]);
+  const test=ctx.flowRows(camp,[camp.lines[2],box(65,100,'【黄盖】'),wrong]);
   assert(test.every(e=>e.mergedInto==null));
  }
  fields.rrDiffQuery.value='';ctx.current=report;
  vm.runInNewContext('actualFlow=flowRows(current,current.lines)',ctx);
  console.log('PASS: split camp bonuses, both OCR orders, interleaved armies, search, proof and diff');
+}
+{
+ const box=(x,y,text,page=2)=>({x,y,text,page,raw:text});
+ const troops={attack:[{name:'黄盖'},{name:'孙权'}],defense:[{name:'甘宁'},{name:'周泰'}]};
+ const titles=[box(49,30,'【攻击阵容】',0),box(909,30,'【防守阵容】',0)];
+ const stage=box(48,583,'【阵型效果】',1),prefix=box(85,229.5,'【锥形阵】'),hero=box(219,228,'生效,【孙权】'),stat=box(459,228.5,'免伤增加4%。');
+ const capture={...troops,lines:[...titles,box(48,240,'【兵种克制】',0),box(61,304,'队伍被弓兵克制。',0),stage,
+  hero,stat,prefix,box(945,229.5,'【锥形阵】生效,这【周泰】免伤增加4%。'),
+  box(1079,268,'生效,※【甘宁】增伤增加4%。'),box(85,269,'【锥形阵】生效,【黄盖】增伤增加4%。'),box(945,269.5,'【锥形阵】'),
+  box(85,309,'【残缺阵型】'),box(48,367,'【兵种特性】'),box(48,588,'【技术加成】'),box(85,314,'【枪锐】效果生效,',3),
+  {...box(355,314,'【枪兵系】队伍武将统率提高7%。',3),event:{kind:'bonus',scope:'兵系科技',targetSide:'attack',target:'全队',stat:'统率',amount:7,unit:'%'}},
+  box(49,365,'【将缘加成】',4),box(945,409,'【弯弓饮羽】将缘效果生效。',4)]};
+ const before=JSON.stringify(capture);
+ ctx.current=capture;
+ const entries=vm.runInNewContext('actualFlow=flowRows(current,current.lines)',ctx);
+ assert.equal(entries[5].text,'【锥形阵】生效,【孙权】免伤增加4%。');
+ assert.equal(entries[9].text,'【锥形阵】生效,※【甘宁】增伤增加4%。');
+ assert.equal(entries[15].text,'【枪锐】效果生效,【枪兵系】队伍武将统率提高7%。');
+ assert.equal(JSON.stringify(capture),before);
+ const flow=ctx.wings.flatMap(targetSide=>troops[targetSide].map(({name},i)=>({kind:'bonus',target:name,targetSide,scope:'阵型效果',formation:'锥形阵',stat:i?'免伤':'增伤',unit:'%',amount:4})));
+ ctx.showFlowDiff(panel,capture,{flow,flowViews:flow.map(e=>({side:ctx.wings.indexOf(e.targetSide),html:e.target}))});
+ checkOrder('兵种克制','队伍被弓兵克制','阵型效果','data-proof="11"','data-proof="10"','data-proof="6"','data-proof="9"','残缺阵型','兵种特性','技术加成','枪锐','将缘加成','弯弓饮羽');
+ assert.equal((rendered().match(/rrDiffRow same/g)||[]).length,2);
+ const changed=ctx.compareFlows(capture,capture.lines,flow.map(e=>e.target==='甘宁'?{...e,amount:5}:e),entries);
+ const gan=changed.find(p=>p.b?.target==='甘宁');
+ assert.deepEqual([gan.state,gan.delta,gan.a.index],['changed',1,9]);
+ fields.rrDiffQuery.value='【锥形阵】生效,【孙权】';panel.oninput({stopPropagation(){}});
+ assert.deepEqual([...rendered().matchAll(/data-proof="(\d+)"/g)].map(m=>+m[1]),[6,9]);
+ const title={kind:'stage',target:'将缘加成'};
+ const bond={kind:'setting',scope:'将缘加成',stat:'弯弓饮羽',target:'全队',targetSide:'defense',value:true};
+ const legacy={...bond,scope:undefined,value:'将缘已激活'};
+ const captured={text:'【弯弓饮羽】将缘效果生效。',side:'defense'};
+ for(const event of [bond,legacy])assert.deepEqual(Array.from(compare([captured],[event]),p=>p.state),['same']);
+ assert.equal(compare([{...captured,text:'【弯弓饮羽】将缘效果未生效。'}],[bond])[0].state,'changed');
+ assert.equal(compare([captured],[{...legacy,value:'不同排，未生效'}])[0].state,'changed');
+ assert.equal(compare([{text:captured.text}],[])[0].state,'uncertain');
+ for(const changed of [{stat:'有凤来仪'},{targetSide:'attack'}]){
+  assert.deepEqual(Array.from(compare([captured],[{...bond,...changed}]),p=>p.state).sort(),['real','sim']);
+ }
+ fields.rrDiffQuery.value='将缘';
+ ctx.showFlowDiff(panel,capture,{flow:[title,bond],flowViews:[{side:null,html:'【将缘加成】'},{side:1,html:'【弯弓饮羽】将缘效果生效。'}]});
+ assert.equal((rendered().match(/rrDiffRow same/g)||[]).length,2);
+ checkOrder('【将缘加成】','data-proof="18"','【弯弓饮羽】','data-proof="19" data-wing="defense"');
+ assert.doesNotMatch(rendered(),/仅演练|仅采集|待核对/);
+ fields.rrDiffKind.value='diff';panel.oninput({stopPropagation(){}});assert.doesNotMatch(rendered(),/将缘|弯弓饮羽/);
+ fields.rrDiffKind.value='';
+ console.log('PASS: bond heading, active effect, legacy wording, side, name, blocked effect and diff filter');
+ for(const bad of [{...stat,page:3},{...stat,y:268},{...stat,x:1200},{...stat,text:'免伤增加%。'}]){
+  assert(ctx.flowRows(capture,[stage,hero,bad,prefix]).every(e=>e.mergedInto==null));
+ }
+ fields.rrDiffQuery.value='';ctx.current=report;
+ vm.runInNewContext('actualFlow=flowRows(current,current.lines)',ctx);
+ console.log('PASS: formation boxes in source order, original sections, search, proof and partial OCR');
+}
+{
+ // Use the actual drill output against the two OCR rows in a max-level bow report.
+ const engine=require('./check_drill_batch.cjs');
+ const sides=[1000,4000].map((troop,i)=>({shape:15503,troop,morale:100,research:i?{4:10}:{1:7},
+  heroes:[10101,10102,10103].map(id=>({id,level:40,troops:8000}))}));
+ const oldArms=engine.heroes.map(h=>h.arms),oldTroop=engine.armyRules.troops[4000];
+ let run;
+ try{
+  for(const h of engine.heroes)h.arms=[1,4];
+  engine.armyRules.troops[4000]={...engine.armyRules.troops[1000],arm:4,name:'弓兵'};
+  run=engine.window.simulateRealReport(sides,31,{},[]);
+ }finally{
+  engine.heroes.forEach((h,i)=>h.arms=oldArms[i]);
+  if(oldTroop)engine.armyRules.troops[4000]=oldTroop;else delete engine.armyRules.troops[4000];
+ }
+ const ids=Array.from(run.flow.keys()).filter(i=>run.flow[i].scope==='兵系科技');
+ const passiveIds=Array.from(run.flow.keys()).filter(i=>run.flow[i].skill==='弦惊'&&run.flow[i].target!=='全队');
+ assert.equal(passiveIds.length,9);
+ assert(passiveIds[0]>run.flow.findLastIndex(e=>e.kind==='prepare'&&!e.round));
+ assert(passiveIds.at(-1)<run.flow.findIndex(e=>e.kind==='order'));
+ const effects=passiveIds.map(i=>run.flow[i]);
+ assert.deepEqual(effects.map(e=>[e.target,e.stat]),[0,1,2].flatMap(j=>['武力','智力','统率'].map(stat=>[engine.heroes[j].name,stat])));
+ const observed=effects.map(({target,stat,total})=>({event:{kind:'bonus',target,targetSide:'defense',stat,amount:10,unit:'',total}}));
+ assert(compare(observed,effects).every(p=>p.state==='same'));
+ observed[0].event.total++;
+ assert.equal(compare(observed,effects).filter(p=>p.state==='changed').length,1);
+ for(const i of passiveIds)assert(run.reportHtml.includes(run.flowViews[i].html));
+ const flow=ids.map(i=>run.flow[i]),flowViews=ids.map(i=>run.flowViews[i]);
+ assert.deepEqual(flow.map(e=>e.stat),['统率','武力','智力','统率','武力','智力','武力/智力/统率']);
+ assert.equal(flowViews[6].html.replace(/<[^>]+>/g,''),'【弦惊】满级效果生效，【弓兵系】队伍武将武力/智力/统率额外增加10点。');
+ const box=(x,y,text)=>({x,y,page:3,text,raw:text});
+ const title=box(48,15,'【技术加成】'),prefix=box(945,182,'【弦惊】满级效果生效,【弓兵系】队伍武将武力/智力/统'),suffix=box(945,222,'额外增加10点。');
+ const rates=flow.slice(0,6).map((event,i)=>({...box(i<3?85:945,50+i%3*40,flowViews[i].html.replace(/<[^>]+>/g,'')),event}));
+ const sample={...report,lines:[...report.lines.slice(0,2),title,...rates,prefix,suffix]};
+ const original=JSON.stringify(sample);
+ ctx.current=sample;
+ const entries=vm.runInNewContext('actualFlow=flowRows(current,current.lines)',ctx);
+ assert.equal(entries[10].mergedInto,9);assert.equal(entries[9].event.amount,10);
+ const fullText=flowViews[6].html.replace(/<[^>]+>/g,'');
+ assert.equal(entries[9].text,fullText);
+ for(const tail of ['统之三','统之','统三','统率三','纟三','三','','统率']){
+  const clipped=box(945,182,prefix.text.slice(0,-1)+tail);
+  const [,bonus,continuation]=ctx.flowRows(sample,[title,clipped,suffix]);
+  assert.equal(continuation.mergedInto,1,tail);
+  assert.equal(bonus.text,fullText);
+  assert.equal(bonus.raw,clipped.text+' '+suffix.text);
+  assert.equal(bonus.event.targetSide,'defense');
+ }
+ const splitBadge=ctx.flowRows(sample,[title,prefix,box(1820,184,'三'),suffix,box(48,270,'【建筑加成】')]);
+ assert.deepEqual(Array.from(splitBadge.filter(e=>e.mergedInto==null),e=>e.text),[title.text,fullText,'【建筑加成】']);
+ const obscured=box(945,182,prefix.text+'之三');
+ const nine=ctx.flowRows(sample,[title,obscured,box(945,222,'额外增加9点。')])[1];
+ assert.equal(nine.text,fullText.replace('10点','9点'));
+ assert.equal(nine.event.amount,9);
+ for(const other of [prefix.text+'御',prefix.text.replace('弦惊','枪锐'),prefix.text.slice(0,-1)+'先攻']){
+  assert(ctx.flowRows(sample,[title,box(945,182,other),suffix]).every(e=>e.mergedInto==null));
+ }
+ assert.equal(JSON.stringify(sample),original);
+ const check=()=>ctx.compareFlows(sample,sample.lines,flow,ctx.flowRows(sample,sample.lines)).filter(p=>p.b);
+ assert.deepEqual(Array.from(check(),p=>p.state),Array(7).fill('same'));
+ fields.rrDiffQuery.value='弦惊';ctx.showFlowDiff(panel,sample,{flow,flowViews});
+ assert.equal((rendered().match(/rrDiffRow same/g)||[]).length,4);
+ assert.match(rendered(),/data-proof="10" data-wing="defense"/);
+ assert.doesNotMatch(rendered(),/待核对|仅演练|仅采集|data-proof="11"/);
+ fields.rrDiffKind.value='diff';panel.oninput({stopPropagation(){}});assert(!rendered().includes('弦惊'));
+ sample.lines[10]={...suffix,text:'额外增加9点。'};
+ assert.deepEqual(Array.from(check().filter(p=>p.state!=='same'),p=>[p.state,p.delta]),[['changed',1]]);
+ sample.lines.splice(9,2,{...prefix,text:prefix.text+'率'+suffix.text});
+ assert.deepEqual(Array.from(check(),p=>p.state),Array(7).fill('same'));
+ for(const bad of [{...suffix,page:4},{...suffix,x:85},{...suffix,y:309},{...suffix,text:'额外增加点。'}]){
+  const lines=[title,prefix,bad];assert(ctx.flowRows(sample,lines).every(e=>e.mergedInto==null));
+ }
+ fields.rrDiffQuery.value=fields.rrDiffKind.value='';ctx.current=report;
+ vm.runInNewContext('actualFlow=flowRows(current,current.lines)',ctx);
+ console.log('PASS: bow tech report, wrapped capture, one proof, amount difference and filters');
+}
+{
+ const engine=require('./check_drill_batch.cjs');
+ const names=['太史慈','甘宁'],ids=[10205,10206];
+ const team=members=>({shape:15503,troop:1000,morale:100,heroes:members.map(id=>({id,level:40,troops:8000}))});
+ const oldHeroes=engine.byHero,oldImg=engine.img;
+ let run;
+ try{
+  engine.img=(id,name,cls)=>`<img class="${cls}" alt="${name}">`;
+  engine.byHero=new Map(oldHeroes);
+  ids.forEach((id,i)=>engine.byHero.set(id,{...engine.heroes[i],id,name:names[i]}));
+  run=engine.window.simulateRealReport([team([10103]),team(ids)],31,{},[]);
+ }finally{engine.byHero=oldHeroes;engine.img=oldImg}
+ const start=run.flow.findIndex(e=>e.target==='被动阶段');
+ const flow=run.flow.slice(start,start+3),flowViews=run.flowViews.slice(start,start+3);
+ assert.deepEqual(Array.from(flow.slice(1),e=>e.target).sort(),names.slice().sort());
+ const sample={attack:[],defense:names.map(name=>({name})),lines:[{text:'被动阶段'},...flow.slice(1).map(({target})=>({
+  text:`【${target}】的兵力招降增加6.5%(6.5%)。`,event:{kind:'bonus',target,stat:'兵力招降',amount:6.5,total:6.5,unit:'%',scope:''}
+ }))]};
+ for(const view of flowViews.slice(1)){
+  assert(run.reportHtml.includes(view.html));assert.match(view.html,/readyIcon.*data-report-actor=.*data-report-bond="33035".*弯弓饮羽.*将缘已激活/);
+ }
+ ctx.current=sample;vm.runInNewContext('actualFlow=flowRows(current,current.lines)',ctx);
+ ctx.showFlowDiff(panel,sample,{flow,flowViews});
+ assert.equal((rendered().match(/rrDiffRow same/g)||[]).length,3);
+ assert.equal((rendered().match(/bondReady/g)||[]).length,2);
+ assert.doesNotMatch(rendered(),/仅演练|仅采集|待核对/);
+ const check=lines=>Array.from(ctx.compareFlows(sample,lines,flow),p=>p.state);
+ const [stage,first,second]=sample.lines;
+ const legacy=[{kind:'stage',target:'被动阶段'},first.event,second.event];
+ assert(ctx.compareFlows(sample,sample.lines,legacy).every(p=>p.state==='same'));
+ assert.deepEqual(check([stage,second,first]),['same','same','same']);
+ for(const field of ['amount','total'])assert.deepEqual(check([stage,{...first,event:{...first.event,[field]:7}},second]),['same','changed','same']);
+ assert(check([stage,second]).includes('sim'));
+ assert(check([stage,first,{text:'【武将战具】'},second]).includes('real'));
+ ctx.current=report;vm.runInNewContext('actualFlow=flowRows(current,current.lines)',ctx);
+ console.log('PASS: per-hero bond views, passive recruit amount, total, missing hero and later equipment');
 }
 if(process.argv.includes('--layout')){
  const os=require('node:os'),path=require('node:path'),{pathToFileURL}=require('node:url');
@@ -206,11 +457,32 @@ if(process.argv.includes('--layout')){
    <div id="realReports"><form id="rrSim"><div id="rrCompared"><div class="battleReport">${html}</div></div></form></div>
    <script>
     const grid=document.querySelector('.rrDiffGrid').getBoundingClientRect(), fail=[];
+    const middle=document.querySelector('.rrDiffHead [aria-hidden]').getBoundingClientRect();
+    const matches=[...document.querySelectorAll('.rrDiffSame')];
+    if(matches.length!==3||getComputedStyle(document.querySelector('.rrDiffGrid')).backgroundImage!=='none')fail.push('match count or gradient');
+    for(const match of matches){
+     const b=match.getBoundingClientRect();
+     if(Math.abs(b.left+b.right-grid.left-grid.right)>1||b.width!==middle.width)fail.push('match position');
+     if(!match.parentElement.matches('.rrDiffRow.same'))fail.push('inline match');
+    }
+    if(matches[0].getBoundingClientRect().bottom>matches[1].getBoundingClientRect().top)fail.push('roster overlap');
+    for(const match of matches.slice(0,2)){
+     const cells=[...match.parentElement.querySelectorAll('[data-wing]')].map(c=>c.getBoundingClientRect());
+     if(cells.length!==4||cells.some((c,i)=>c.top!==cells[0].top||i&&c.left<cells[i-1].right))fail.push('split row');
+     for(const tag of ['small','label']){
+      const [a,b]=match.parentElement.querySelectorAll(tag+'.rrLineNo');
+      if(a.getBoundingClientRect().bottom>b.getBoundingClientRect().top)fail.push('overlapping line numbers');
+     }
+    }
+    for(const cell of document.querySelectorAll('.rrDiffRow.same>[data-wing]')){
+     const style=getComputedStyle(cell);
+     if(style.backgroundColor!=='rgba(0, 0, 0, 0)'||style.backgroundImage!=='none')fail.push('highlighted match');
+    }
     const numbers=[...document.querySelectorAll('.rrLineNo')];
     if(numbers.length!==22)fail.push('count '+numbers.length);
     for(const n of numbers){
      const b=n.getBoundingClientRect(),cell=n.nextElementSibling.getBoundingClientRect();
-     const x=grid.left+(n.matches('label')?grid.width/2:0);
+     const x=n.matches('label')?middle.right:grid.left;
      if(Math.abs(b.left-x)>1||b.right>cell.left+1||b.top<cell.top-1||b.bottom>cell.bottom+1)fail.push([n.outerHTML,b.x,x,b.y,b.bottom,cell.left,cell.top,cell.bottom]);
     }
     let proof;document.addEventListener('click',e=>{if(e.target.dataset.proof)proof=e.target.dataset.proof});
@@ -225,6 +497,51 @@ if(process.argv.includes('--layout')){
  }finally{fs.rmSync(dir,{recursive:true,force:true,maxRetries:3})}
 }
 console.log('PASS: structured facts, independent text, missing rows, mirrors, critical hits, controls, deltas and long reports');
+function replaySample(sample){
+ const engine=require('./check_drill_batch.cjs');
+ const load=name=>JSON.parse(fs.readFileSync(`apk-1.0.7.0/${name}.json`,'utf8'));
+ Object.assign(engine.armyRules,load('army-rules'),{treasureRules:load('treasure-recommendations')});
+ for(const [id,layout] of Object.entries(load('formation-icons/icons')))engine.armyRules.shapes[id].defaultEyes=layout.order;
+ engine.heroGear=load('hero-gear/data');
+ engine.byHero=new Map(load('heroes').heroes.map(h=>[h.id,{...h,arms:Object.values(h.rawCard.soldiers_type)}]));
+ engine.byItem=new Map(load('treasures').map(t=>[t.id,t]));
+ engine.treasureLevels=load('treasure-levels');
+ const pool=fs.readFileSync('pool.js','utf8');
+ vm.runInNewContext(pool.slice(pool.indexOf('function personalTreasureLevel('),pool.indexOf('function qualityField(')),engine);
+ const lineups=ctx.wings.map(key=>sample.inferred[key]);
+ const run=engine.window.simulateRealReport(lineups,31,{},sample.stats);
+ const joined=ctx.compareFlows(sample,sample.lines,run.flow,ctx.flowRows(sample,sample.lines));
+ return {engine,lineups,run,joined};
+}
+if(process.argv.includes('--formation-sample')){
+ const sample=JSON.parse(fs.readFileSync(0,'utf8'));
+ ctx.current=sample;
+ const entries=vm.runInNewContext('actualFlow=flowRows(current,current.lines)',ctx);
+ const flow=ctx.wings.flatMap(targetSide=>sample[targetSide].map(({name},i)=>({kind:'bonus',scope:'阵型效果',formation:'锥形阵',targetSide,target:name,stat:i===2?'免伤':'增伤',amount:4,unit:'%'})));
+ fields.rrDiffQuery.value='锥形阵';fields.rrDiffKind.value='bonus';fields.rrDiffRound.value='';
+ ctx.showFlowDiff(panel,sample,{flow,flowViews:flow.map(e=>({side:ctx.wings.indexOf(e.targetSide),html:e.target+'锥形阵'}))});
+ const rows=rendered().split('<div class="rrDiffRow ').slice(1);
+ assert.equal(rows.length,3);
+ for(const [i,row] of rows.entries()){
+  assert(row.startsWith('same'));
+  const proofs=[...row.matchAll(/data-proof="(\d+)"/g)].map(m=>Number(m[1]));
+  assert.deepEqual(proofs.map(n=>entries[n-1].event.target),[sample.attack[i].name,sample.defense[i].name]);
+  console.log('PASS:',sample.attack[i].name,sample.defense[i].name,proofs);
+ }
+}
+if(process.argv.includes('--tech-sample')){
+ const sample=JSON.parse(fs.readFileSync(0,'utf8'));
+ const {run,joined}=replaySample(sample);
+ for(const [stat,skill] of [['统率','韬锋'],['智力','卓策']]){
+  const rows=joined.filter(p=>p.a?.scope==='属性科技'&&p.a.stat===stat&&p.a.amount===20);
+  assert.deepEqual(Array.from(rows,p=>p.a.targetSide).sort(),['attack','defense']);
+  for(const p of rows){
+   assert.deepEqual([p.b?.skill,p.b?.amount,p.state],[skill,20,'same']);
+   console.log('PASS: capture',p.a.index+1,p.a.targetSide,skill,stat,'+20',p.state);
+  }
+  assert.equal(run.reportHtml.split(`${skill} +20 点`).length-1,6);
+ }
+}
 if(process.argv.includes('--sample')){
  const sample=JSON.parse(fs.readFileSync(0,'utf8'));
  const facts=sample.lines.flatMap(({text,raw,event,...row})=>{
@@ -239,7 +556,14 @@ if(process.argv.includes('--sample')){
  vm.runInNewContext('actualFlow=flowRows(current,current.lines)',ctx);
  ctx.showFlowDiff(panel,sample,{flow:facts,flowViews:facts.map(()=>({html:'模拟事件',side:0}))});
  const sourceLines=Array.from(ctx.flowRows(sample,sample.lines).filter(e=>e.mergedInto==null),e=>e.index+1);
- assert.deepEqual([...rendered().matchAll(/data-proof="(\d+)"/g)].map(m=>+m[1]),sourceLines);
+ // Brief rows follow drill layout. Every proof must still appear once, with combat in source order.
+ function checkProofs(){
+  const proofs=[...rendered().matchAll(/data-proof="(\d+)"/g)].map(m=>+m[1]);
+  const combat=n=>sample.lines[n-1].round>0;
+  assert.deepEqual(proofs.filter(combat),sourceLines.filter(combat));
+  assert.deepEqual(proofs.sort((a,b)=>a-b),sourceLines);
+ }
+ checkProofs();
  for(const [mode,word] of [['bonus','先攻'],['skill','十胜十败'],['status','盾甲']]){
   fields.rrDiffKind.value=mode;panel.oninput({stopPropagation(){}});assert(rendered().includes(word),mode);
  }
@@ -258,19 +582,7 @@ if(process.argv.includes('--sample')){
  assert.deepEqual(Array.from(diff(),p=>p.delta),[10]);
  console.log(`PASS: ${sample.lines.length} lines, display rewrite produced 0 differences, one +10 change found`);
  if(sample.inferred){
-  const engine=require('./check_drill_batch.cjs');
-  const load=name=>JSON.parse(fs.readFileSync(`apk-1.0.7.0/${name}.json`,'utf8'));
-  Object.assign(engine.armyRules,load('army-rules'),{treasureRules:load('treasure-recommendations')});
-  for(const [id,layout] of Object.entries(load('formation-icons/icons')))engine.armyRules.shapes[id].defaultEyes=layout.order;
-  engine.heroGear=load('hero-gear/data');
-  engine.byHero=new Map(load('heroes').heroes.map(h=>[h.id,{...h,arms:Object.values(h.rawCard.soldiers_type)}]));
-  engine.byItem=new Map(load('treasures').map(t=>[t.id,t]));
-  engine.treasureLevels=load('treasure-levels');
-  const pool=fs.readFileSync('pool.js','utf8');
-  vm.runInNewContext(pool.slice(pool.indexOf('function personalTreasureLevel('),pool.indexOf('function qualityField(')),engine);
-  const lineups=ctx.wings.map(key=>sample.inferred[key]);
-  const run=engine.window.simulateRealReport(lineups,31,{},sample.stats);
-  const joined=ctx.compareFlows(sample,sample.lines,run.flow,ctx.flowRows(sample,sample.lines));
+  const {engine,lineups,run,joined}=replaySample(sample);
   if(lineups[0].heroes.some(h=>h.id===10202&&h.tactics.includes(13202))&&lineups[0].heroes.some(h=>h.id===10104)&&lineups[0].heroes.some(h=>h.id===10210)){
    const campRows=joined.filter(p=>(p.b||p.a).scope==='阵营加成'&&(p.b||p.a).targetSide==='attack');
    assert.equal(campRows.length,12);
@@ -293,7 +605,7 @@ if(process.argv.includes('--sample')){
   for(const kind of ['trigger','totem','move','attack','loss','heal'])assert(matched.some(p=>p.a.kind===kind),kind);
   assert(run.flowViews.every(v=>v?.html));
   fields.rrDiffKind.value='';ctx.showFlowDiff(panel,sample,run);
-  assert.deepEqual([...rendered().matchAll(/data-proof="(\d+)"/g)].map(m=>+m[1]),sourceLines);
+  checkProofs();
   assert.equal((rendered().match(/<div data-wing=/g)||[]).length,new Set(run.flowViews).size);
   console.log('PASS: six-hero replay',run.flow.length,'events,',matched.length,'paired, all source lines rendered');
  }

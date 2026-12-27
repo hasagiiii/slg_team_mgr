@@ -73,7 +73,7 @@ def usage(folder):
 
 def save_calibration(uid,key,values):
     folder=archive(uid,key)
-    if (not isinstance(values,dict) or len(values)>128 or
+    if (not isinstance(values,dict) or len(values)>192 or
         any(not re.fullmatch('[A-Za-z][A-Za-z0-9_]{0,55}',k) or type(v) not in (int,float)
             or not -1e9<=v<=1e9 for k,v in values.items())):
         raise Problem('校验参数无效。')
@@ -198,20 +198,86 @@ def validate(rows):
             raise Problem('战报列位置无效。')
 
 
-def publish(uid, title, source, *, folder=None, rows=None, progress=None, cancel=None):
+def check_offsets(shifts):
+    if (not isinstance(shifts,list) or not 1<=len(shifts)<=500 or
+            not all(type(n) is int and 0<n<=3000 and n<=shifts[0] for n in shifts)):
+        raise Problem('采集片段位置无效。')
+
+
+def saved_file(folder,name):
+    path=folder/name
+    if path.resolve()!=path or not path.is_file():
+        raise Problem('原战报文件缺失或路径无效，请检查存档。')
+    return path
+
+
+def body_top(folder, shifts, height):
+    # Pre-existing captures store just the scrolling strip, without metadata.
+    path=folder/'viewport.json'
+    if not path.exists() and height==shifts[0]:return 0
+    viewport=load(saved_file(folder,'viewport.json'),256)
+    if (not isinstance(viewport,list) or len(viewport)!=2 or any(type(v) is not int for v in viewport)
+            or not 0<=viewport[0]<viewport[1]<=height or viewport[1]-viewport[0]!=shifts[0]):
+        raise Problem('战报正文区域与截图不符。')
+    return viewport[0]
+
+
+def recognize_copy(folder,temp,progress,cancel):
+    """Stage only numbered frames for OCR. Preserve panel evidence without re-encoding it."""
+    from PIL import Image
+    report=load(saved_file(folder,'report.json'),32*1024*1024)
+    shifts=report.get('offsets')
+    check_offsets(shifts)
+    width=report.get('width')
+    height=report.get('height')
+    if (report.get('pages')!=len(shifts) or type(height) is not int or not 0<height<=3000
+            or type(width) is not int or not 0<width<=4096):
+        raise Problem('原战报截图数量或尺寸与拼接记录不符。')
+    top=body_top(folder,shifts,height)
+    if top:dump(temp/'viewport.json',[top,top+shifts[0]])
+    for i in range(len(shifts)):
+        if cancel.is_set():raise Problem('已取消。')
+        progress('preparing',len(shifts),f'读取存档截图 {i+1} / {len(shifts)}')
+        frame=saved_file(folder,f'{i:04}.webp')
+        with Image.open(frame,formats=['WEBP']) as im:
+            if im.size!=(width,height):raise Problem('原战报截图尺寸不一致。')
+        shutil.copyfile(frame,temp/frame.name)
+    progress('ocr',len(shifts),f'正在本机重新识别 {len(shifts)} 张战报截图…')
+    try:
+        reader=importlib.import_module('battle-reader.reader')
+        lines=reader.recognize_battle(temp,cancel,suffix='.webp',progress=progress)
+    except Exception as exc:
+        raise Problem('重新识别失败，请检查 RapidOCR 及其运行环境。') from exc
+    if cancel.is_set():raise Problem('已取消。')
+    rows=ordered_rows(lines,shifts)
+    if not any(r['text'].strip() for r in rows):
+        raise Problem('未识别到有效文字，请检查原战报截图和 RapidOCR。')
+    progress('saving',len(shifts),'正在保存重新识别的战报副本…')
+    panels=report.get('panels')
+    if panels:
+        for part in panels['images']:
+            if cancel.is_set():raise Problem('已取消。')
+            if not re.fullmatch(result_panels.IMAGE_KEY,part):raise Problem('战果面板编号无效。')
+            image=saved_file(folder,f'panel-{part}.webp')
+            shutil.copyfile(image,temp/image.name)
+    return rows,shifts,width,height,top,panels
+
+
+def publish(uid, title, source, *, folder=None, rows=None, progress=None, cancel=None, retry=None):
     key=uuid.uuid4().hex
     dest=archive(uid,key)
     dest.parent.mkdir(exist_ok=True,parents=True)
     temp=Path(tempfile.mkdtemp(dir=dest.parent,prefix='.draft-'))
     try:
         shifts=[]
-        width=0
-        if folder is not None:
+        width=height=top=0
+        panels=None
+        if retry is not None:
+            rows,shifts,width,height,top,panels=recognize_copy(retry,temp,progress,cancel)
+        elif folder is not None:
             from PIL import Image
             shifts=load(folder/'offsets.json',16384)
-            if (not isinstance(shifts,list) or not 1<=len(shifts)<=500 or
-                    not all(type(n) is int and 0<n<=3000 and n<=shifts[0] for n in shifts)):
-                raise Problem('采集片段位置无效。')
+            check_offsets(shifts)
             rows=ordered_rows(load(folder/'lines.json'),shifts) if (folder/'lines.json').exists() else []
             for i in range(len(shifts)):
                 if cancel and cancel.is_set():
@@ -220,12 +286,18 @@ def publish(uid, title, source, *, folder=None, rows=None, progress=None, cancel
                 imgpath=folder/f'{i:04}.png'
                 if imgpath.resolve().parent != folder.resolve():raise Problem('无效的图片路径。')
                 with Image.open(imgpath, formats=['PNG']) as im:
-                    if im.height!=shifts[0] or im.width>4096 or (width and im.width!=width):raise Problem('截图尺寸不一致。')
-                    width=im.width
+                    if im.height>3000 or im.width>4096 or (width and im.size!=(width,height)):raise Problem('截图尺寸不一致。')
+                    if not i:
+                        width,height=im.size
+                        top=body_top(folder,shifts,height)
+                        if top:dump(temp/'viewport.json',[top,top+shifts[0]])
                     im.save(temp/f'{i:04}.webp',quality=94,method=2)
+        if top:
+            rows=[{**r,'y':r['y']+top} for r in rows]
         validate(rows)
         if not rows and not shifts:raise Problem('未找到可用的战报记录。')
-        parsed=parse_report(rows) if rows else dict(lines=[],attack=[],defense=[],winner='unknown',rounds=0,stats=[],warnings=['文字识别未完成，无法反推阵型和兵种。截图已保留，请检查存储空间和 Windows 中文识别组件。'])
+        parsed=parse_report(rows) if rows else dict(lines=[],attack=[],defense=[],winner='unknown',rounds=0,stats=[],warnings=['文字识别未完成，无法反推阵型和兵种。截图已保留，请检查存储空间和 RapidOCR 后重新识别。'])
+        if panels:parsed['panels']=panels
         if folder is not None and (folder/'panels').is_dir():
             try:
                 panels=result_panels.archive_panels(folder,temp,progress,cancel,len(shifts))
@@ -239,7 +311,7 @@ def publish(uid, title, source, *, folder=None, rows=None, progress=None, cancel
         if 'panels' in parsed:summary['panelCount']=len(parsed['panels']['images'])
         summary.update(id=key,title=str(title or '采集战报').strip()[:64],source=source,
                        created=datetime.now(timezone.utc).isoformat(),pages=len(shifts),count=len(rows))
-        dump(temp/'report.json',{**parsed,**summary,'height':shifts[0] if shifts else 0,'width':width,'offsets':shifts})
+        dump(temp/'report.json',{**parsed,**summary,'height':height,'width':width,'offsets':shifts})
         dump(temp/'summary.json',summary)
         with LOCK:
             if cancel and cancel.is_set():raise Problem('已取消。')
@@ -253,9 +325,15 @@ def publish(uid, title, source, *, folder=None, rows=None, progress=None, cancel
         if temp.is_dir():shutil.rmtree(temp,ignore_errors=True)
 
 
-def start(uid, source):
+def start(uid, source, *, retry=None):
     with LOCK:
         if any(j['running'] for j in JOBS.values()):raise Problem('本机正在处理另一份战报，请稍后重试。')
+        if retry is not None:
+            if retry.resolve()!=STORE.resolve()/str(int(uid))/retry.name:raise Problem('战报路径无效。')
+            retry=retry.resolve()
+            original=load(saved_file(retry,'summary.json'),65536)
+            if original.get('id')!=retry.name or not original.get('pages'):
+                raise Problem('该战报没有存档截图，无法重新识别。')
         if source and source not in legacy_sources():raise Problem('本机采集不存在。')
         if len(history(uid))>=LIMIT:raise Problem('请先移除旧战报，最多保留 100 份。')
         event=threading.Event()
@@ -266,25 +344,31 @@ def start(uid, source):
         logfile=folder_runs/(now.strftime('%Y%m%d%H%M%S%f')+'-'+uuid.uuid4().hex+'.json')
         job=JOBS[uid]=dict(running=True,stage='starting',count=0,message='准备中',cancel=event,
                            started=now.isoformat(),source='legacy' if source else 'capture',tokens=0)
+        if retry is not None:job.update(source='retry',retryId=retry.name,message='准备重新识别存档截图…')
         def progress(stage,count,message):
             with LOCK:job.update(stage=stage,count=count,message=message)
         def work():
             try:
                 STORE.mkdir(exist_ok=True,parents=True)
                 with tempfile.TemporaryDirectory(dir=STORE) as tmp:
-                    if source:
+                    if retry is not None:
+                        title='重新识别 · '+original['title'].removeprefix('重新识别 · ')
+                        summary=publish(uid,title,'retry:'+retry.name,retry=retry,progress=progress,cancel=event)
+                    elif source:
                         folder=LEGACY/source
                     else:
                         folder=Path(tmp)/'capture'
                         collector().collect(folder,progress,event)
-                    if event.is_set():raise Problem('已取消。')
-                    summary=publish(uid,'采集战报','legacy:'+source if source else 'capture',folder=folder,progress=progress,cancel=event)
+                    if retry is None:
+                        if event.is_set():raise Problem('已取消。')
+                        summary=publish(uid,'采集战报','legacy:'+source if source else 'capture',folder=folder,progress=progress,cancel=event)
                     extra=f"、{summary['panelCount']} 张战果图" if 'panelCount' in summary else ''
-                    message=f"已保存 {summary['pages']} 张详情图{extra}"
+                    message=('已另存副本，原战报未改动。' if retry is not None else '')+f"已保存 {summary['pages']} 张详情图{extra}"
                     message+=f"、{summary['count']} 行文字" if summary['count'] else '，文字识别未完成，无法反推阵型和兵种'
                     with LOCK:job.update(id=summary['id'],stage='done',count=summary['pages'],message=message+' · 本地采集 0 Token。')
             except Exception as exc:
                 if isinstance(exc,Problem) or type(exc).__name__=='CaptureError':message=str(exc)
+                elif retry is not None:message='无法重新识别，请检查存档截图、RapidOCR 和可用空间。'
                 elif isinstance(exc,ImportError):message='采集需要安装 Pillow 和 NumPy，请检查服务使用的 Python 环境。'
                 else:message='未能保存战报，请检查采集文件和可用空间。'
                 with LOCK:job.update(stage='cancelled' if event.is_set() else 'error',message='操作已取消。' if event.is_set() else message)
@@ -330,9 +414,13 @@ def dispatch(uid,data,admin):
         from real_infer import infer
         folder=archive(uid,data['id'])
         report=load(folder/'report.json',32*1024*1024)
-        # Event annotations are derived. Older archives may contain only some of them.
-        # Refresh in memory so newly supported rows work without re-importing screenshots.
-        annotate_flow(report)
+        # Older archives missed directed healing and splash hits. Rebuild in memory only.
+        if report.get('lines') and any('netLoss' not in s for s in report.get('stats', [])):
+            parsed=parse_report([{**l,'text':l.get('raw') or l['text']} for l in report['lines']])
+            parsed['warnings'].extend(w for w in report.get('warnings',[]) if w.startswith('战果面板'))
+            report.update(parsed)
+        else:
+            annotate_flow(report)
         profile=folder/'calibration.json'
         report.update(inferred=infer(report),tokens=usage(folder),calibration=load(profile,16384) if profile.is_file() else {})
         return report
@@ -340,10 +428,13 @@ def dispatch(uid,data,admin):
         path=archive(uid,data['id'])
         with LOCK:
             if data.get('confirm') is not True or not (path/'summary.json').is_file():raise Problem('请确认移除该战报。')
+            job=JOBS.get(uid,{})
+            if job.get('running') and job.get('retryId')==path.name:raise Problem('该战报正在重新识别，请先取消任务。')
             shutil.rmtree(path)
         return {'removed':True}
     if action=='import':return publish(uid,data.get('title'),'text',rows=import_text(data['text']))
-    if not admin:raise Problem('本机模拟器及旧采集仅限本机管理员操作。')
+    if not admin:raise Problem('本机采集、导入本机采集和重新识别仅限本机管理员操作。')
+    if action=='retry':return start(uid,None,retry=archive(uid,data.get('id')))
     if action=='sources':return {'items':legacy_sources()}
     if action=='probe':
         with LOCK:

@@ -590,7 +590,10 @@ body .treasureStars select:not([multiple]){width:57px;background:#fff5dc;color:#
 #consultPanel button:disabled,.deckActions button:disabled{opacity:.48;cursor:not-allowed}
 @media(max-width:540px){#consultPanel:not([hidden]){inset:auto 6px 6px;width:auto;height:min(580px,calc(100dvh - 12px))}#consultForm{padding:10px}#consultPresets button{font-size:12px}#consultInput{font-size:16px}}
 @media(max-height:480px){.consultHead{padding:5px 10px}#consultForm{padding:6px 10px}.consultEntry{margin:5px 0}#consultInput{height:40px}}
-#importDialog{width:min(540px,94vw)}
+#importDialog,#transferDialog{width:min(540px,94vw)}
+#transferDialog textarea{display:block;width:100%;height:clamp(96px,34dvh,310px);margin-top:10px;resize:vertical;padding:10px;color:inherit;background:#fff;border:1px solid var(--line);border-radius:8px;font:14px/1.5 monospace;overflow-wrap:anywhere}
+#mine .title:has(#mineActions){flex-wrap:wrap}
+#mineActions button{white-space:nowrap}
 .importBody{padding:16px 20px;line-height:1.7}
 .importSummary{margin-bottom:12px}.importSummary small{display:block;margin-top:2px}
 .importStats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin:12px 0}

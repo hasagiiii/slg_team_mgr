@@ -74,12 +74,13 @@ def infer_layouts(lines, sides, split):
     heroes={k:[h['name'] for h in s['heroes']] for k,s in sides.items()}
     section=None
     last={}
+    fragments={}
     for idx,row in enumerate(lines,1):
         if row.get('round'):break
         text=row['text']
         label=text.strip('【】。:')
         if label in ('阵型效果','阵型加成','阵法效果'):
-            section='shape';continue
+            section='shape';fragments.clear();continue
         if label in ('阵型阵石','阵石','阵石效果'):
             section='stone';last.clear();continue
         if label in ('武将战法','武将坐骑','武将战具','武将宝物','兵种特性','技术加成','建筑加成','被动阶段'):
@@ -89,6 +90,17 @@ def infer_layouts(lines, sides, split):
             matches=[k for k,v in heroes.items() if person in v]
             return matches[0] if len(matches)==1 else col if col in matches else None
         bonus=ROW_BONUS.search(text)
+        # The hero and percentage can be separate OCR boxes in either y order.
+        # Anchor the evidence to the first box so the proof opens the same line.
+        if section=='shape' and col and not bonus and row.get('y') is not None:
+            if re.fullmatch(r'(?:【[^【】]+】)?生效,?【[^【】]+】|(?:免伤|增伤)(?:增加|提高|\+)\d+(?:\.\d+)?%[。.]?',text):
+                prev=fragments.pop(col,None)
+                if prev and prev[1].get('page')==row.get('page') and abs(prev[1]['y']-row['y'])<=10:
+                    left,right=sorted((prev[1],row),key=lambda r:r['x'])
+                    if left['x']<right['x']:
+                        bonus=ROW_BONUS.search(left['text']+right['text'])
+                if bonus:idx=prev[0]
+                else:fragments[col]=(idx,row)
         if bonus and (section=='shape' or any('【'+v['name']+'】生效' in text for v in SHAPES.values())):
             who,kind,amount=bonus.groups()
             key=owner(who)

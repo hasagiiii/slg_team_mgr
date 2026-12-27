@@ -116,7 +116,9 @@ class Tests(unittest.TestCase):
         self.runner.assert_not_called()
 
     def test_cancel_after_first_frame(self):
-        self.images = iter([sample(['detail','team','attack','defence'])])
+        frame = sample(['detail','team','attack','defence'])
+        frame.paste('red', (1790, 500, 1820, 530))
+        self.images = iter([frame])
         def stop(stage, count, message):
             if count:
                 self.cancel.set()
@@ -124,7 +126,56 @@ class Tests(unittest.TestCase):
             auto.collect(self.root, stop, self.cancel)
         self.assertFalse(self.actions)
         self.assertTrue((self.root/'0000.png').exists())
+        with Image.open(self.root/'0000.png') as saved:
+            self.assertEqual(saved.size,(1920,1080))
+            self.assertEqual(saved.tobytes(),frame.tobytes())
+        self.assertEqual(json.loads((self.root/'viewport.json').read_text()),[190,985])
         self.assertEqual(json.loads((self.root/'offsets.json').read_text()), [795])
+
+    def test_full_width_ocr_and_stitch(self):
+        from ppocr import recognize_frame
+        for width in (1280,1920,2560):
+            scale=width/1920
+            top,bottom=round(190*scale),round(985*scale)
+            frame=Image.new('RGB',(width,round(1080*scale)),'black')
+            frame.paste('red',(0,top,width,bottom))
+            def ocr(strip,use_cls):
+                self.assertEqual(strip.size,(width,bottom-top))
+                self.assertEqual(strip.getpixel((width-1,0)),(255,0,0))
+                def box(x,end,text):
+                    return ([[x*scale,10],[end*scale,10],[end*scale,40],[x*scale,40]],text,.99)
+                return [box(1040,1810,'武力/智力/统率'),box(1820,1860,'三')],None
+            rows=list(recognize_frame(ocr,frame,1,[top,bottom]))
+            self.assertEqual([r['text'] for r in rows],['武力/智力/统率'])
+        cap=auto.Capture(self.root)
+        cap.size,cap.body_top=frame.size,top
+        auto._save(cap,frame,bottom-top)
+        auto._save(cap,frame,400)
+        self.assertEqual(cap.finish(),bottom-top+400)
+        with Image.open(self.root/'long-001.png') as stitched:
+            self.assertEqual(stitched.size,(width,bottom-top+400))
+            self.assertEqual(stitched.getextrema(),((255,255),(0,0),(0,0)))
+
+    @unittest.skipUnless((HERE/'.ocr-libs/rapidocr_onnxruntime').is_dir() and Path('C:/Windows/Fonts/msyh.ttc').exists(),
+                         'requires local RapidOCR and Microsoft YaHei')
+    def test_right_edge_with_local_ocr(self):
+        from PIL import ImageDraw, ImageFont
+        from reader import recognize_battle
+        frame=Image.new('RGB',(1920,1080),'#393939')
+        draw=ImageDraw.Draw(frame)
+        font=ImageFont.truetype('C:/Windows/Fonts/msyh.ttc',30)
+        prefix='【弦惊】满级效果生效，【弓兵系】队伍武将武力/智力/'
+        x=1790-round(draw.textlength(prefix,font=font))
+        draw.text((x,480),prefix+'统率',font=font,fill='white')
+        draw.text((x,525),'额外增加10点。',font=font,fill='white')
+        draw.text((800,1010),'固定导航栏',font=font,fill='white')
+        (self.root/'viewport.json').write_text('[190,985]')
+        frame.save(self.root/'0000.png')
+        rows=recognize_battle(self.root)
+        text=''.join(r['text'] for r in rows)
+        self.assertIn('统率',text)
+        self.assertIn('额外增加10点',text)
+        self.assertNotIn('导航',text)
 
     def test_invalid_overlap(self):
         self.images = iter([sample(['detail','team','attack','defence'])]+[sample(['detail'],2500)]*6)
@@ -256,11 +307,9 @@ class Tests(unittest.TestCase):
         def replay_frame(guest, allow_simple=False):
             img = next(self.images)
             return img, guest.layout.mode(img)
-        def fake_ocr(root, cancel):
-            lines = json.loads((REAL/'lines.json').read_text(encoding='utf-8-sig'))
-            (root/'lines.json').write_text(json.dumps(lines),encoding='utf-8')
-            return lines
-        with patch.object(auto.Guest, 'page', replay_frame), patch('reader.recognize', fake_ocr):
+        def fake_ocr(root, cancel, progress):
+            return json.loads((REAL/'lines.json').read_text(encoding='utf-8-sig'))
+        with patch.object(auto.Guest, 'page', replay_frame), patch('reader.recognize_battle', fake_ocr):
             result = self.collect()
         self.assertTrue(result['ocr'])
         self.panels.assert_called_once()
@@ -280,6 +329,36 @@ class Tests(unittest.TestCase):
         self.assertEqual(json.loads((self.root/'offsets.json').read_text()), [795])
         self.assertEqual(json.loads((self.root/'lines.json').read_text()), [])
         self.assertTrue((self.root/'0000.png').exists())
+
+    def test_ppocr_columns_and_icons(self):
+        from ppocr import battle_lines
+        def box(x,y,w,text):
+            return ([[x,y],[x+w,y],[x+w,y+36],[x,y+36]],text,.99)
+        boxes=[box(150,101,205,'【反制】(预备)。'),box(40,100,100,'【孙权】'),
+               box(862,100,420,'这【周泰】的智力增加10(208.3)。'),
+               box(862,149,420,'※【甘宁】的统率增加10(241.1)。'),
+               box(790,220,42,'甲'),box(851,220,42,'乙')]
+        rows=list(battle_lines(5,1680,boxes))
+        self.assertEqual([r['text'] for r in rows],['【孙权】【反制】(预备)。',
+            '【周泰】的智力增加10(208.3)。','【甘宁】的统率增加10(241.1)。','甲','乙'])
+        self.assertEqual((rows[1]['page'],rows[1]['x'],rows[1]['y']),(5,862,118))
+
+    def test_ppocr_archive_is_read_only(self):
+        import reader
+        rows=[dict(page=0,x=862,y=118,text='【周泰】')]
+        (self.root/'0000.webp').touch()
+        (self.root/'lines.json').write_text('[]')
+        def worker(cmd,cancel,timeout,cwd,output,tick):
+            self.assertEqual(Path(cmd[2]).name,'ppocr.py')
+            self.assertEqual(cmd[-2:],[str(self.root.resolve()),'.webp'])
+            (Path(cwd)/'progress').write_bytes(b'.')
+            tick()
+            (Path(cwd)/'lines.json').write_text(json.dumps(rows))
+        calls=[]
+        with patch.object(reader,'local_run',worker):
+            self.assertEqual(reader.recognize_battle(self.root,suffix='.webp',progress=lambda *a:calls.append(a)),rows)
+        self.assertEqual(calls,[('ocr',1,'PP-OCRv4 本机识别 1 / 1')])
+        self.assertEqual((self.root/'lines.json').read_text(),'[]')
 
     def test_ocr_reads_original_frames(self):
         import reader

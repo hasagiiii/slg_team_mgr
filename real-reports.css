@@ -1,4 +1,6 @@
 #realReports{padding-bottom:36px}#realReports [hidden]{display:none!important}
+#rrCaptureRequirement{margin:0 0 12px;padding:10px 14px;border-left:4px solid #cc7614;border-radius:6px;background:#fff0cc;color:#703b0b;line-height:1.6}
+#rrCaptureRequirement strong{color:#913713}
 #realReports .rrPanelGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,405px),1fr));gap:12px}
 #realReports .rrPanelGrid section{min-width:0;border:1px solid var(--line);border-radius:8px;background:#faf8ef;padding:12px;font-size:14px;line-height:1.9;overflow-wrap:anywhere}
 #realReports .rrPanelGrid .rrActions{margin:0 0 5px}#realReports .rrPanelGrid strong{font-size:16px;margin-right:auto}
@@ -18,11 +20,19 @@
 #rrSim .rrSet{margin:14px 0}
 #rrSim .duelSide>*{grid-column:1/-1;min-width:0}
 #rrSim .duelSide{gap:8px}
+#rrSim .rrSource{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+#rrSim .rrSource select{width:100%;min-width:0;text-overflow:ellipsis}
+#rrSim .rrSideFields{display:contents}
+#rrSim .rrSideFields>*{grid-column:1/-1;min-width:0}
+#rrSim .rrSideFields>details:not(.foeBonuses){padding-top:10px;margin-top:8px;border-top:1px solid var(--line)}
 #rrSim .duelHeader span{font-size:16px}
 #rrSim .rrDeck :disabled,#rrSim .foeBonusFields :disabled{opacity:1;cursor:default}
 #rrSim .rrDeck .kitCompact{grid-template-columns:repeat(2,minmax(0,1fr))}
 #rrSim .rrDeck .kitCompact button{font-size:12px}
 #rrSim .rrDeck .draftFoot{justify-content:space-between;gap:6px;flex-wrap:wrap}
+#rrSim .rrHP{display:inline-flex;align-items:center;gap:5px;font-weight:600}
+#rrSim .rrHP input{box-sizing:border-box;width:6.5em;padding:4px 6px;text-align:right;font-variant-numeric:tabular-nums}
+#rrSim .rrHP input:invalid{border-color:#b53c22}
 #rrSim .rrDeck .deckTop{grid-template-columns:auto auto minmax(0,300px) minmax(0,1fr)}
 #rrSim .rrDeck .deckTactics label{display:flex;justify-content:space-between;align-items:center;gap:5px}
 #rrSim .rrDeck .deckTactics b{color:var(--ink);font-weight:500;overflow-wrap:anywhere}
@@ -107,7 +117,13 @@
 #rrBatchResult select{max-width:100%}
 #rrBatchResult progress{accent-color:var(--accent);max-width:100%}
 #rrCompared .resultHP small{display:block;margin-top:4px;font-variant-numeric:tabular-nums}
-#rrCompared [data-report-panel="3"] h4{margin:16px 0 6px}
+#rrCompared [data-report-panel="3"]>h4,#rrRounds h4{margin:16px 0 6px}
+#rrCompared .rrTroopPair{border-top:1px solid var(--line);padding:6px 0;line-height:1.7}
+#rrCompared .rrTroopPair .resultMetric>span:first-child{color:var(--muted)}
+#rrCompared .rrTroopPair+.resultTotal{margin-top:0}
+@container (max-width:119px){
+ #rrCompared [data-report-panel="3"] .resultMetric{flex-direction:column;align-items:center;gap:0;line-height:1.5}
+}
 #rrCompared [data-proof]{font-size:13px;padding:4px 8px}
 #rrCompared .reportTabs button{min-width:0;white-space:nowrap}
 @media(max-width:510px){
@@ -126,21 +142,19 @@
 
 #rrCompared .rrDiffTools{gap:8px}
 #rrCompared .rrDiffTools input{flex:1 1 190px;min-width:0}
-#rrDiffLog :is(.rrDiffHead,.rrDiffRow,.rrDiffLineup){display:grid;grid-template-columns:repeat(2,var(--line-width) minmax(0,1fr) minmax(0,1fr));align-items:stretch}
-#rrDiffLog .rrDiffLineup{background:#222328;grid-auto-rows:minmax(38px,auto)}
-#rrCompared .rrDiffLineup .rrDiffRow{display:contents}
+#rrDiffLog :is(.rrDiffHead,.rrDiffRow){display:grid;grid-template-columns:var(--diff-side) var(--match-width) var(--diff-side);align-items:stretch}
 #rrDiffLog .rrDiffLineup [data-wing]{width:100%;box-sizing:border-box;border-right:1px solid #ffffff24}
-#rrDiffLog .rrDiffRow>*{grid-row:var(--roster-row,1)}
+#rrDiffLog .rrDiffRow>*{grid-row:1}
 #rrDiffLog .rrDiffLineup .teamTitle>span{text-align:center;font-weight:700;color:var(--army)}
 #rrCompared .rrDiffHead{position:sticky;top:0;z-index:2;background:#161b22;text-align:center;line-height:42px;font-size:14px}
 #rrDiffLog{height:clamp(395px,65vh,790px);overflow:auto;overscroll-behavior:contain;background:#0d1117;color:#e6edf3;border-radius:9px;font-variant-numeric:tabular-nums;scrollbar-width:thin;min-width:0}
-#rrDiffLog .rrDiffGrid{--line-width:54px;min-width:760px;padding:0;overflow:visible;background:linear-gradient(90deg,#39424c,#323338 50%,#423839) 0 0/50% 100%}
+#rrDiffLog .rrDiffGrid{--line-width:54px;--match-width:clamp(72px,8vw,108px);--diff-side:var(--line-width) repeat(2,minmax(0,1fr));min-width:760px;padding:0;overflow:visible;background:#222328}
 #rrCompared #rrDiffRows>h4.combatHeading{position:sticky;top:42px;z-index:1;font-size:15px;padding:6px}
 #rrDiffLog .combatHeading::before,#rrDiffLog .combatHeading::after{content:none}
-#rrDiffLog :is(.rrDiffRow,.rrDiffHead){background-image:linear-gradient(to right,#0002 var(--line-width),transparent var(--line-width)),linear-gradient(to right,transparent calc(50% + var(--line-width)/2 - 1px),#ffffff14 calc(50% + var(--line-width)/2),transparent calc(50% + var(--line-width)/2 + 1px));background-size:50% 100%}
-#rrDiffLog .rrDiffRow>div{grid-column:2/4}#rrDiffLog .rrDiffRow>button{grid-column:5/7}
+#rrDiffLog :is(.rrDiffRow,.rrDiffHead){background-image:linear-gradient(to right,#0002 var(--line-width),transparent var(--line-width)),linear-gradient(to right,transparent calc(50% + var(--line-width)/2 - 1px),#ffffff14 calc(50% + var(--line-width)/2),transparent calc(50% + var(--line-width)/2 + 1px));background-size:calc((100% - var(--match-width))/2) 100%;background-repeat:space no-repeat}
+#rrDiffLog .rrDiffRow>div{grid-column:2/4}#rrDiffLog .rrDiffRow>button{grid-column:6/8}
 #rrDiffLog div[data-wing=attack]{grid-column:2}#rrDiffLog div[data-wing=defense]{grid-column:3}
-#rrDiffLog button[data-wing=attack]{grid-column:5}#rrDiffLog button[data-wing=defense]{grid-column:6}
+#rrDiffLog button[data-wing=attack]{grid-column:6}#rrDiffLog button[data-wing=defense]{grid-column:7}
 #rrDiffLog .rrDiffRow{border-top:1px solid #ffffff14;line-height:1.65;font-size:14px}
 #rrCompared #rrDiffLog .rrDiffRow>[data-wing]{display:block;padding:6px 10px;min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:1.7}
 #rrDiffLog .rrDiffRow>.combatLine{color:#eeeae3;background:none;text-align:left}
@@ -150,24 +164,27 @@
 #rrDiffLog .rrDiffRow .combatEffect{margin-left:calc((var(--depth) - 1)*.8em);display:inline;padding-left:.8em}
 #rrDiffLog .rrDiffRow>button{border:0;border-radius:0;font-family:inherit;white-space:normal}
 #rrDiffLog .rrDiffRow>button:is(:hover,:focus-visible){box-shadow:inset 0 0 0 1px #ffffff66;outline:none}
-#rrDiffLog .rrDiffRow>.rrLineNo{display:block;align-self:var(--number-align,start);font:12px/18px monospace;color:#b6b8bd;white-space:nowrap;text-align:right;padding:8px 6px 0 0;margin:0}
+#rrDiffLog .rrDiffRow>.rrLineNo{display:block;align-self:center;font:12px/18px monospace;color:#b6b8bd;white-space:nowrap;text-align:right;padding:0 6px 0 0;margin:0}
 #rrDiffLog .rrDiffRow>small.rrLineNo{grid-column:1}
-#rrDiffLog .rrDiffRow>label.rrLineNo{grid-column:4;cursor:pointer}
+#rrDiffLog .rrDiffRow>label.rrLineNo{grid-column:5;cursor:pointer}
 #rrDiffLog .rrDiffRow>label.rrLineNo:hover{text-decoration:underline}
-#rrDiffLog .rrDiffLineup .rrDiffRow>.rrLineNo{padding-top:0}
+#rrDiffLog .rrDiffRow:has(small~small,label~label){min-height:38px}
+#rrDiffLog .rrLineNo:has(~small.rrLineNo):is(small),#rrDiffLog label.rrLineNo:has(~label.rrLineNo){align-self:start}
+#rrDiffLog .rrDiffRow>small~small.rrLineNo,#rrDiffLog .rrDiffRow>label~label.rrLineNo{align-self:end}
 #rrDiffLog .rrDiffRow b:is(.ally,.foe){color:var(--army)}
 #rrDiffLog .rrDiffRow mark{color:#ffda73;background:none}
 #rrDiffLog [data-proof] strong{color:#ffdf96;font-weight:500}
 #rrDiffLog [data-proof].loss mark{color:#ffb79f}#rrDiffLog [data-proof].heal mark{color:#9de5bc}
 #rrDiffLog .rrDelta{display:inline-block;margin-left:6px;padding:0 5px;border-radius:4px;font-size:12px;color:inherit;background:#ffffff10}
-#rrDiffLog .same .rrDelta{font-weight:400;color:#b6b8bd;background:none}
+#rrDiffLog .rrDiffRow>.rrDiffSame{grid-column:4;align-self:center;text-align:center;font-size:12px;font-weight:400;line-height:18px;color:#b6b8bd;text-wrap:balance}
 /* Split diff: color only the event cells, never the opposite army's empty column. */
-#rrDiffLog .rrDiffRow:is(.sim,.changed)>div{--diff-ink:#ffa198;--diff-em:#f851493d;background-color:#f8514926}
-#rrDiffLog .rrDiffRow:is(.real,.changed)>button{--diff-ink:#7ee787;--diff-em:#3fb9503d;background-color:#3fb95026}
-#rrDiffLog .rrDiffRow:is(.sim,.changed)>small.rrLineNo{color:#ffa198;font-weight:600}
-#rrDiffLog .rrDiffRow:is(.real,.changed)>label.rrLineNo{color:#7ee787;font-weight:600}
-#rrDiffLog :is(.sim,.changed)>small.rrLineNo::after{content:' −'}
-#rrDiffLog :is(.real,.changed)>label.rrLineNo::after{content:' +'}
+#rrDiffLog .rrDiffRow>div:is(.sim,.changed){--diff-ink:#ffa198;--diff-em:#f851493d;background-color:#f8514926}
+#rrDiffLog .rrDiffRow>button:is(.real,.changed){--diff-ink:#7ee787;--diff-em:#3fb9503d;background-color:#3fb95026}
+#rrDiffLog .rrDiffRow>[data-wing].same:not(.sim){background:none}
+#rrDiffLog small.rrLineNo:has(+div:is(.sim,.changed)){color:#ffa198;font-weight:600}
+#rrDiffLog label.rrLineNo:has(+button:is(.real,.changed)){color:#7ee787;font-weight:600}
+#rrDiffLog small.rrLineNo:has(+div:is(.sim,.changed))::after{content:' −'}
+#rrDiffLog label.rrLineNo:has(+button:is(.real,.changed))::after{content:' +'}
 #rrDiffLog :is(.sim,.real,.changed) .rrDelta{color:var(--diff-ink);background:var(--diff-em)}
 #rrDiffLog .changed mark{background:var(--diff-em);border-radius:3px}
 @media(max-width:650px){

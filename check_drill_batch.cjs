@@ -1737,9 +1737,16 @@ async function main(){
   ctx.armyRules.troops[4000]={arm:4};team.troop=4000;ctx.poolState.research={4:10};
   for(const h of fixtureHeroes)h.arms=[4];
   try{
-   const sides=ctx.test.regularSides();assert.deepEqual(Array.from(sides[0][0].stats),[202.8,202.8,214.8,190.8]);
-   const text=techText(ctx.test.report(ctx.test.battle(sides,1),1));
-   assert.equal((text.match(/额外增加10。/g)||[]).length,3);assert.equal((text.match(/提高10%。/g)||[]).length,3);
+   const sides=ctx.test.regularSides();assert.deepEqual(Array.from(sides[0][0].stats),[190.8,190.8,202.8,190.8]);
+   const fight=ctx.test.battle(sides,1),text=techText(ctx.test.report(fight,1));
+   assert.deepEqual(Array.from(sides[0][0].stats),[200.8,200.8,212.8,190.8]);
+   assert.equal(fight.events[0].bowEnd,9);
+   assert.match(fight.events[0].lines[0],/武力增加10（200.8）/);
+   assert.deepEqual(Array.from(fight.events[0].lines.slice(0,9),s=>s.split(' 的')[0]),[0,1,2].flatMap(j=>Array(3).fill('我·'+sides[0][j].name)));
+   const rate=stat=>`【弦惊】效果生效，【弓兵系】队伍武将${stat}提高10%。`;
+   const extra='【弦惊】满级效果生效，【弓兵系】队伍武将武力/智力/统率额外增加10点。';
+   assert(text.includes(['统率','武力','智力'].map(rate).join('')+extra));
+   assert.equal((text.match(/额外增加/g)||[]).length,1);
   }
   finally{team.troop=1000;delete ctx.armyRules.troops[4000]}
   assert.ok(!orderedHtml.includes('起始值已包含适用的等级、加点、装备和科技'));

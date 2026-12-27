@@ -27,7 +27,7 @@ def check_cancel(cancel):
         raise Cancelled('采集已取消')
 
 
-def local_run(cmd, cancel, timeout, cwd=None, output=True):
+def local_run(cmd, cancel, timeout, cwd=None, output=True, tick=None):
     """Bound child process lifetime, including a cancelled OCR operation."""
     check_cancel(cancel)
     with subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL,
@@ -44,6 +44,8 @@ def local_run(cmd, cancel, timeout, cwd=None, output=True):
                     data, _ = proc.communicate(timeout=.25)
                     break
                 except subprocess.TimeoutExpired:
+                    if tick:
+                        tick()
                     continue
         finally:
             if proc.poll() is None:
@@ -92,6 +94,7 @@ class Capture:
         self.root = root
         self.last = None
         self.shifts = []
+        self.body_top = 0
         self.misses = 0
         self.closed = False
 
@@ -133,7 +136,8 @@ class Capture:
             elif d is None or d:
                 self.frame(tail)
         self.closed = True
-        w, h = self.size
+        # The scroll height excludes the fixed header and footer of full game frames.
+        w, h = self.size[0], self.shifts[0]
         y = 0
         tiles = []
         for i, d in enumerate(self.shifts):
@@ -141,7 +145,7 @@ class Capture:
                 # Place seams inside the overlap to avoid the clipped edge of a scroll view.
                 top = (h - d) // 2
                 bottom = h if i + 1 == len(self.shifts) else (h + self.shifts[i+1]) // 2
-                tiles.append((y, im.crop((0, top, w, bottom))))
+                tiles.append((y, im.crop((0, self.body_top + top, w, self.body_top + bottom))))
                 y += bottom - top
         for p, start in enumerate(range(0, y, 14000)):
             end = min(start + 14000, y)
@@ -153,9 +157,57 @@ class Capture:
         return y
 
 
+def recognize_battle(root, cancel=None, *, suffix='.png', progress=None):
+    """Read captures or archived frames without modifying the source directory."""
+    if suffix not in ('.png', '.webp'):
+        raise ValueError('不支持的战报图片格式')
+    check_cancel(cancel)
+    with tempfile.TemporaryDirectory() as work:
+        marker = Path(work) / 'progress'
+        device = Path(work) / 'device'
+        total = sum(1 for _ in root.glob('[0-9]' * 4 + suffix))
+        last = 0
+
+        def update():
+            nonlocal last
+            try:
+                done = marker.stat().st_size
+            except FileNotFoundError:
+                return
+            if progress and done > last:
+                try:
+                    provider = device.read_text(encoding='ascii')
+                except OSError:
+                    provider = ''
+                label = {'CUDA': 'GPU (CUDA)', 'DirectML': 'GPU (DirectML)', 'CPU': 'CPU'}.get(provider, '本机')
+                progress('ocr', total, f'PP-OCRv4 {label}识别 {done} / {total}')
+                last = done
+
+        cmd = [sys.executable, '-I', str(HERE / 'ppocr.py'), str(root.resolve()), suffix]
+        try:
+            local_run(cmd, cancel, 3600, cwd=work, output=False, tick=update)
+        except Cancelled:
+            raise
+        except RuntimeError:
+            # Native driver crashes and broken optional packages require a clean process.
+            if not device.is_file() or device.read_text(encoding='ascii') not in ('probe', 'CUDA', 'DirectML'):
+                raise
+            check_cancel(cancel)
+            marker.unlink(missing_ok=True)
+            last = 0
+            if progress:
+                progress('ocr', total, 'PP-OCRv4 GPU 不可用，切换 CPU 重新识别')
+            local_run(cmd + ['--cpu'], cancel, 3600, cwd=work, output=False, tick=update)
+        update()
+        lines = json.loads((Path(work) / 'lines.json').read_text(encoding='utf-8'))
+        if not isinstance(lines, list) or not lines:
+            raise ValueError('未识别到战报文字')
+        check_cancel(cancel)
+        return lines
+
+
 def recognize(root, cancel=None):
-    # Each original frame has context above and below the seam. Select OCR lines by midpoint.
-    # Read the original frames in place. Only the JSON output needs staging.
+    """Equipment and hero mosaics depend on Windows OCR box positions."""
     check_cancel(cancel)
     with tempfile.TemporaryDirectory(dir=root) as work:
         local_run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
@@ -170,13 +222,18 @@ def recognize(root, cancel=None):
     return lines
 
 
-def export(cap, cancel=None):
+def export(cap, cancel=None, progress=None):
     root = cap.root
     offsets = root / 'offsets.json'
     tmp = root / 'offsets.json.tmp'
     tmp.write_text(json.dumps(cap.shifts), encoding='utf-8')
     tmp.replace(offsets)
-    lines = recognize(root, cancel)
+    lines = recognize_battle(root, cancel, progress=progress)
+    with tempfile.TemporaryDirectory(dir=root) as work:
+        output = Path(work) / 'lines.json'
+        output.write_text(json.dumps(lines, ensure_ascii=False), encoding='utf-8')
+        check_cancel(cancel)
+        output.replace(root / 'lines.json')
     result = []
     h = cap.shifts[0]
     for row in lines:

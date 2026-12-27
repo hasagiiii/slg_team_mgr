@@ -5,7 +5,7 @@ import json
 import unittest
 from pathlib import Path
 
-from hero_kit import checked
+from hero_kit import CATALOG, checked
 from real_infer import infer
 from real_parse import parse_report
 
@@ -15,6 +15,81 @@ TEAM=['【攻击阵容】','【郭嘉】47级兵力8643。','【防守阵容】'
 
 
 class Infer(unittest.TestCase):
+    def test_troop_declaration_beats_earlier_name_and_stale_column(self):
+        report=parse_report(TEAM[:2]+['【枪戟兵】']+TEAM[2:]+['【兵种特性】','【弓兵】弓兵系加成生效。'])
+        report['lines'].append(dict(text='【枪兵】枪兵系加成生效。',event=dict(
+            kind='setting',stat='兵种',target='全队',targetSide='attack',value='枪兵')))
+        result=infer(report)
+        self.assertEqual((result['attack']['troop'],result['defense']['troop']),(1000,4000))
+        self.assertEqual([f['value'] for f in result['attack']['facts'] if f['label']=='兵种'],['枪兵'])
+        report['lines'][-1]['event']['value']='枪戟兵'
+        report['lines'][-1]['text']='【枪戟兵】枪兵系加成生效。'
+        self.assertEqual(infer(report)['attack']['troop'],1001)
+
+    def test_panel_points_and_missing_evidence(self):
+        report=parse_report(TEAM)
+        def piece(kind,stats):
+            item=next(int(k) for k,v in CATALOG['items'].items() if v['kind']==kind)
+            return dict(id=item,stats=stats,skills=[None,None])
+        # 郭嘉 47 级，装备前为 97.04 / 228.18 / 150.54 / 214.2。
+        card=dict(index=0,name='郭嘉',stars=1,stats=dict(武力=97,智力=272,统率=150,先攻=225),
+                  kit=dict(weapon=piece('weapon',{'智力':250}),mount=piece('mount',{'先攻':105})))
+        report['panels']=dict(cards=[card],warnings=[])
+        def hero():return infer(report)['attack']['heroes'][0]
+        self.assertIsNone(hero()['points'])
+        card['stats']['先攻']=223
+        self.assertEqual(hero()['points'],[0,42,0,8])
+        self.assertEqual(hero()['pointsSource'],'panel')
+        card['stats']['武力']=90
+        self.assertIsNone(hero()['points'])
+        card['stats']['武力']=97
+        del card['kit']['mount']
+        self.assertIsNone(hero()['points'])
+        report['lines'].append(dict(text='【郭嘉】加点武力+0智力+40统率+0先攻+0。'))
+        self.assertEqual(hero()['points'],[0,40,0,0])
+
+    def test_bow_badge_confirms_level_without_percent_line(self):
+        report=parse_report(TEAM+['【弦惊】满级效果生效，【弓兵系】队伍武将武力/智力/统之三','额外增加10点。'])
+        self.assertEqual(infer(report)['defense']['research']['4'],10)
+
+    def test_defense_tech_braces_and_totems(self):
+        rows = [dict(x=x,text=t) for x,t in zip([49,67,909,975],TEAM)]
+        rows.extend(dict(x=x,text=t) for x,t in [
+            (48,'【技术加成】'),(945,'【韬锋}效果生效,我方所有武将统率增加20。'),
+            (85,'【韬锋】效果生效,我方所有武将统率增加12。'),
+            (945,'【卓策}效果生效,我方所有武将智力增加20。'),
+            (85,'【卓策】效果生效,我方所有武将智力增加10。'),
+            (945,'【雄杰}效果生效,我方所有武将武力增加13。'),
+            (945,'【兵机}效果生效,我方所有武将先攻增加20%。'),
+            (48,'【建筑加成】'),(68,'对魏阵营部队造成伤害提高12%,受到伤害降低8%。'),
+            (928,'对魏阵营部队造成伤害提高4.8%,受到伤害降低3.2%。'),
+            (928,'对蜀阵营部队造成伤害提高6%,受到伤害降低4%。'),
+            (928,'对吴阵营部队造成伤害提高9.6%,受到伤害降低6.4%。'),
+            (928,'对群阵营部队造成伤害提高6%,受到伤害降低4%。')])
+        report=parse_report(rows)
+        result=infer(report)
+        self.assertEqual(result['defense']['research'],{'65102':10,'65093':10,'totem魏':4,'totem蜀':5,'totem吴':8,'totem群':5})
+        self.assertEqual(result['attack']['research'],{'65102':6,'65093':5,'totem魏':10})
+        self.assertEqual([(f['label'],f['line']) for f in result['defense']['facts'] if f['category']=='科技'],[('韬锋',6),('卓策',8)])
+        self.assertEqual(report['lines'][5]['text'],rows[5]['text'])
+
+    def test_formation_bonus_split_into_three_boxes(self):
+        def box(x,y,text,page=1):return dict(x=x,y=y,text=text,page=page)
+        team=[box(x,i*40,t,0) for i,(x,t) in enumerate(zip([49,67,909,975],TEAM))]
+        head=team+[box(48,200,'【阵型效果】',0)]
+        name=box(219,228,'生效,【郭嘉】')
+        stat=box(459,228.5,'增伤增加4%。')
+        shape=box(85,229.5,'【锥形阵】')
+        other=box(945,229.5,'【锥形阵】生效,【刘备】免伤增加4%。')
+        for parts in ([name,stat,shape,other],[stat,other,shape,name]):
+            result=infer(parse_report(head+parts))
+            self.assertEqual({l['positions'][0] for l in result['attack']['layouts']},{1,2})
+            self.assertEqual(result['defense']['positions'][0],0)
+            self.assertEqual([f['line'] for f in result['attack']['facts'] if f['category']=='站位'],[6])
+        for wrong in (dict(stat,x=1200),dict(stat,page=2),dict(stat,y=268)):
+            side=infer(parse_report(head+[name,wrong,shape,other]))['attack']
+            self.assertFalse(any(f['category']=='站位' for f in side['facts']))
+
     def test_conflicting_stones_keep_position_evidence(self):
         lines=TEAM[:2]+['【锥形阵】生效，【郭嘉】免伤增加4%。']+TEAM[2:]+['【阵型阵石】']+['【郭嘉】的【将威】效果已施加。']*3
         side=infer(parse_report(lines))['attack']

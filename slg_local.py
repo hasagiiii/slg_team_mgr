@@ -136,6 +136,7 @@ def accounts(db):
     db.execute('ALTER TABLE players ADD COLUMN IF NOT EXISTS formations jsonb')
     db.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS team_notes jsonb NOT NULL DEFAULT '{}'")
     db.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS saved_foes jsonb NOT NULL DEFAULT '[]'")
+    db.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS temporary_teams jsonb NOT NULL DEFAULT '[]'")
     db.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS equipment jsonb NOT NULL DEFAULT '{}'")
     db.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS tactic_slots jsonb NOT NULL DEFAULT '{}'")
     hero_kit.install(db)
@@ -423,7 +424,45 @@ def merge_legacy_foes(rows,legacy):
         by_name[row['name']]=row
     return list(by_name.values())
 
+def read_temporary(db,uid,lock=False):
+    return db.execute('SELECT temporary_teams FROM players WHERE id=%s'+(' FOR UPDATE' if lock else ''),(uid,)).fetchone()[0]
+
+def store_temporary(db,uid,rows):
+    player_backup.require(len(rows)<=500 and len(encode(rows))<=4*1024*1024,'临时配队库最多保存 500 队、4 MB 数据。')
+    db.execute('UPDATE players SET temporary_teams=%s WHERE id=%s',(Jsonb(rows),uid))
+
+def manage_temporary(db,uid,data):
+    from mail_config import Problem
+    action=data.get('action')
+    if action=='list':return {'temporaryTeams':read_temporary(db,uid)}
+    rows=read_temporary(db,uid,True)
+    taken={r['name'] for r in rows}
+    if action=='add':
+        incoming=data.get('teams')
+        player_backup.require(isinstance(incoming,list) and 1<=len(incoming)<=12,'请选择需要入库的队伍。')
+        for row in incoming:
+            player_backup.require(isinstance(row,dict) and isinstance(row.get('name'),str) and row['name'].strip(),'请填写队伍名称。')
+            base=row['name'].strip()[:40].rstrip();name=base;n=2
+            while name in taken:
+                suffix=f' ({n})';name=base[:40-len(suffix)].rstrip()+suffix;n+=1
+            row['name']=name;taken.add(name)
+        rows=check_foes(db,incoming)+rows
+    elif action in ('update','delete'):
+        name=data.get('name')
+        if not isinstance(name,str) or name not in taken:raise Problem('该临时队伍已不存在，请重新打开配队库。')
+        index=next(i for i,row in enumerate(rows) if row['name']==name)
+        if action=='delete':rows.pop(index)
+        else:
+            updated,=check_foes(db,[data.get('team')])
+            if updated['name'] in taken-{name}:raise Problem('临时库中已有同名队伍，请换个名称。')
+            rows[index]=updated
+    else:raise Problem('不支持的临时配队操作。')
+    store_temporary(db,uid,rows)
+    return {'temporaryTeams':rows}
+
 def manage_foes(db,uid,data):
+    if data.get('library')=='temporary':return manage_temporary(db,uid,data)
+    if 'library' in data:raise ValueError()
     action=data.get('action')
     if action=='list':return {'savedFoes':read_foes(db,uid)}
     if action=='delete':
@@ -456,6 +495,7 @@ def export_player(db,player):
         'savedRoster':[heroes[i] for i in pool['heroes']],
         'personalPool':pool,
         'savedFoes':read_foes(db,uid),
+        'temporaryTeams':read_temporary(db,uid),
         'plans':[{'id':i,'title':title,'created':created.isoformat(),'body':body}
                  for i,title,created,body in plans],
     }
@@ -491,6 +531,7 @@ def import_player(db,uid,data):
         rows=check_foes(db,data['savedFoes']) if 'savedFoes' in data else read_foes(db,uid,True)
         if legacy:rows=merge_legacy_foes(rows,check_foes(db,legacy))
         store_foes(db,uid,rows)
+    if 'temporaryTeams' in data:store_temporary(db,uid,check_foes(db,data['temporaryTeams']))
     player_backup.replace_player(db,uid,data)
     return {'imported':True,'foesRestored':True}
 

@@ -6,7 +6,7 @@ import unicodedata
 
 
 _STATS_NOTE = (
-    '兵损和恢复按本人实际损失及收到的治疗累计，盾甲抵挡不计入兵损。'
+    '净兵损为开场兵力减末次余兵。累计受损包括治疗后再次损失的兵力，不含盾甲抵挡。'
     '攻击按明确发起的攻击记录计次，伤害和暴击只计能与目标兵损配对的攻击，'
     '控制只计明确施加的控制状态。无法确认来源的兵损另列。恢复数值缺字时按余兵差额校验补全，识别可能有误，请以原图为准。'
 )
@@ -19,8 +19,10 @@ _HERO = r'[\u3400-\u9fffA-Za-z·]{1,12}'
 _MEMBER = re.compile(rf'【?({_HERO})】?(\d{{1,3}})级[，,]?兵力:?(\d{{1,7}})(?!\d)')
 _STRIKE = re.compile(rf'^【?({_HERO})】?对【?({_HERO})】?发动(普通|武力|智力|谋略|兵刃)?攻击')
 _CONTROL = re.compile(rf'^【?({_HERO})】?为【?({_HERO})】?施加【({_HERO})】(?:效果)?[。.]?$')
+_HEALER = r'(?:【[^】]{0,12}】为(?=【[^】]{0,12}】恢复兵力))?'
+_CAUSE = r'(?:的兵力策反|的兵力招降|受到(?:【[^】]{1,12}】|溅射)伤害,?)'
 _CHANGE = re.compile(
-    rf'^【?({_HERO}?)】?(的兵力策反|的兵力招降|受到【[^】]{{1,12}}】伤害,?)?(损失|恢复)兵力:?'
+    rf'^{_HEALER}【?({_HERO}?)】?({_CAUSE})?(损失|恢复)兵力:?'
     r'(\d{1,7})(暴击)?(?:\((\d{1,7})\)|M(?=.*已溃灭)|(?=[。.,]|$))'
 )
 _NUMBER = re.compile(
@@ -123,26 +125,32 @@ def _correct_names(text, roster):
     return _NAMES.sub(correct, text)
 
 
-def _repair_change(line, neighbors, roster):
+_BALANCE = re.compile(
+    rf'^({_HEALER})(?:【([^】]{{0,12}})】|[^【】]{{0,2}}】)?({_CAUSE})?(恢复|损失)兵力'
+    r'([0-9\]]{0,7})(暴击)?(\(|巛)([0-9\]]{1,7})\)。?(\(已溃灭\)?)?。?$')
+
+
+def _repair_change(line, neighbors, roster, shared):
     """Recover a split OCR entry only if its numbers also match the troop ledger."""
     text = line['text']
     if '恢复兵力' not in text and '损失兵力' not in text:
         return text
-    fused = re.fullmatch(r'【([^】]+)】(的兵力策反)?恢复兵力(\d{0,6})巛([0-9\]]{1,7})\)。?', text)
-    if fused and fused[1] in roster:
-        before = roster[fused[1]]['remaining']
-        after = int(fused[4].replace(']', '1'))
-        if before is not None and after - before == int(fused[3] + '0'):
+    # OCR can lose a name or fuse the final zero and opening parenthesis into 巛.
+    # Never override a known target or guess between matching troop balances.
+    match = _BALANCE.fullmatch(text)
+    if match:
+        prefix, name, cause, verb, digits, critical, separator, left, defeated = match.groups()
+        fused = separator == '巛'
+        if name in shared or (name in roster and not fused) or not digits:return text
+        amount = int(digits.replace(']', '1') + ('0' if fused else ''))
+        after = int(left.replace(']', '1'))
+        if defeated and (after or verb != '损失'):return text
+        before = after + (amount if verb == '损失' else -amount)
+        if shared and name not in roster:return text
+        matches = [n for n,h in roster.items() if h['remaining'] == before and (name not in roster or n == name)]
+        if len(matches) == 1 and amount > 0 and before > 0:
             line['inferred'] = True
-            return f'【{fused[1]}】{fused[2] or ""}恢复兵力{after-before}({after})。'
-    # Some OCR rows contain only the tail of a name. Match only a unique balance.
-    short = re.fullmatch(r'[^【】]{0,2}】(恢复|损失)兵力(\d{1,7})(暴击)?\((\d{1,7})\)。?', text)
-    if short:
-        before = int(short[4]) + (1 if short[1] == '损失' else -1) * int(short[2])
-        names = [name for name, hero in roster.items() if hero['remaining'] == before]
-        if len(names) == 1 and int(short[2]) > 0:
-            line['inferred'] = True
-            return '【' + names[0] + '】' + text.split('】',1)[1]
+            return f'{prefix}【{matches[0]}】{cause or ""}{verb}兵力{amount}{critical or ""}({after})。{defeated or ""}'
     for other in neighbors:
         if (other['page'] != line['page'] or abs(line['y']-other['y']) > 10
                 or other['x'] <= line['x'] or not text.endswith('恢复兵力')):
@@ -297,9 +305,10 @@ def parse_report(rows):
     pending = None
     unattributed = 0
     uncertain = 0
+    last_change = {}
     for index, line in enumerate(lines):
         line['text'] = _correct_names(line['text'], by_name)
-        text = line['text'] = _repair_change(line, lines[max(0,index-1):index+2], by_name)
+        text = line['text'] = _repair_change(line, lines[max(0,index-1):index+2], by_name, shared)
         label = text.strip('【】。:')
         number = _round_number(label)
         if number:
@@ -348,20 +357,26 @@ def parse_report(rows):
             continue
         change = _CHANGE.match(text)
         if not change:
-            if '损失兵力' in text or '恢复兵力' in text:
+            if re.search(r'(?:损失|恢复)兵力(?!】)', text):
                 uncertain += 1
             continue
         name, cause, verb, value, critical, remaining = change.groups()
         field = 'loss' if verb == '损失' else 'heal'
         amount = int(value)
+        hero = by_name.get(name)
+        if hero:
+            signature = (current_round, field, amount, remaining)
+            if amount and remaining is not None and last_change.get(name) == signature and hero['remaining'] == int(remaining):
+                line['duplicate'] = True
+                continue
+            last_change[name] = signature
         line.update(kind=field, target=name, amount=amount, critical=bool(critical))
         if cause:
-            line['cause'] = cause[1:] if cause.startswith('的') else cause[3:cause.index('】')]
+            line['cause'] = cause[1:] if cause.startswith('的') else cause[2:].rstrip(',').removesuffix('伤害').strip('【】')
         if remaining is not None:
             line['remaining'] = int(remaining)
         if '已溃灭' in text:
             line['remaining'] = 0
-        hero = by_name.get(name)
         if hero:
             hero[field] += amount
             hero['remaining'] = line.get('remaining')
@@ -383,10 +398,14 @@ def parse_report(rows):
     inferred = sum(bool(line.get('inferred')) for line in lines)
     if inferred:
         warnings.append(f'{inferred} 条兵力记录根据余兵差额补全，请核对原图。')
+    duplicates = sum(bool(line.get('duplicate')) for line in lines)
+    if duplicates:
+        warnings.append(f'{duplicates} 条重复兵力记录已跳过，原文保留在流水中。')
     if uncertain:
         warnings.append(f'{uncertain} 条兵力记录未识别完整或武将不明，未计入个人统计。')
     for side, heroes in teams.items():
         for hero, stat in zip(heroes, (s for s in stats if s['side'] == side)):
+            stat['netLoss'] = hero['troops'] - stat['remaining'] if stat['remaining'] is not None and hero['name'] not in shared else None
             if stat['remaining'] is not None and hero['troops'] - stat['loss'] + stat['heal'] != stat['remaining']:
                 warnings.append(f"{hero['name']}的初始兵力减去兵损再加恢复与余兵不符，请复核。")
     if unattributed:

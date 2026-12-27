@@ -18,6 +18,7 @@ else:
 
 ADB = Path('D:/TapTap/Support/android_emulator/engine/nx_main/adb.exe')
 DEVICE = '127.0.0.1:16416'
+# Matching excludes the fixed round selector. Saved frames retain the whole game.
 RECT = (110, 190, 1790, 985)
 # The top right button names the view it switches TO. Keep both templates.
 BOXES = {
@@ -179,9 +180,8 @@ class Guest:
         return all(self.layout.matches(img, key) for key in ('team', 'attack', 'defence'))
 
 
-def _save(cap, body, shift):
-    cap.size = body.size
-    body.save(cap.root / f'{len(cap.shifts):04}.png', compress_level=2)
+def _save(cap, image, shift):
+    image.save(cap.root / f'{len(cap.shifts):04}.png', compress_level=2)
     cap.shifts.append(shift)
     tmp = cap.root / 'offsets.json.tmp'
     tmp.write_text(json.dumps(cap.shifts), encoding='utf-8')
@@ -227,7 +227,10 @@ def _walk(cap, progress, cancel, one=False):
     box = layout.coords(*RECT)
     prev = img.crop(box)
     check_cancel(cancel)
-    _save(cap, prev, prev.height)
+    cap.size = img.size
+    cap.body_top = box[1]
+    (cap.root / 'viewport.json').write_text(json.dumps([box[1], box[3]]), encoding='utf-8')
+    _save(cap, img, prev.height)
     progress('capturing', 1, '已确认详细模式，正在采集战报。')
     step, stationary, cautious, retries = 205, 0, 0, 0
     for _ in range(420):
@@ -261,7 +264,7 @@ def _walk(cap, progress, cancel, one=False):
         else:
             stationary = retries = 0
             check_cancel(cancel)
-            _save(cap, body, d)
+            _save(cap, img, d)
             prev = body
             if not corrected:
                 # Do not learn from a recovery gesture or accelerate sharply
@@ -305,10 +308,10 @@ def _collect(root, progress, cancel, *, cli=False, one=False):
         capture_results(guest,root,progress,count)
         if cli:
             cap.finish()
-        progress('ocr', count, '已到达战斗结束，正在本机识别中文。')
+        progress('ocr', count, '已到达战斗结束，正在本机使用 PP-OCRv4 识别战报。')
         check_cancel(cancel)
         try:
-            ok = export(cap, cancel) > 0
+            ok = export(cap, cancel, progress) > 0
         except Cancelled:
             raise
         except Exception:
@@ -316,7 +319,7 @@ def _collect(root, progress, cancel, *, cli=False, one=False):
         check_cancel(cancel)
         if not ok and not (root / 'lines.json').exists():
             (root / 'lines.json').write_text('[]', encoding='utf-8')
-        message = '采集及识别已完成。' if ok else '已保留全部截图，文字识别未完成，请检查 Windows 中文识别组件。'
+        message = '采集及识别已完成。' if ok else '已保留全部截图，文字识别未完成，请检查 RapidOCR 安装。'
         progress('done', count, message)
         return {'count': count, 'ocr': ok, 'message': message}
     except (Cancelled, CaptureError):

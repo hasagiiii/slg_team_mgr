@@ -23,6 +23,18 @@ def teams():
 
 
 class TestPanels(unittest.TestCase):
+    def test_card_order_precedes_log_order(self):
+        names=['孙权','黄盖','马超','周泰','太史慈','甘宁']
+        report=teams()
+        report['defense']=[dict(name=n,level=48,troops=hp) for n,hp in [('甘宁',8788),('太史慈',8446),('周泰',8023)]]
+        report['panels']=dict(cards=[dict(index=i,name=n,stars=i) for i,n in reversed(list(enumerate(names)))],warnings=[])
+        result=real_infer.infer(report)
+        self.assertEqual([h['name'] for side in ('attack','defense') for h in result[side]['heroes']],names)
+        self.assertEqual([h['troops'] for h in result['defense']['heroes']],[8023,8446,8788])
+        self.assertEqual(result['attack']['sourceSlots'],[2,0,1])
+        self.assertEqual(result['defense']['sourceSlots'],[2,1,0])
+        self.assertEqual(report['defense'][0]['name'],'甘宁')
+
     def setUp(self):
         t=tempfile.TemporaryDirectory();self.addCleanup(t.cleanup)
         self.root=Path(t.name)
@@ -122,8 +134,10 @@ class TestPanels(unittest.TestCase):
         self.assertEqual(data['panels']['warnings'],[])
         cards=data['panels']['cards']
         self.assertEqual([c['name'] for c in cards],NAMES)
-        self.assertEqual(data['inferred']['attack']['heroes'][1]['itemQuality']['11511'],3)
-        self.assertEqual(data['inferred']['defense']['heroes'][1]['itemQuality']['11554'],4)
+        indexed={h['name']:h for side in ('attack','defense') for h in data['inferred'][side]['heroes']}
+        self.assertEqual(list(indexed),NAMES)
+        self.assertEqual(indexed['马超']['itemQuality']['11511'],3)
+        self.assertEqual(indexed['郭嘉']['itemQuality']['11554'],4)
         for side in ('attack','defense'):
             for hero in data['inferred'][side]['heroes']:
                 card=cards[hero['panelIndex']]
