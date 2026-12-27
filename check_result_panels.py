@@ -35,6 +35,40 @@ class TestPanels(unittest.TestCase):
         self.assertEqual(result['defense']['sourceSlots'],[2,1,0])
         self.assertEqual(report['defense'][0]['name'],'甘宁')
 
+    def test_overview_beats_missing_or_stale_panels(self):
+        report=teams()
+        report['panels']=dict(overview=NAMES,cards=[dict(index=i,name=n) for i,n in enumerate(
+            ['马超','孙权','黄盖','','郭嘉','曹操'])],warnings=[])
+        inferred=real_infer.infer(report)
+        self.assertEqual(inferred['attack']['previousSlots'],[1,2,0])
+        self.assertEqual(inferred['attack']['sourceSlots'],[2,0,1])
+        self.assertNotIn('panelIndex',inferred['defense']['heroes'][0])
+        self.assertEqual([h['name'] for s in inferred.values() for h in s['heroes']],NAMES)
+        report['panels']=dict(overview=['司马懿','','曹操','孙权','黄盖','马超'],cards=[],warnings=[])
+        result=real_infer.infer(report)
+        self.assertEqual([h['name'] for s in result.values() for h in s['heroes']],NAMES)
+        report['panels']['overview']=['司马懿','','','孙权','孙权','马超']
+        self.assertFalse(any('sourceSlots' in s for s in real_infer.infer(report).values()))
+
+    def test_old_archive_overview(self):
+        key='e'*32
+        folder=reports.archive(7,key);folder.mkdir(parents=True)
+        summary=dict(teams(),id=key,panelCount=1,created='2026-12-27')
+        reports.dump(folder/'summary.json',summary)
+        reports.dump(folder/'report.json',dict(summary,panels=dict(images=['result'],cards=[],warnings=[]),
+                     stats=[dict(side='attack',name=h['name'],netLoss=0) for h in summary['attack']]))
+        Image.new('RGB',(1920,794)).save(folder/'panel-result.webp')
+        with patch('panel_hero.read_overview',return_value=NAMES) as read:
+            listed=reports.history(7)[0]
+            with patch.object(real_infer,'infer',side_effect=AssertionError('unexpected history recomputation')):
+                self.assertEqual(reports.history(7)[0],listed)
+            detail=reports.dispatch(7,dict(action='detail',id=key),False)
+            read.assert_called_once()
+        for row in [listed,detail]:
+            self.assertEqual([h['name'] for side in ('attack','defense') for h in row[side]],NAMES)
+        self.assertEqual([h['name'] for h in detail['stats']],NAMES[:3])
+        self.assertEqual(reports.load(folder/'summary.json'),summary)
+
     def setUp(self):
         t=tempfile.TemporaryDirectory();self.addCleanup(t.cleanup)
         self.root=Path(t.name)
@@ -130,6 +164,8 @@ class TestPanels(unittest.TestCase):
         reports.dump(self.root/'lines.json',[dict(page=0,x=0,y=20*i+15,text=t) for i,t in enumerate(lines)])
         saved=reports.publish(7,'战果测试','test',folder=self.root)
         self.assertEqual(saved['panelCount'],31)
+        for row in (saved,reports.history(7)[0]):
+            self.assertEqual([h['name'] for side in ('attack','defense') for h in row[side]],NAMES)
         data=reports.dispatch(7,dict(action='detail',id=saved['id']),True)
         self.assertEqual(data['panels']['warnings'],[])
         cards=data['panels']['cards']

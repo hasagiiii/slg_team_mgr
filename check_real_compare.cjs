@@ -175,6 +175,35 @@ async function run(){
  r.calibration=saved;env.bindLab(r);form.onsubmit({preventDefault(){}});
  assert.deepEqual(Array.from(ctx.window.reportDeckUI.snapshot(lineups[1]).hp),[8765,8201,8202]);
  console.log('PASS: troop input, totals, range validation, replay, calibration and snapshot');
+ const priorHit=ctx.document.elementFromPoint,priorLayout=env.layoutPicker;
+ env.layoutPicker=()=>({read:()=>({positions:[0,1,2]}),save(){}});
+ env.bindLab(r);
+ function drag(id,to,owner=deck){
+  const btn={dataset:{viewHero:String(id)},setPointerCapture(){},closest:()=>btn};
+  const slot={dataset:{duelSlot:String(to)},contains:()=>false,classList:{add(){},remove(){}}};
+  deck.contains=el=>el===btn||el===slot&&owner===deck;
+  ctx.document.elementFromPoint=()=>({closest:()=>slot});
+  const e={target:btn,isPrimary:true,pointerId:1,clientX:0,clientY:0};
+  deck.onpointerdown(e);deck.onpointerup({...e,clientX:100});
+  form.onsubmit({preventDefault(){}});
+ }
+ drag(10101,1,attackDeck);
+ assert.equal(lineups[1].heroes[0].id,10101);
+ drag(10101,2);
+ assert.deepEqual(Array.from(lineups[1].positions),[2,1,0]);
+ assert.deepEqual(Array.from(lineups[1].heroes,h=>h.troops),[8202,8201,8765]);
+ assert.deepEqual(Array.from(lineups[1].heroes[2].points),[30,0,10,0]);
+ assert.deepEqual(Array.from(lineups[0].heroes,h=>h.troops),[7654,8101,8102]);
+ assert.match(deck.innerHTML,/data-rr-hp="u12hp".*?data-rr-hp="u10hp"/s);
+ const priorSaved=saved;
+ await $('rrStore').onclick();
+ for(const cache of [env.loadDraft(r),null]){
+  r.calibration=cache?{}:saved;env.bindLab(r,cache);form.onsubmit({preventDefault(){}});
+  assert.deepEqual(Array.from(ctx.window.reportDeckUI.snapshot(lineups[1]).enemy.members),[10103,10102,10101]);
+ }
+ ctx.document.elementFromPoint=priorHit;env.layoutPicker=priorLayout;
+ r.calibration=saved=priorSaved;env.bindLab(r);form.oninput();
+ console.log('PASS: same-side drag, formation, HP, training, draft and calibration restore');
  const pool=ctx.poolState,drill=ctx.test.state;
  pool.teams.push({...pool.teams[0],members:[null,10103,10101],positions:[2,0,1]}, {...pool.teams[0],members:[]});
  pool.training={10103:{tier:4,stars:2,points:[0,15,0,0]}};
@@ -212,6 +241,10 @@ async function run(){
  const migrated=env.cardValues(reordered,{u00hp:8,u02hp:6,u10pt0:20,board0_cell0:44,board0_cell2:20});
  assert.deepEqual([migrated.u00hp,migrated.u01hp,migrated.u02hp,migrated.u12pt0,migrated.board0_cell0,migrated.board0_cell1],[6,8,undefined,20,20,44]);
  assert.deepEqual(env.cardValues(reordered,migrated),migrated);
+ const changedOrder={...r,inferred:{attack:{sourceSlots:[2,0,1],previousSlots:[1,2,0]}}};
+ const corrected=env.cardValues(changedOrder,{cardOrder0:1,u00hp:9,u01hp:7,u02hp:4,board0_cell1:32});
+ assert.deepEqual([corrected.u00hp,corrected.u01hp,corrected.u02hp,corrected.board0_cell0],[7,4,9,32]);
+ assert.deepEqual(env.cardValues(changedOrder,corrected),corrected);
  const oldCache=env.loadDraft(reordered);
  assert.equal(oldCache.values.u01hp,7654);
  assert.equal(oldCache.sources[0].drafts.find(([id])=>id==='1')[1].values.u00hp,4123);

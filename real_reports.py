@@ -9,6 +9,7 @@ import threading
 import time
 import uuid
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 
 from mail_config import Problem
@@ -100,6 +101,35 @@ def archive(uid, key):
     return STORE / str(int(uid)) / key
 
 
+def resolve_overview(folder,panels):
+    if not panels or 'overview' in panels or 'result' not in panels.get('images',[]):return
+    path=folder/'panel-result.webp'
+    try:
+        if path.is_file() and path.resolve().parent==folder.resolve():
+            panels['overview']=result_panels.archived_overview(path,path.stat().st_mtime_ns)
+    except Exception:
+        # The rest of an archive remains usable without local Windows OCR.
+        panels.setdefault('warnings',[]).append('战果总图姓名识别失败，按已核对的详情卡位排序。')
+
+
+def order_rosters(report,inferred):
+    for key,side in inferred.items():
+        if 'sourceSlots' in side:report[key]=[report[key][i] for i in side['sourceSlots']]
+    if report.get('stats') and any('sourceSlots' in s for s in inferred.values()):
+        ranks={(key,h['name']):3*i+j for i,key in enumerate(('attack','defense')) for j,h in enumerate(report[key])}
+        report['stats'].sort(key=lambda h:ranks.get((h.get('side'),h.get('name')),6))
+
+
+@lru_cache(maxsize=512)
+def legacy_orders(folder,report_time,image_time):
+    # Cache only slot indices, never the full combat log or user calibration.
+    from real_infer import infer
+    report=load(folder/'report.json',32*1024*1024)
+    resolve_overview(folder,report.get('panels'))
+    inferred=infer({**report,'lines':[]})
+    return {key:{'sourceSlots':side['sourceSlots']} for key,side in inferred.items() if 'sourceSlots' in side}
+
+
 def history(uid):
     result = []
     for path in (STORE / str(int(uid))).glob('*/summary.json'):
@@ -107,6 +137,13 @@ def history(uid):
             continue
         try:
             summary=load(path,65536)
+            if summary.get('panelCount') and not summary.get('orderedByResult'):
+                try:
+                    image=path.parent/'panel-result.webp'
+                    orders=legacy_orders(path.parent,(path.parent/'report.json').stat().st_mtime_ns,
+                                         image.stat().st_mtime_ns if image.is_file() else None)
+                    order_rosters(summary,orders)
+                except (OSError,ValueError,Problem):pass
             totals=usage(path.parent)
             summary.update(tokens={k:v for k,v in totals.items() if k!='calls'},aiCalls=len(totals['calls']))
             result.append(summary)
@@ -308,10 +345,16 @@ def publish(uid, title, source, *, folder=None, rows=None, progress=None, cancel
                 if cancel and cancel.is_set():raise Problem('已取消。')
                 parsed['warnings'].append('战果面板处理失败，已保留战斗详情。')
         summary={k:parsed[k] for k in ('attack','defense','winner','rounds')}
-        if 'panels' in parsed:summary['panelCount']=len(parsed['panels']['images'])
+        if 'panels' in parsed:
+            resolve_overview(temp,parsed['panels'])
+            summary['panelCount']=len(parsed['panels']['images'])
         summary.update(id=key,title=str(title or '采集战报').strip()[:64],source=source,
                        created=datetime.now(timezone.utc).isoformat(),pages=len(shifts),count=len(rows))
         dump(temp/'report.json',{**parsed,**summary,'height':height,'width':width,'offsets':shifts})
+        if 'panels' in parsed:
+            from real_infer import infer
+            order_rosters(summary,infer({**parsed,'lines':[]}))
+            summary['orderedByResult']=True
         dump(temp/'summary.json',summary)
         with LOCK:
             if cancel and cancel.is_set():raise Problem('已取消。')
@@ -422,7 +465,9 @@ def dispatch(uid,data,admin):
         else:
             annotate_flow(report)
         profile=folder/'calibration.json'
+        resolve_overview(folder,report.get('panels'))
         report.update(inferred=infer(report),tokens=usage(folder),calibration=load(profile,16384) if profile.is_file() else {})
+        order_rosters(report,report['inferred'])
         return report
     if action=='remove':
         path=archive(uid,data['id'])

@@ -37,7 +37,14 @@ def archive_panels(folder,dest,progress,cancel,count):
         preview.save(dest/('panel-'+key+'.webp'),quality=95,method=2)
         result['images'].append(key)
         return rgb
-    image('result')
+    overview=image('result')
+    if overview is not None:
+        try:
+            from panel_hero import read_overview
+            result['overview']=read_overview(overview.crop((0,192,1920,986)),cancel)
+        except Exception:
+            check()
+            result['warnings'].append('战果总图姓名识别失败，按已核对的详情卡位排序。')
     frames={}
     for i in range(6):
         if progress:progress('panel-ocr',count,f'识别战果面板 {i+1}/6')
@@ -72,6 +79,40 @@ def archive_panels(folder,dest,progress,cancel,count):
 @lru_cache(maxsize=1)
 def item_quality():
     return json.loads((ASSETS/'treasure-recommendations.json').read_bytes())['items']
+
+
+@lru_cache(maxsize=256)
+def archived_overview(path,mtime):
+    """Old archives store only a cropped WebP. Cache just the six labels."""
+    from PIL import Image
+    from panel_hero import read_overview
+    with Image.open(path,formats=['WEBP']) as image:
+        return tuple(read_overview(image))
+
+
+def overview_orders(panels,report):
+    """Resolve screen halves by roster, keeping combat roles independent of screen side."""
+    labels=panels.get('overview') or []
+    if len(labels)!=6:return {}
+    sides=('attack','defense')
+    rosters={key:[h['name'] for h in report[key]] for key in sides}
+    votes=set()
+    for i,name in enumerate(labels):
+        owners=[j for j,key in enumerate(sides) if name in rosters[key]]
+        if len(owners)==1:votes.add(owners[0]^(i//3))
+    if len(votes)!=1:return {}
+    flip=votes.pop()
+    orders={}
+    for j,key in enumerate(sides):
+        names=rosters[key]
+        start=3*(j^flip)
+        row=list(labels[start:start+3])
+        # With two distinct confirmed names only one position remains possible.
+        if len(names)!=3 or len(set(names))!=3:continue
+        if row.count('')==1 and len(set(row))==3 and set(row)-{''}<=set(names):
+            row[row.index('')]=(set(names)-set(row)).pop()
+        if set(row)==set(names):orders[key]=[names.index(n) for n in row]
+    return orders
 
 
 def merge(cards,sides,db):

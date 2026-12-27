@@ -70,6 +70,30 @@ def _sheet(images, version):
     return out
 
 
+def read_overview(preview,cancel=None):
+    """Read the six nameplates on the archived result image, including defeated cards."""
+    if preview.size!=(1920,794):return []
+    xs=importlib.import_module('battle-reader.panels').XS
+    reader=importlib.import_module('battle-reader.reader')
+    sheet=Image.new('L',(800,300*len(xs)),255)
+    for i,x in enumerate(xs):
+        crop=preview.crop((x-104,305,x+40,343)).convert('L')
+        sheet.paste(crop.point(lambda v:255-v).resize((432,114)),(40,300*i))
+        # Include the adjacent numeric text to stabilize Windows OCR line detection.
+        hp=preview.crop((x-105,349,x+55,380)).convert('L')
+        sheet.paste(hp.point(lambda v:255-v).resize((320,62)),(470,300*i+30))
+    with tempfile.TemporaryDirectory() as folder:
+        root=Path(folder)
+        sheet.save(root/'0000.png')
+        rows=reader.recognize(root,cancel)
+    names=['']*len(xs)
+    for row in sorted(rows,key=lambda r:r['x']):
+        i=int(row['y']//300)
+        if 0<=i<len(names) and row['x']<300:names[i]+=re.sub(r'[^\u3400-\u9fff]','',row['text'])
+    known=_catalog()[0]
+    return [name if name in known else '' for name in names]
+
+
 def _ocr(images,cancel):
     reader=importlib.import_module('battle-reader.reader')
     with tempfile.TemporaryDirectory() as folder:

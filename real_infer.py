@@ -304,16 +304,19 @@ def infer(report):
         if not any(tag in tail for tag in ('来自','施加给','发动普通攻击','发动武力攻击','发动智力攻击','对【','为【')):
             _equipment(side,hero,tail,section,i,estimated,db)
         _infer_level(side,hero,text,i,db,last)
-    from result_panels import merge
+    from result_panels import merge, overview_orders
     merge(report.get('panels'),result,db)
-    for side in result.values():
-        # Panel indices follow the left-to-right taps on each half of the result screen.
-        # Keep the original order if the panel set cannot identify the whole team.
+    overview=overview_orders(report.get('panels') or {},report)
+    for key,side in result.items():
         heroes=side['heroes']
         cards=[h.get('panelIndex') for h in heroes]
+        previous=None
         if (heroes and all(type(i) is int and 0<=i<6 for i in cards)
                 and len(set(cards))==len(heroes) and len({i//3 for i in cards})==1):
-            order=sorted(range(len(heroes)),key=cards.__getitem__)
+            previous=sorted(range(len(heroes)),key=cards.__getitem__)
+        order=overview.get(key,previous)
+        if order is not None:
+            if previous and previous!=order:side['previousSlots']=previous
             side['sourceSlots']=order
             side['heroes']=[heroes[j] for j in order]
         for hero in side['heroes']:
