@@ -48,7 +48,7 @@ async function run(){
  const change=(i,key,value)=>{
   const field=select(i,key);assert(!field.disabled);field.value=String(value);field.oninput({stopPropagation(){}});
  };
- let saved,replay,lineups;
+ let replay,lineups;
  const r={inferred,calibration:{},id:'fixture'};
  const storage=new Map();
  const env={playerName:'fixture',localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
@@ -57,7 +57,7 @@ async function run(){
   FormData:class{constructor(){return Object.entries(params)}},layoutPicker:()=>({read:()=>({}),save(){}}),
   handle:fn=>fn,openDrill(){},renderCompare(){},clearTimeout,setTimeout,structuredClone,heroGear:{items:{}},
   byHero:ctx.byHero,budget:ctx.budget,spent:ctx.spent,names:heroes=>heroes.map(h=>h.name).join('、'),
-  api:async(action,{values})=>{assert.equal(action,'calibrate');saved=JSON.parse(JSON.stringify(values))},
+  api:assert.fail,confirm:()=>true,
   window:{realRuleDefs:[],reportDeckUI:{...ctx.window.reportDeckUI,bindReport(){}},
    simulateRealReport:(teams,seed)=>{lineups=teams;replay=ctx.window.simulateRealReport(teams,seed,{},[]);return replay}}};
  vm.runInNewContext(lab,env);env.bindLab(r);
@@ -73,12 +73,10 @@ async function run(){
  try{
   troops[1000]={...originalSpear,name:'枪兵'};troops[1001]={...originalSpear,name:'枪戟兵'};
   const old={inferred,calibration:{troop0:1001},lines:[{event:{stat:'兵种',targetSide:'attack',value:'枪兵'}}]};
-  assert.equal(env.initialTroop(old,'attack',0),1000);
-  assert.equal(env.initialTroop({...old,lines:[]},'attack',0),1001);
-  old.calibration.troopOverride0=1;
-  assert.equal(env.initialTroop(old,'attack',0),1001);
+  assert.match(env.compareForm(old),/value="1000" selected>枪兵/);
+  assert.doesNotMatch(env.compareForm(old),/保存本场校准|本机草稿/);
   params.troop0=1001;form.oninput();
-  await $('rrStore').onclick();assert.equal(saved.troopOverride0,1);
+  assert.equal(storage.size,0);
   const warning=$('rrSide0').querySelector('[data-troop-difference]');
   assert.equal(warning.hidden,false);assert.match(warning.querySelector('span').textContent,/采集为枪兵.*枪戟兵/);
   Object.defineProperty($('troop0'),'value',{set(v){params.troop0=+v},get(){return params.troop0}});
@@ -111,8 +109,7 @@ async function run(){
  };
  select(1,'65102').value='10';select(1,'65093').value='10';
  form.onsubmit({preventDefault(){}});checkTech();
- await $('rrStore').onclick();assert.equal(saved.tech1_65102,10);assert.equal(saved.tech1_65093,10);
- r.calibration=saved;env.bindLab(r);form.onsubmit({preventDefault(){}});checkTech();
+ assert.equal(storage.size,0);
  change(1,'65102',0);change(1,'65093',0);
  form.onsubmit({preventDefault(){}});assert.deepEqual(Array.from(points()),[['attack','卓策',20]]);
  change(1,'65102',10);change(1,'65093',10);
@@ -124,13 +121,11 @@ async function run(){
  assert(replay.flow.some(e=>e.targetSide==='defense'&&e.stat==='群图腾'&&e.boost===8.4));
  assert(!replay.flow.some(e=>e.targetSide==='defense'&&e.stat==='魏图腾'));
  assert(replay.flow.some(e=>e.targetSide==='attack'&&e.stat==='魏图腾'&&e.boost===12));
- await $('rrStore').onclick();assert.equal(saved.tech1_2,0);assert.equal(saved.totem1_0,0);
- assert(Object.keys(saved).every(k=>/^[A-Za-z][A-Za-z0-9_]{0,55}$/.test(k)));
- r.calibration=saved;env.bindLab(r);
+ assert.equal(lineups[1].research['2'],0);assert.equal(lineups[1].research.totem魏,0);
  assert.equal(select(1,'totem魏').value,0);assert.equal(select(1,'totem群').value,7);
  assert.equal(select(1,'65093').value,6);assert.equal(select(1,'1').value,8);
- change(1,'2','');change(1,'65093','');await $('rrStore').onclick();
- assert(!('tech1_2' in saved)&&!('tech1_65093' in saved));
+ change(1,'2','');change(1,'65093','');form.onsubmit({preventDefault(){}});
+ assert(!('2' in lineups[1].research)&&!('65093' in lineups[1].research));
  const deck=$('rrSide1').querySelector('.rrDeck');
  const star=$('u10stars');star.options=[];star.add=opt=>star.options.push(opt);
  params.u10stars=-1;form.oninput();
@@ -141,18 +136,17 @@ async function run(){
  deck.onclick({target:{closest:()=>({dataset:{reportPoints:'10101'}})}});
  assert.match(deck.innerHTML,/手动加点 · 武\+30 · 智\+0 · 统\+10 · 先\+0/);
  assert.match(deck.innerHTML,/调整加点/);
- await $('rrStore').onclick();assert.equal(saved.u10pt0,30);assert.equal(saved.u10pt2,10);
- r.calibration=saved;env.bindLab(r);form.onsubmit({preventDefault(){}});
+ form.onsubmit({preventDefault(){}});
  assert.deepEqual(Array.from(lineups[1].heroes[0].points),[30,0,10,0]);
  assert.equal(lineups[0].heroes[0].points,undefined);
  const snapshot=ctx.window.reportDeckUI.snapshot(lineups[1]);
  assert.deepEqual(Array.from(snapshot.enemy.config.training[10101].points),[30,0,10,0]);
  assert.equal(star.value,'-1');
- r.calibration={...saved,u10pt0:31};env.bindLab(r);form.onsubmit({preventDefault(){}});
+ params.u10pt0=31;form.oninput();form.onsubmit({preventDefault(){}});
  assert.match($('rrCompared').textContent,/超出 1 点/);
  assert.match(deck.innerHTML,/请收回 1/);
  console.log('PASS: manual point allocation, remaining budget, mirror isolation, calibration and team snapshot');
- r.calibration=saved;
+ delete params.u10pt0;
  env.bindLab(r);
  const attackDeck=$('rrSide0').querySelector('.rrDeck');
  assert.match(attackDeck.innerHTML,/data-rr-hp="u00hp"[^>]*value="8100"/);
@@ -171,13 +165,14 @@ async function run(){
  assert.deepEqual(Array.from(replay.units,u=>u.max),[1,8101,8102,50000,8201,8202]);
  editHP(0,7654);editHP(1,8765);form.oninput();
  assert.match(deck.innerHTML,/data-rr-hp="u10hp"[^>]*value="8765"/);
- await $('rrStore').onclick();assert.equal(saved.u00hp,7654);assert.equal(saved.u10hp,8765);
- r.calibration=saved;env.bindLab(r);form.onsubmit({preventDefault(){}});
+ assert.deepEqual(Object.values(env.loadHP(r)),[7654,8765]);
+ env.bindLab(r);form.onsubmit({preventDefault(){}});
  assert.deepEqual(Array.from(ctx.window.reportDeckUI.snapshot(lineups[1]).hp),[8765,8201,8202]);
  console.log('PASS: troop input, totals, range validation, replay, calibration and snapshot');
  const priorHit=ctx.document.elementFromPoint,priorLayout=env.layoutPicker;
  env.layoutPicker=()=>({read:()=>({positions:[0,1,2]}),save(){}});
  env.bindLab(r);
+ deck.onclick({target:{closest:()=>({dataset:{reportPoints:'10101'}})}});
  function drag(id,to,owner=deck){
   const btn={dataset:{viewHero:String(id)},setPointerCapture(){},closest:()=>btn};
   const slot={dataset:{duelSlot:String(to)},contains:()=>false,classList:{add(){},remove(){}}};
@@ -212,21 +207,19 @@ async function run(){
  await scan.equipTarget();assert(scan.closed);
  scan.rows=[{checked:false,piece:weapon},{checked:true,piece:{...mount,stats:{统率:765}}}];
  await scan.equipTarget();
- const priorSaved=saved;
- await $('rrStore').onclick();
- assert.match(env.equipmentFields(inferred.defense,1,saved),/value="-1" selected>图片识别 · 剑/);
- for(const cache of [env.loadDraft(r),null]){
-  r.calibration=cache?{}:saved;env.bindLab(r,cache);form.onsubmit({preventDefault(){}});
+ {
+  form.onsubmit({preventDefault(){}});
   assert.deepEqual(Array.from(ctx.window.reportDeckUI.snapshot(lineups[1]).enemy.members),[10103,10102,10101]);
   const kit=ctx.window.reportDeckUI.snapshot(lineups[1]).enemy.config.heroKit[10101];
   assert.deepEqual(kit.weapon,weapon);assert.deepEqual(kit.mount.stats,{统率:765});
   assert.equal(lineups[0].heroes[0].heroKit.weapon,undefined);
  }
  delete params.u10weapon;delete params.u10mount;env.heroGear.items={};
- console.log('PASS: scanned gear after reorder, partial replacement, snapshot and calibration');
+ console.log('PASS: scanned gear after reorder, partial replacement and snapshot');
  ctx.document.elementFromPoint=priorHit;env.layoutPicker=priorLayout;
- r.calibration=saved=priorSaved;env.bindLab(r);form.oninput();
- console.log('PASS: same-side drag, formation, HP, training, draft and calibration restore');
+ env.bindLab(r);form.onsubmit({preventDefault(){}});
+ assert.equal(lineups[1].heroes[0].id,10101);assert.equal(lineups[1].heroes[0].heroKit.weapon,undefined);
+ console.log('PASS: same-side drag, formation and training reset, only HP retained');
  const pool=ctx.poolState,drill=ctx.test.state;
  pool.teams.push({...pool.teams[0],members:[null,10103,10101],positions:[2,0,1]}, {...pool.teams[0],members:[]});
  pool.training={10103:{tier:4,stars:2,points:[0,15,0,0]}};
@@ -234,6 +227,7 @@ async function run(){
  const initial=JSON.stringify([pool,drill]);
  const html=env.compareForm(r);
  assert.match(html,/进攻方选择我的配队/);assert.match(html,/防守方选择我的配队/);
+ assert.equal((html.match(/data-rr-reparse/g)||[]).length,2);
  assert.equal((html.match(/第 2 队 · hero10103、hero10101/g)||[]).length,2);
  assert.doesNotMatch(html,/第 3 队/);
  const copy=ctx.window.reportDeckUI.personalReportLineup(1);
@@ -251,15 +245,47 @@ async function run(){
  assert.equal(lineups[1].heroes[0].troops,7143);editHP(0,4123);
  assert.deepEqual(Array.from(lineups[1].heroes[0].points),[0,15,0,0]);
  change(0,'1',9);assert.notEqual(select(1,'1').value,9);
- await $('rrStore').onclick();assert.equal(saved.u10pt0,30);assert.notEqual(saved.tech0_1,9);assert.equal(saved.u00hp,7654);
- choose(1,'');assert.equal(lineups[1].heroes.length,3);assert.equal(lineups[1].heroes[0].points[0],30);
+ const update=$('rrSide0').querySelector('[data-rr-update]');
+ let committed;
+ env.window.reportDeckUI.savePersonal=async(index,before,after)=>{committed={index,before,after}};
+ env.confirm=()=>false;await update.onclick();assert.equal(committed,undefined);
+ env.confirm=()=>true;await update.onclick();assert.equal(committed.index,1);assert.equal(committed.after.enemy.config.research[1],9);
+ choose(1,'');assert.equal(lineups[1].heroes.length,3);assert.equal(lineups[1].heroes[0].points,undefined);
  choose(0,'');assert.equal(replay.units.length,6);assert.equal(select(0,'1').value,5);
  assert.equal(lineups[0].heroes[0].troops,7654);assert.equal(lineups[1].heroes[0].troops,8765);
- choose(0,'1');assert.equal(select(0,'1').value,9);
+ choose(0,'1');assert.notEqual(select(0,'1').value,9);
  assert.equal(lineups[0].heroes[0].troops,4123);
  choose(1,'0');editHP(1,6001);
- const cache=env.loadDraft(r);
- assert(cache,$('rrDraftStatus').textContent);
+ const cache=env.loadHP(r);
+ assert.deepEqual(Object.values(cache),[7654,8765,4123,6001]);
+ const reparse=$('rrSide0').querySelector('[data-rr-reparse]');
+ const originalAttack=inferred.attack;
+ env.api=async(action,{id,side})=>{
+  assert.equal(action,'reparseSide');assert.equal(id,r.id);assert.equal(side,'attack');
+  const lineup=structuredClone(inferred.attack);
+  Object.assign(lineup.heroes[0],{points:[0,9,0,1],pointsSource:'approx'});
+  Object.assign(lineup.heroes[1],{points:[0,0,10,0],pointsSource:'panel'});
+  return {lineup};
+ };
+ let preview;
+ env.confirm=message=>{preview=message;return false};await reparse.onclick();assert.equal($('rrSide0').querySelector('[data-rr-source]').value,'1');
+ assert.match(preview,/近似加点（待校验） · 武\+0 · 智\+9 · 统\+0 · 先\+1/);
+ assert.match(preview,/面板推算/);assert.match(preview,/面板信息不足/);
+ env.confirm=()=>true;await reparse.onclick();form.onsubmit({preventDefault(){}});
+ assert.equal(lineups[0].heroes[0].troops,8100,$('rrSide0').querySelector('[data-rr-status]').textContent);
+ assert.deepEqual(Array.from(lineups[0].heroes[0].points),[0,9,0,1]);
+ assert.deepEqual(Array.from(lineups[0].heroes[1].points),[0,0,10,0]);
+ assert.equal(lineups[1].heroes[0].troops,6001);
+ assert.deepEqual(Object.values(env.loadHP(r)),[8765,4123,6001]);
+ // Reparse the original fixture again so subsequent isolation checks use the initial report.
+ env.api=async()=>({lineup:structuredClone(originalAttack)});
+ await reparse.onclick();
+ assert.equal(r.inferred.attack.heroes[0].points,undefined);
+ env.api=async()=>{throw Error('缺少原文')};
+ await $('rrSide1').querySelector('[data-rr-reparse]').onclick();
+ assert.match($('rrSide1').querySelector('[data-rr-status]').textContent,/缺少原文/);
+ assert.equal($('rrSide1').querySelector('[data-rr-source]').value,'0');
+ console.log('PASS: per-side reparse, cancellation, cached HP isolation and failure');
  const reordered={...r,inferred:{attack:{sourceSlots:[2,0,1]},defense:{sourceSlots:[2,1,0]}}};
  const migrated=env.cardValues(reordered,{u00hp:8,u02hp:6,u10pt0:20,board0_cell0:44,board0_cell2:20});
  assert.deepEqual([migrated.u00hp,migrated.u01hp,migrated.u02hp,migrated.u12pt0,migrated.board0_cell0,migrated.board0_cell1],[6,8,undefined,20,20,44]);
@@ -268,23 +294,43 @@ async function run(){
  const corrected=env.cardValues(changedOrder,{cardOrder0:1,u00hp:9,u01hp:7,u02hp:4,board0_cell1:32});
  assert.deepEqual([corrected.u00hp,corrected.u01hp,corrected.u02hp,corrected.board0_cell0],[7,4,9,32]);
  assert.deepEqual(env.cardValues(changedOrder,corrected),corrected);
- const oldCache=env.loadDraft(reordered);
- assert.equal(oldCache.values.u01hp,7654);
- assert.equal(oldCache.sources[0].drafts.find(([id])=>id==='1')[1].values.u00hp,4123);
- assert.equal(env.loadDraft({...r,id:'other'}),null);
- env.playerName='other';assert.equal(env.loadDraft(r),null);env.playerName='fixture';
- assert.match(env.compareForm(r,cache),/已恢复本机草稿/);
+ assert.equal(Object.keys(env.loadHP({...r,id:'other'})).length,0);
+ env.playerName='other';assert.equal(Object.keys(env.loadHP(r)).length,0);env.playerName='fixture';
+ assert.match(env.compareForm(r,cache),/已读取本场兵力缓存/);
  const pickers=[0,1].map(i=>$('rrSide'+i).querySelector('[data-rr-source]'));
  for(const picker of pickers){picker.value='';picker.options=[{value:'0'},{value:'1'}]}
  env.bindLab(r,cache);form.onsubmit({preventDefault(){}});
- assert.deepEqual(pickers.map(p=>p.value),['1','0']);
- assert.equal(lineups[0].heroes[0].troops,4123);assert.equal(lineups[1].heroes[0].troops,6001);
- assert.equal(select(0,'1').value,9);
- choose(0,'');choose(1,'');
+ assert.deepEqual(pickers.map(p=>p.value),['','']);
+ assert.equal(select(0,'1').value,5);
  assert.equal(lineups[0].heroes[0].troops,7654);assert.equal(lineups[1].heroes[0].troops,8765);
- assert.equal(lineups[1].heroes[0].points[0],30);
- storage.set(env.draftKey(r),'{bad');assert.equal(env.loadDraft(r),null);
- console.log('PASS: local drafts survive reload, isolate reports and accounts, restore original calibration');
+ assert.equal(lineups[1].heroes[0].points,undefined);
+ choose(0,'1');choose(1,'0');assert.equal(lineups[0].heroes[0].troops,4123);assert.equal(lineups[1].heroes[0].troops,6001);
+ await $('rrResetDraft').onclick();form.onsubmit({preventDefault(){}});assert.equal(lineups[0].heroes[0].troops,7143);
+ const legacy={...r,id:'legacy',calibration:{u10hp:2222,tech0_1:10}};
+ storage.set(env.draftKey(legacy),JSON.stringify({values:{u00hp:3210,seed:41},sources:[{drafts:[['1',{side:copy,values:{u00hp:5678}}]]}]}));
+ assert.deepEqual(Object.values(env.loadHP(legacy)),[3210,5678,2222]);assert(!storage.has(env.draftKey(legacy)));
+ assert(!storage.get(env.hpKeyFor(legacy)).includes('seed'));
+ const row={...ctx.window.reportDeckUI.snapshot(copy),name:'测试队'};
+ env.window.temporarySquads={list:async()=>[row],updateReport:async()=>{throw Error('队伍冲突')}};
+ env.bindLab(r);await Promise.resolve();choose(0,'temp:测试队');assert.equal(lineups[0].heroes[0].troops,7143);
+ editHP(0,2222);change(0,'1',6);await update.onclick();
+ assert.match($('rrSide0').querySelector('[data-rr-status]').textContent,/冲突/);assert.equal(update.disabled,false);
+ env.window.temporarySquads.updateReport=async(original,after)=>{committed={original,after};return original};
+ await update.onclick();assert.equal(committed.after.enemy.config.research[1],6);assert.equal(committed.original.hp[0],7143);
+ // Run the actual temporary-team serializer, capturing the queued HTTP payload.
+ const original=structuredClone(row),edited=structuredClone(committed.after);
+ original.enemy.config.heroKit[10103].weapon=weapon;
+ edited.enemy.config.heroKit[10103].weapon={...weapon,stats:{武力:2000}};
+ edited.enemy.members=[10101,10103,null];edited.hp=[8888,9999,10000];
+ let request;
+ ctx.writeQueue=Promise.resolve();ctx.fetch=async(url,options)=>{
+  request=JSON.parse(options.body);return {ok:true,json:async()=>({temporaryTeams:[request.team]})};
+ };
+ const updated=await ctx.window.temporarySquads.updateReport(original,edited);
+ assert.deepEqual(request.expected,original);assert.deepEqual(Array.from(updated.hp),[7620,7143,7143]);
+ assert.equal(updated.enemy.config.heroKit[10103].weapon.stats.武力,2000);
+ assert.equal(original.enemy.config.heroKit[10103].weapon.stats.武力,1234);
+ console.log('PASS: HP-only persistence, migration, isolation, source saves and errors');
  assert.equal(JSON.stringify([pool,drill]),initial);
  console.log('PASS: independent personal squads, empty slots, mirrored teams, calibration isolation and restore');
  assert.equal(JSON.stringify(inferred),originalInference);

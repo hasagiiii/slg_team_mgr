@@ -155,6 +155,83 @@ function saveChanges(kind,changes){
  });
  return true;
 }
+// Report snapshots are dense, while personal formations can have gaps. Keep the
+// original empty slots and compare only the fields the report editor changed.
+function reportPersonalChanges(index,before,after){
+ const team=poolState.teams[index],a=before.enemy,b=after.enemy;
+ const conflict=()=>{throw Error('个人配队已变化，请重新选择队伍或改存临时库。')};
+ const unsafe=()=>{throw Error('此项调整无法安全写回个人配队，请改存临时库。')};
+ const equal=(x,y)=>x===y||!!x&&!!y&&typeof x==='object'&&typeof y==='object'&&
+  Array.isArray(x)===Array.isArray(y)&&Object.keys(x).length===Object.keys(y).length&&Object.keys(x).every(k=>Object.hasOwn(y,k)&&equal(x[k],y[k]));
+ if(!team||team.level!==a.level||!equal(team.members.filter(Boolean),a.members.filter(Boolean)))conflict();
+ if(b.level!==a.level||!equal([...a.members].sort(),[...b.members].sort()))unsafe();
+ const changes={},expected={},old=a.config,next=b.config;
+ const put=(kind,key,value)=>{
+  const prior=poolState[kind]?.[key]??null;
+  if(equal(prior,value))return;
+  (expected[kind]??={})[key]=prior;
+  (changes[kind]??={})[key]=value;
+ };
+ const slots=[0,1,2].sort((l,r)=>Number(!!team.members[r])-Number(!!team.members[l]));
+ const sparse=values=>[0,1,2].map(j=>values[slots.indexOf(j)]);
+ const updated=structuredClone(team);
+ if(a.troop!==b.troop){
+  if((team.troop||0)!==a.troop)conflict();
+  updated.troop=b.troop;
+ }
+ const formation=t=>[t.shape||15501,teamCells(t),t.stones||{}];
+ if(!equal(a.members,b.members)||!equal(formation(a),formation(b))){
+  const [shape,cells,stones]=formation(team);
+  if(!equal([shape,slots.map(j=>cells[j]),stones],formation(a)))conflict();
+  updated.members=sparse(b.members);updated.shape=b.shape;updated.stones=b.stones||{};
+  setTeamCells(updated,sparse(teamCells(b)));
+ }
+ put('teams',index,updated);
+ for(const kind of ['heroKit','equipment','tacticSlots','familiarity'])if(!equal(old[kind],next[kind]))unsafe();
+ for(const id of b.members.filter(Boolean)){
+  const hero=byHero.get(id),prior=training(hero),build={...prior};
+  for(const k of ['tier','stars','points','innateLevel']){
+   if(equal(old.training[id][k],next.training[id][k]))continue;
+   const current=prior[k]??(k==='innateLevel'?trainedQuality(hero,prior).skillLevels?.length??10:0);
+   if(!equal(current,old.training[id][k]))conflict();
+   build[k]=next.training[id][k];
+  }
+  if(!equal(prior,build))put('training',id,build);
+ }
+ for(const kind of ['research','items','treasureQuality','treasureStars']){
+  for(const key of new Set([...Object.keys(old[kind]),...Object.keys(next[kind])])){
+   const fallback=kind==='treasureStars'?0:kind==='treasureQuality'?armyRules.treasureRules.items[key].quality:null;
+   const prior=old[kind][key]??fallback,value=next[kind][key]??fallback;
+   if(prior===value)continue;
+   if(value===null)unsafe();
+   if((poolState[kind]?.[key]??fallback)!==prior)conflict();
+   put(kind,key,value);
+  }
+ }
+ // Promotion resets stars. Explicitly restore the requested star count even if unchanged.
+ for(const id of Object.keys(changes.treasureQuality||{})){
+  const key='i'+id;
+  if((poolState.treasureStars?.[key]??0)!==(old.treasureStars[key]??0))conflict();
+  (expected.treasureStars??={})[key]=poolState.treasureStars?.[key]??null;
+  (changes.treasureStars??={})[key]=next.treasureStars[key]??0;
+ }
+ return {kind:'reportPersonal',account:playerName,index,team,expected,changes};
+}
+async function saveReportPersonal(index,before,after){
+ if(!permitted())throw Error('请先登录。');
+ const request=reportPersonalChanges(index,before,after);
+ if(!Object.keys(request.changes).length)return false;
+ const body=JSON.stringify(request);
+ const pending=writeQueue.catch(()=>{}).then(async()=>{
+  const res=await fetch('/api/pool',{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true});
+  const result=await res.json();
+  if(!res.ok||!result?.teams)throw Error(result?.message||'个人配队保存失败，请重试或改存临时库。');
+  if(!pendingWrites){poolState=result;syncPool(true)}
+  return true;
+ });
+ writeQueue=pending.catch(()=>false);
+ return pending;
+}
 function personalItemPreview(t){
  const current=poolState.items[t.id];
  const mine=current&&armyRules.treasureRules.starBonuses?.[t.id]?personalTreasureLevel(t.id,current):null;
@@ -274,9 +351,25 @@ function personalTreasureLevel(id,level,pool=poolState){
  const q=pool.treasureQuality?.[id],rules=armyRules.treasureRules;
  const promoted=q===4?rules.orangeLevels?.[id]:q===3?rules.purpleLevels?.[id]:null;
  const base=(promoted||treasureLevels[id])?.[level-1],rule=rules.starBonuses?.[id];
- if(!base||!rule)return base;
+ if(!base)return base;
  // stepParameter 是该星级的累计加成。只修改个人副本，不污染守军或图鉴基础值。
  const stars=pool.treasureStars?.['i'+id]??0;
+ const skill=rules.skillSteps?.[id],step=skill?.qualities[q??rules.items[id].quality];
+ if(stars&&step){
+  // Match parameter positions only. Fixed counts and durations remain unchanged.
+  const parts=skill.template.split(/\{(\d+)\}/),values=[];
+  let offset=0;
+  for(let i=1;i<parts.length;i+=2){
+   offset+=parts[i-1].length;
+   const num=base.effect.slice(offset).match(/^\d+(?:\.\d+)?%?/)[0];
+   const index=+parts[i],bonus=step.values[index][stars-1];
+   values[index]=String(Math.round((parseFloat(num)+bonus)*10000)/10000)+(num.endsWith('%')?'%':'');
+   offset+=num.length;
+  }
+  return {...base,stars,chance:Math.round((base.chance+step.chance[stars-1])*10000)/10000,
+   effect:skill.template.replace(/\{(\d+)\}/g,(_,i)=>values[i])};
+ }
+ if(!rule)return base;
  if(rule.critByStar){
   const add=(n,values)=>Math.round((Number(n)+(values[stars]??0))*10)/10;
   const effect=base.effect.replace(/获得([\d.]+)%武力暴击/,(_,n)=>`获得${add(n,rule.critByStar)}%武力暴击`)

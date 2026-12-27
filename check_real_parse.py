@@ -13,6 +13,13 @@ TEAM = ['【攻击阵容】', '【孙权】44级兵力1000。', '【防守阵容
 
 
 class ReportTest(unittest.TestCase):
+    def test_divine_arrow(self):
+        rows=parse_report(TEAM+['第一回合','【孙权】的神射破谋触发成功。','【张辽】将【智力降低】效果转移给【孙权】。','【孙权】的智力降低20%(263.4)。'])['lines']
+        trigger,transfer,bonus=[r['event'] for r in rows[-3:]]
+        self.assertEqual((trigger['skill'],trigger['value']),('神射破谋','生效'))
+        self.assertEqual((transfer['actor'],transfer['target'],transfer['effect']),('张辽','孙权','转移智力降低'))
+        self.assertEqual((bonus['amount'],bonus['unit']),(-20,'%'))
+
     def test_partial_archive_morale(self):
         rows = [dict(x=x, text=text) for x,text in [
             (48,TEAM[0]), (897,TEAM[2]), (112,TEAM[1]), (966,TEAM[3]),

@@ -41,6 +41,8 @@ def _clean(raw):
     value = _NUMBER.sub(lambda m: m[1] + m[2].replace(']', '1'), value)
     value = re.sub(r'(?<=\d),(?=\d{3}(?!\d))', '', value)
     value = value.replace('岖刂鱼】', '【刈鱼】').replace('已溃火', '已溃灭')
+    # OCR can turn the troop icon into punctuation before a hero's name.
+    value=re.sub(r'^[这※《〈«≪<]{1,2}(?=【)', '', value)
     return re.sub(r'槿(?=【)', '', value)
 
 
@@ -196,6 +198,11 @@ def annotate_flow(report):
         return dict(kind='bonus',target=target,stat=stat,amount=amount,unit=unit,scope=scope,**extra)
     for line in lines:
         text=line['text']
+        # Archived OCR can include a troop icon between the verb and its target.
+        if line.get('round'):
+            text=re.sub(r'(?<=[为朝向])[这※《〈«≪<]{1,2}(?=【)', '', text)
+            text=re.sub(r'^“(?=【[^】]+】触发【(?:盾坚|举盾)】)', '', text)
+            text=text.replace('【曹操】触发【横赋诗】','【曹操】触发【横槊赋诗】')
         label=text.strip('【】。:')
         if label in _HEADINGS:
             active=_HEADINGS[label]
@@ -242,6 +249,11 @@ def annotate_flow(report):
             if not m:continue
             name,tail=m[1],m[2]
         if name not in names:continue
+        if tail in ('的神射破谋触发成功。','的神射破谋触发成功'):
+            line['event']=dict(kind='trigger',target=name,skill='神射破谋',value='生效',scope='');continue
+        m=re.match(r'将【智力降低】效果转移给【([^】]+)】',tail)
+        if m and m[1] in names:
+            line['event']=dict(kind='status',actor=name,target=m[1],effect='转移智力降低');continue
         m=re.match(r'来[自圭]?【([^】]+)】的+【?([^【】()。]{1,18}?)】?效果已?失效',tail)
         if m:
             line['event']=dict(kind='expire',target=name,effect=m[2],origin=m[1]);continue
@@ -268,7 +280,11 @@ def annotate_flow(report):
         m=re.match(r'的盾甲抵挡了(\d+)兵力损失',tail)
         if m:line['event']=dict(kind='shield',target=name,stat='抵挡',amount=int(m[1]));continue
         m=re.search(r'获得(\d+)(?:兵力的)?盾甲',tail)
-        if m:line['event']=dict(kind='shield',target=name,stat='获得',amount=int(m[1]));continue
+        if m:
+            line['event']=dict(kind='shield',target=name,stat='获得',amount=int(m[1]))
+            source=re.match(r'触发【(盾坚|举盾)】',tail)
+            if source:line['event']['skill']=source[1]
+            continue
         m=re.match(r'为【([^】]+)】施加【([^】]+)】',tail)
         if m and '失败' not in tail:
             line['event']=dict(kind='control' if m[2] in _CONTROLS else 'status',actor=name,target=m[1],effect=m[2]);continue

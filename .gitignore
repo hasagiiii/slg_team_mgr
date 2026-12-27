@@ -1,5 +1,6 @@
 .scratch/
 .pg-local/
+battle-reader/.ocr-libs/
 __pycache__/
 *.py[cod]
 *.dpapi

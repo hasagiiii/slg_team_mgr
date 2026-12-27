@@ -13,6 +13,25 @@ const loss={round:1,phase:'普攻阶段',kind:'loss',actor:'马超',target:'司�
 const damage={...loss,actorSide:'attack',targetSide:'defense',skill:'普通攻击',text:undefined};
 const compare=(a,b)=>ctx.compareFlows(report,a,b);
 {
+ const drill=require('./check_drill_batch.cjs');
+ const teams=[0,1].map(side=>({shape:15503,troop:1000,morale:100,heroes:[10101,10102,10103].map((id,j)=>
+  ({id,level:40,troops:8000,tactics:side&&j===0?[14018]:[]}))}));
+ const result=drill.window.simulateRealReport(teams,19,{},[]);
+ const i=result.flow.findIndex(e=>e.kind==='trigger'&&e.skill==='釜底抽薪');
+ assert(i>=0);
+ const target=drill.byHero.get(10101).name,targetSide='defense';
+ const trigger={kind:'trigger',target,targetSide,scope:'武将战法',skill:'釜底抽薪',value:'生效'};
+ const bonus={kind:'bonus',target,targetSide,scope:'',stat:'主动技能概率',amount:2,total:2,unit:'%'};
+ const simulated=result.flow.slice(i,i+2);
+ const states=effect=>Array.from(compare([trigger,effect],simulated),p=>p.state);
+ assert.deepEqual(states(bonus),['same','same']);
+ assert.deepEqual(states({...bonus,amount:3}),['same','changed']);
+ assert.deepEqual(states({...bonus,total:5}),['same','changed']);
+ const text=n=>result.flowViews[i+n].html.replace(/<[^>]+>/g,'');
+ assert.match(text(0),/釜底抽薪.*效果已施加/);
+ assert.match(text(1),/主动技能概率增加2%（2%）/);
+}
+{
  const spear={kind:'setting',stat:'兵种',value:'枪兵',target:'全队',targetSide:'attack'};
  const bow={...spear,value:'弓兵',targetSide:'defense'};
  const capture=[{text:'【弓兵】弓兵系加成生效。',event:bow},{text:'【枪兵】枪兵系加成生效。',event:spear}];
@@ -61,6 +80,27 @@ assert.equal(compare(Array(1500).fill(loss),Array(1500).fill(damage)).length,150
 const fields={},panel={};
 Object.assign(ctx,{current:report,$:id=>fields[id]??={value:''},num:String,esc:s=>String(s??'').replaceAll('<','&lt;')});
 vm.runInNewContext(section('eventSide','lines')+section('showFlowDiff','renderCompare'),ctx);
+{
+ const targets=['甘宁','太史慈','周泰'];
+ const sample={attack:targets.map(name=>({name})),defense:[{name:'郭嘉'}],lines:[
+  {text:'【武将战法】'},{text:'【郭嘉】的【十胜十败】效果已施加。'},
+  ...targets.map((name,i)=>({text:`【${name}】获得效果${i?'':'：'}处于控制状态时受到伤害提高4%。`,page:2,y:100+i*40})),
+  {text:'【郭嘉】的【先发制人】效果已施加。'},{text:'【郭嘉】的先攻提高3.5%(343.8)。'}
+ ]};
+ ctx.current=sample;
+ const rows=ctx.flowRows(sample,sample.lines);
+ for(const row of rows.slice(2,5)){
+  assert.equal(row.side,0);
+  assert.match(ctx.actualLine(row),new RegExp(`data-line="${row.index}" class="combatLine foe.*combatEffect.*<b class="ally">【${targets[row.index-2]}】`));
+  assert.match(ctx.actualLine(row,''),new RegExp(`data-proof="${row.index+1}" data-wing="defense".*combatEffect`));
+ }
+ for(const i of [1,5,6])assert.doesNotMatch(ctx.actualLine(rows[i]),/combatEffect/);
+ const mirror=ctx.flowRows({...sample,attack:sample.defense,defense:sample.attack},sample.lines);
+ assert.match(ctx.actualLine(mirror[2],''),/data-wing="attack".*combatEffect/);
+ const detached=ctx.flowRows(sample,[sample.lines[1],sample.lines[0],sample.lines[2]]);
+ assert.doesNotMatch(ctx.actualLine(detached[2]),/combatEffect/);
+ ctx.current=report;
+}
 report.lines=[{...loss,text:'【司马懿】损失兵力84（剩余9348）。',raw:'截图原文'}];
 vm.runInNewContext('actualFlow=flowRows(current,current.lines)',ctx);
 const view={html:'<b data-report-actor="我·马超">攻·马超</b> · 普攻 → 守·司马懿 −94（剩余 9338）',side:0,depth:1};
@@ -76,6 +116,44 @@ for(const q of ['9338','9348','截图原文']){
 fields.rrDiffQuery.value='';fields.rrDiffKind.value='sim';panel.oninput({stopPropagation(){}});
 assert(rendered().includes(view.html)&&!rendered().includes('损失兵力'));
 assert.equal(report.lines[0].text,'【司马懿】损失兵力84（剩余9348）。');
+{
+ const engine=require('./check_drill_batch.cjs'),sides=engine.test.regularSides(),flow=[];
+ const formation=[['周泰',1,1,500],['甘宁',0,0,400],['太史慈',2,0,600],['司马懿',0,5,300],['郭嘉',2,6,700],['曹操',1,6,200]];
+ sides.flat().forEach((u,i)=>{
+  const [name,x,y,speed]=formation[i];
+  Object.assign(u,{name,x,y,arm:i<3?4:3,stats:[120,150,170,speed],front:y===1||y===5,skills:[],tactics:[],traits:[]});
+ });
+ const quick=engine.test.battle(structuredClone(sides),31,'',false);
+ const replay=engine.test.battle(sides,31,'',true,undefined,false,flow);
+ assert.deepEqual(Array.from(replay.all,u=>u.hp),Array.from(quick.all,u=>u.hp));
+ const stages=flow.flatMap((e,i)=>e.round===1&&e.kind==='stage'&&e.target==='普攻阶段'?[i]:[]);
+ const second=flow.slice(stages[1],stages[2]);
+ assert.deepEqual(second.filter(e=>e.kind==='attack').map(e=>e.actor),['周泰']);
+ const start=second.findIndex(e=>e.actor==='周泰'&&e.kind==='move');
+ assert(start>=0);
+ const strike=second.slice(start,start+5);
+ assert.deepEqual(strike.map(e=>e.kind),['move','attack','shield','loss','move']);
+ assert.match(strike[0].detail,/2.24 → 1.41/);assert.match(strike[4].detail,/甘宁.*3 → 2/);
+ assert(strike.every(e=>e.detail&&e.sourceIndex==null&&e.target==='司马懿'));
+ assert(flow.slice(stages[2]).some(e=>e.round===1&&e.kind==='attack'&&e.actor==='甘宁'));
+ const sample={attack:sides[0],defense:sides[1],lines:[
+  {text:'【周泰】朝【司马懿】方向移动。',event:{kind:'move',actor:'周泰'}},
+  {text:'【周泰】对【司马懿】发动普通攻击。',kind:'attack',actor:'周泰',attackType:'普通'},
+  {text:'【司马懿】的盾甲抵挡了64兵力损失(329)。',event:{kind:'shield',stat:'抵挡',amount:64}},
+  {text:'【司马懿】损失兵力12(8704)。',kind:'loss',actor:'周泰',amount:12},
+  {text:'【甘宁】朝【司马懿】方向移动。',event:{kind:'move',actor:'甘宁'}}
+ ].map(l=>({...l,round:1,target:'司马懿'}))};
+ const sim=strike.map(e=>({...e}));sim[2].amount=68;sim[3].amount=13;
+ const check=list=>Array.from(ctx.compareFlows(sample,sample.lines,list),p=>[p.state,p.delta]);
+ assert.deepEqual(check(sim),[['same',null],['same',null],['changed',4],['changed',1],['same',null]]);
+ assert.equal(check([...sim,{...sim[2],actor:'甘宁',amount:64}])[2][1],4);
+ ctx.current=sample;vm.runInNewContext('actualFlow=flowRows(current,current.lines)',ctx);
+ fields.rrDiffKind.value='diff';ctx.showFlowDiff(panel,sample,{flow:sim,flowViews:sim.map(e=>({html:e.kind,side:0}))});
+ assert.match(rendered(),/盾甲 \+4.*data-proof="3".*兵损 \+1.*data-proof="4"/);
+ assert.doesNotMatch(rendered(),/仅采集|仅演练/);
+ fields.rrDiffKind.value='';ctx.current=report;
+ console.log('PASS: 周泰移动接普攻、甘宁第二步只移动，盾甲及兵损分行核对');
+}
 // Missing lineup headers, reversed hits, a capture-only round and a shared result line.
 const opening=[{kind:'stage',target:'阵容',targetSide:'attack'},member,{...member,name:'孙权'},
  {kind:'stage',target:'阵容',targetSide:'defense'},{...member,side:'defense',name:'司马懿'}];
@@ -259,6 +337,36 @@ console.log('PASS: section headings, separate source gutters and original line 1
  fields.rrDiffKind.value='';fields.rrDiffQuery.value='曹操统率';panel.oninput({stopPropagation(){}});
  assert.deepEqual(renderedRows(),[brief[3]]);
  console.log('PASS: 黄盖 and 曹操 share one row, one changed troop count and one missing stat stay aligned');
+ {
+  const attack=['周泰','甘宁'],defense=['司马懿','郭嘉'],stats=['先攻','统率','武力','智力'];
+  const sample={attack:attack.map(name=>({name})),defense:defense.map(name=>({name})),lines:[box(48,20,'【阵营加成】')]};
+  const facts=[stageFlow[10]];
+  for(const [side,names] of [attack,defense].entries())for(const target of names)for(const stat of stats){
+   facts.push({kind:'bonus',scope:'阵营加成',target,targetSide:ctx.wings[side],stat,amount:10,unit:'%'});
+  }
+  // The screenshot has 郭嘉 before 司马懿 in OCR order, unlike the drill.
+  for(const [i,name] of attack.entries())for(const [j,stat] of stats.entries()){
+   const y=60+40*(i*4+j),prefix=j===1?'※ ':!i&&!j?'《 ':'';
+   sample.lines.push(box(80,y,`${prefix}【${name}】${stat}提高10%。`),box(880,y,`【${defense[1-i]}】${stat}提高10%。`));
+  }
+  const run={flow:facts,flowViews:facts.map(e=>({side:e.targetSide?ctx.wings.indexOf(e.targetSide):null,html:e.target+(e.stat||'')}))};
+  ctx.current=sample;fields.rrDiffQuery.value='';
+  const draw=()=>{vm.runInNewContext('actualFlow=flowRows(current,current.lines)',ctx);ctx.showFlowDiff(panel,sample,run);return renderedRows()};
+  const rows=draw();assert.equal(rows.length,9);
+  for(const [i,row] of rows.slice(1).entries()){
+   assert(row.startsWith('same'),row);
+   const n=Math.floor(i/4),stat=stats[i%4];
+   assert(row.includes(attack[n]+stat)&&row.includes(defense[n]+stat));
+   assert.match(row,new RegExp(`data-proof="${2+i*2}".*data-proof="${3+(i%4+4*(1-n))*2}"`));
+  }
+  assert.doesNotMatch(rendered(),/仅演练|待核对|仅采集/);
+  assert.equal(sample.lines[1].text,'《 【周泰】先攻提高10%。');
+  sample.lines[3].text='※【周泰】统率提高9%。';
+  fields.rrDiffKind.value='diff';const changes=draw();
+  assert.equal(changes.length,1);assert.match(changes[0],/周泰统率/);
+  fields.rrDiffKind.value='';
+  console.log('PASS: 周泰/司马懿 and 甘宁/郭嘉 camp rows match across OCR icons and retain real differences');
+ }
  const formation=roster.map(e=>({kind:'bonus',scope:'阵型效果',target:e.name,targetSide:e.side,stat:'增伤',amount:8,unit:'%'}));
  const archive={...camp,lines:formation.map(event=>({text:`【阵型】生效,【${event.target}】增伤提高8%。`,event})).reverse()};
  ctx.current=archive;fields.rrDiffQuery.value='';
@@ -512,6 +620,39 @@ function replaySample(sample){
  const run=engine.window.simulateRealReport(lineups,31,{},sample.stats);
  const joined=ctx.compareFlows(sample,sample.lines,run.flow,ctx.flowRows(sample,sample.lines));
  return {engine,lineups,run,joined};
+}
+if(process.argv.includes('--shield-sample')){
+ const sample=JSON.parse(fs.readFileSync(0,'utf8'));
+ const {engine,lineups,run,joined}=replaySample(sample);
+ const moves=run.flow.filter(e=>e.kind==='move'&&e.actorSide==='defense');
+ const shields=run.flow.filter(e=>e.skill==='盾坚'&&e.kind==='shield');
+ assert(moves.length>0);assert.equal(shields.length,moves.length);
+ for(const e of moves){
+  const i=run.flow.indexOf(e),max=lineups[1].heroes.find(h=>h.name===e.actor).troops;
+  assert.deepEqual(Array.from(run.flow.slice(i-2,i),s=>[s.target,s.skill,s.amount]),[[e.actor,'盾坚',Math.ceil(max/40)],[e.actor,'举盾',Math.ceil(max/50)]]);
+ }
+ const lower=structuredClone(lineups);lower[1].research[3]=9;
+ const rerun=engine.window.simulateRealReport(lower,31,{},sample.stats);
+ assert(!rerun.flow.some(e=>e.kind==='shield'&&e.skill==='盾坚'));
+ assert(rerun.flow.some(e=>e.kind==='shield'&&e.skill==='举盾'));
+ const opening=pairs=>pairs.filter(p=>p.a?.index>=203&&p.a.index<=211);
+ const capture=ctx.flowRows(sample,sample.lines);
+ assert.deepEqual(Array.from(opening(joined).filter(p=>p.state!=='same'),p=>[p.a.index+1,p.state]),[[206,'real']]);
+ const first=opening(joined).find(p=>p.a.index===209);
+ assert.deepEqual([first.b.skill,first.b.amount],['盾坚',218]);
+ const next=opening(joined).find(p=>p.a.index===210);
+ assert.deepEqual([next.b.skill,next.b.amount],['举盾',174]);
+ let matched=false;
+ for(let seed=1;seed<=32;seed++){
+  const replay=engine.window.simulateRealReport(lineups,seed,{},sample.stats);
+  const rows=opening(ctx.compareFlows(sample,sample.lines,replay.flow,capture));
+  if(rows.length===9&&rows.every(p=>p.state==='same')){
+   console.log('PASS: captured lines 204-212 all matched with two resistance layers, seed',seed);
+   matched=true;break;
+  }
+ }
+ assert(matched);
+ console.log('PASS: shield tech per movement and level 9 exclusion');
 }
 if(process.argv.includes('--formation-sample')){
  const sample=JSON.parse(fs.readFileSync(0,'utf8'));

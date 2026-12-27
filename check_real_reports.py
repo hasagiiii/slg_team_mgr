@@ -243,6 +243,14 @@ class Reports(unittest.TestCase):
         self.assertEqual(call({**data,'account':'old'})[0],409)
         self.assertFalse(call(data,Forwarded='x')[1]['local'])
         self.assertTrue(call(data)[1]['local'])
+        text='【攻击阵容】\n这【周泰】47级兵力9700。\n【防守阵容】\n【曹操】48级兵力8909。'
+        report=call(dict(action='import',text=text,account='test'))[1]
+        for side,name,hp in [('attack','周泰',9700),('defense','曹操',8909)]:
+            code,parsed=call(dict(action='reparseSide',side=side,id=report['id'],account='test'))
+            self.assertEqual(code,200,parsed)
+            hero=parsed['lineup']['heroes'][0]
+            self.assertEqual((hero['name'],hero['troops']),(name,hp))
+        self.assertEqual(call(dict(action='remove',id=report['id'],account='test',confirm=True))[0],200)
         item=call(dict(action='import',text='第1回合\n战斗结束',account='test'))[1]
         with patch.object(app.team_ai,'ai_config',return_value={}),patch.object(app.team_ai,'ask',return_value='复盘') as ai:
             status,review=call({'account':'test','id':item['id']},'/api/real-analysis')

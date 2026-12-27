@@ -29,12 +29,8 @@ def archive_panels(folder,dest,progress,cancel,count):
         with Image.open(src,formats=['PNG']) as im:
             if im.size!=(1920,1080):return None
             rgb=im.convert('RGB')
-        if key=='result':
-            # Exclude account labels, alliances and footer identifiers.
-            preview=rgb.crop((0,192,1920,986))
-        elif key.endswith(('-gear','-hero')):preview=rgb.crop((1100,60,1754,980))
-        else:preview=rgb.crop((198,92,1721,984))
-        preview.save(dest/('panel-'+key+'.webp'),quality=95,method=2)
+        # Keep the whole page for manual verification even if OCR fails.
+        rgb.save(dest/('panel-'+key+'.webp'),quality=95,method=2)
         result['images'].append(key)
         return rgb
     overview=image('result')
@@ -49,6 +45,14 @@ def archive_panels(folder,dest,progress,cancel,count):
     for i in range(6):
         if progress:progress('panel-ocr',count,f'识别战果面板 {i+1}/6')
         frames[i]={k:im for k in KINDS if (im:=image(f'{i}-{k}')) is not None}
+    result['cards']=_read_cards(frames,result['warnings'],cancel)
+    if len(result['images'])<31:result['warnings'].append('部分战果截图缺失，未确认的字段沿用详情推算。')
+    return result
+
+
+def _read_cards(frames,warnings,cancel=None):
+    def check():
+        if cancel and cancel.is_set():raise Problem('已取消。')
     cards={i:{'index':i,'name':'','kit':{}} for i,f in frames.items() if 'hero' in f}
     for field in ('hero','gear'):
         indices=[i for i in cards if field in frames[i]]
@@ -70,10 +74,62 @@ def archive_panels(folder,dest,progress,cancel,count):
                         cards[i]['kit'][kind]=piece
         except Exception:
             check()
-            result['warnings'].append(('武将与宝物' if field=='hero' else '战具与坐骑')+'识别不完整，请查看面板截图。')
-    result['cards']=list(cards.values())
-    if len(result['images'])<31:result['warnings'].append('部分战果截图缺失，未确认的字段沿用详情推算。')
-    return result
+            warnings.append(('武将与宝物' if field=='hero' else '战具与坐骑')+'识别不完整，请查看面板截图。')
+    return list(cards.values())
+
+
+def recover_panels(folder,report):
+    """Fill gaps from archived WebPs for this reparse only. Never replace a known identity."""
+    panels=report.get('panels') or {}
+    cards={c['index']:c for c in panels.get('cards',[])}
+    frames={}
+    for i in range(6):
+        card=cards.get(i,{})
+        if (card.get('name') and card.get('stars') is not None and
+                all(card.get('stats',{}).get(k) for k in hero_kit.ATTRS[:4]) and
+                all(card.get('kit',{}).get(k,{}).get('stats') for k in ('weapon','mount'))):
+            continue
+        if not (folder/f'panel-{i}-hero.webp').is_file():continue
+        for kind in KINDS:
+            path=folder/f'panel-{i}-{kind}.webp'
+            if not path.is_file() or path.resolve().parent!=folder.resolve():continue
+            try:
+                from PIL import Image
+                with Image.open(path,formats=['WEBP']) as im:
+                    if im.size==(1920,1080):rgb=im.convert('RGB')
+                    else:
+                        # Earlier archives cropped these regions from the same 1080p layout.
+                        size,origin=((654,920),(1100,60)) if kind in ('hero','gear') else ((1523,892),(198,92))
+                        if im.size!=size:continue
+                        rgb=Image.new('RGB',(1920,1080))
+                        rgb.paste(im,origin)
+                    frames.setdefault(i,{})[kind]=rgb
+            except (OSError,ImportError):continue
+    if not frames:return
+    warnings=panels.setdefault('warnings',[])
+    for fresh in _read_cards(frames,warnings):
+        i=fresh['index']
+        old=cards.get(i,{})
+        # Re-reading the very same indexed screenshot can lose the name to WebP compression.
+        if not fresh['name']:
+            if not old.get('name'):continue
+            fresh['name']=old['name']
+        elif old.get('name') and old['name']!=fresh['name']:continue
+        if not old.get('name'):
+            cards[i]=fresh
+            continue
+        merged={**fresh,**old,'name':fresh['name']}
+        merged['stats']={**fresh.get('stats',{}),**old.get('stats',{})}
+        merged['kit']=dict(old.get('kit',{}))
+        for kind,piece in fresh.get('kit',{}).items():
+            prior=merged['kit'].get(kind)
+            if not prior:merged['kit'][kind]=piece
+            elif prior['id']==piece['id'] and not prior.get('stats'):
+                merged['kit'][kind]={**prior,'stats':piece['stats']}
+        if old.get('stars') is None:merged['stars']=fresh.get('stars')
+        cards[i]=merged
+    panels['cards']=list(cards.values())
+    report['panels']=panels
 
 
 @lru_cache(maxsize=1)

@@ -23,6 +23,46 @@ def teams():
 
 
 class TestPanels(unittest.TestCase):
+    def test_archived_bow_icons(self):
+        key='b'*32
+        folder=reports.archive(7,key);folder.mkdir(parents=True)
+        attack=['太史慈','周泰','甘宁']
+        summary=dict(teams(),id=key,panelCount=31,created='2026-12-27',orderedByResult=True,winner='unknown')
+        summary['attack']=[]
+        reports.dump(folder/'summary.json',summary)
+        rows=[(1018,'【防守阵容】'),(157,'【攻击阵容】')]
+        for name,enemy in zip(attack,summary['defense']):
+            rows.extend([(175,f'这【{name}】47级兵力9700。'),(1038,'【'+enemy['name']+'】48级兵力9800。')])
+        rows.extend([(155,'【阵营加成】'),(176,'这【太史慈】先攻提高10%。')])
+        lines=[dict(page=0,x=x,y=i*20,text=t,raw=t) for i,(x,t) in enumerate(rows)]
+        reports.dump(folder/'report.json',dict(summary,lines=lines,panels=dict(cards=[],warnings=[]),stats=[dict(netLoss=0)]))
+        detail=reports.dispatch(7,dict(action='detail',id=key),True)
+        for heroes in (reports.history(7)[0]['attack'],detail['attack'],detail['inferred']['attack']['heroes']):
+            self.assertEqual([(h['name'],h['level'],h['troops']) for h in heroes],[(n,47,9700) for n in attack])
+        self.assertEqual(detail['lines'][2]['raw'],rows[2][1])
+        self.assertEqual(detail['lines'][-1]['event']['target'],'太史慈')
+        self.assertEqual(len(detail['stats']),6)
+        original=reports.load(folder/'report.json')
+        for side in ('attack','defense'):
+            result=reports.dispatch(7,dict(action='reparseSide',id=key,side=side),False)
+            self.assertEqual(result,{'lineup':detail['inferred'][side]})
+        self.assertEqual(reports.load(folder/'report.json'),original)
+        with self.assertRaises(reports.Problem):reports.dispatch(7,dict(action='reparseSide',id=key,side='both'),False)
+
+    def test_restore_detail_troops(self):
+        key='a'*32
+        folder=reports.archive(7,key);folder.mkdir(parents=True)
+        summary=dict(teams(),id=key,panelCount=1,created='2026-12-27',checkedResultTroops=True,orderedByResult=True)
+        text=['【攻击阵容】','【黄盖】47级兵力9118。','【马超】47级兵力9700。','【孙权】47级兵力9350。',
+              '【防守阵容】','【司马懿】48级兵力9800。','【郭嘉】48级兵力9800。','【曹操】48级兵力9800。']
+        summary['attack'][0]['troops']=9612
+        reports.dump(folder/'summary.json',summary)
+        lines=[dict(page=0,x=0,y=i*20,text=t.replace('9118','9612'),raw=t) for i,t in enumerate(text)]
+        reports.dump(folder/'report.json',dict(summary,lines=lines,panels=dict(overview=NAMES,cards=[],warnings=[])))
+        detail=reports.dispatch(7,dict(action='detail',id=key),True)
+        for heroes in (reports.history(7)[0]['attack'],detail['attack'],detail['inferred']['attack']['heroes']):
+            self.assertEqual([(h['name'],h['troops']) for h in heroes],[('孙权',9350),('黄盖',9118),('马超',9700)])
+
     def test_card_order_precedes_log_order(self):
         names=['孙权','黄盖','马超','周泰','太史慈','甘宁']
         report=teams()
@@ -172,6 +212,24 @@ class TestPanels(unittest.TestCase):
         self.assertEqual([c['name'] for c in cards],NAMES)
         indexed={h['name']:h for side in ('attack','defense') for h in data['inferred'][side]['heroes']}
         self.assertEqual(list(indexed),NAMES)
+        self.assertEqual(indexed['黄盖']['troops'],9118)
+        self.assertEqual(indexed['黄盖']['points'],[0,19,0,31])
+        self.assertEqual(indexed['郭嘉']['points'],[0,19,0,21])
+        folder=reports.archive(7,saved['id'])
+        for side in ('attack','defense'):
+            lineup=reports.dispatch(7,dict(action='reparseSide',side=side,id=saved['id']),False)['lineup']
+            self.assertEqual([h['points'] for h in lineup['heroes']],
+                             [h['points'] for h in data['inferred'][side]['heroes']])
+        # Simulate an older archive missing one hero's stats, keeping its original screenshots.
+        stored=reports.load(folder/'report.json')
+        del stored['panels']['cards'][1]['stats']
+        reports.dump(folder/'report.json',stored)
+        recovered=reports.dispatch(7,dict(action='reparseSide',side='attack',id=saved['id']),False)['lineup']
+        self.assertEqual(recovered['heroes'][1]['points'],[0,19,0,31])
+        self.assertEqual(reports.load(folder/'report.json'),stored)
+        for part in ('result','0-hero','0-gear','0-item0','0-item1','0-item2'):
+            with Image.open(reports.archive(7,saved['id'])/f'panel-{part}.webp') as image:
+                self.assertEqual(image.size,(1920,1080))
         self.assertEqual(indexed['马超']['itemQuality']['11511'],3)
         self.assertEqual(indexed['郭嘉']['itemQuality']['11554'],4)
         for side in ('attack','defense'):
@@ -182,6 +240,8 @@ class TestPanels(unittest.TestCase):
                 self.assertEqual(len(card['kit']),2)
                 self.assertEqual(len(hero['panelStats']),4)
                 self.assertEqual(hero['stars'],card['stars'])
+                self.assertEqual(hero['pointsSource'],'approx')
+                self.assertEqual(sum(hero['points']),10*(hero['level']//10+hero['stars']))
                 self.assertEqual(len(hero['itemStars']),2)
                 self.assertEqual(len(hero['itemLevels']),2)
                 self.assertEqual(len(hero['tactics']),3)

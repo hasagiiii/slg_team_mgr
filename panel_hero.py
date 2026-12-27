@@ -72,6 +72,7 @@ def _sheet(images, version):
 
 def read_overview(preview,cancel=None):
     """Read the six nameplates on the archived result image, including defeated cards."""
+    if preview.size==(1920,1080):preview=preview.crop((0,192,1920,986))
     if preview.size!=(1920,794):return []
     xs=importlib.import_module('battle-reader.panels').XS
     reader=importlib.import_module('battle-reader.reader')

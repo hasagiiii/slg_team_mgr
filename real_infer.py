@@ -60,7 +60,9 @@ def review_options(inferred):
             current[side].append({'武将':name,'固定自带':hero['innateName'],'自带等级':hero['innateLevel'],
                                   '自带满级参考':levels[-1]['description'] if levels else None,
                                   '自由宝物':observed,'战法':[tactics[i]['name'] for i in hero['tactics']],
-                                  '加点':hero['points'],'面板':hero.get('panelStats')})
+                                  '加点':hero['points'],'面板':hero.get('panelStats'),
+                                  '加点来源':{'approx':'近似试算，待校验','panel':'面板推算'}.get(
+                                      hero.get('pointsSource'),'战报原文' if hero['points'] else '未知')})
     opponents=[]
     for h in db['heroes'].values():
         if not h['isUnlock']:continue
@@ -191,33 +193,54 @@ def _infer_level(side, hero, text, i, db, last):
                 _fact(side,'宝物',hero['name']+' · 天子冕',f'{levels[0]}级（统率+{m[1]}）',i,True)
 
 
+def _fit_points(gaps,limit):
+    """Minimize squared panel error with nonnegative integer points and a cap."""
+    points=[0]*len(gaps)
+    # Adding one point saves 2 * remaining gap - 1 squared error. Each
+    # successive point on the same stat saves less, so greedy is optimal.
+    for _ in range(limit):
+        i=max(range(len(gaps)),key=lambda j:gaps[j]-points[j])
+        if gaps[i]<=points[i]:break
+        points[i]+=1
+    return points
+
+
 def _panel_points(side,hero,db):
-    """Invert the integer hero panel, before any battle bonuses."""
+    """Fit the integer hero panel using the same defaults as the replay."""
     if hero['points'] is not None:return
     panel=hero.get('panelStats') or {}
     level=hero.get('level')
     qualities=db['heroes'].get(hero['name'],{}).get('byQuality',[])
-    if not level or not qualities or any(type(panel.get(k)) is not int for k in hero_kit.ATTRS[:4]):return
+    attrs=hero_kit.ATTRS[:4]
+    known={k for k in attrs if type(panel.get(k)) is int and panel[k]>0}
+    if not known or not qualities or type(level) is not int or not 1<=level<=50:return
+    notes=[]
+    if len(known)<4:notes.append('缺失属性留空，不分配点数')
     tier=hero.get('tier')
-    if tier is None and len(qualities)>1:return
+    if tier is None and len(qualities)>1:notes.append('按初始品质')
+    if hero.get('stars') is None:notes.append('按零星')
     quality=next((q for q in qualities if q['quality']==tier),None) if tier is not None else qualities[0]
     if not quality:return
     equipment=[]
     if level>=30:
-        for kind in ('weapon','mount'):
+        for label,kind in SLOTS.items():
             stats=hero['heroKit'].get(kind,{}).get('stats')
-            if not stats:return
-            equipment.append(stats)
-    points=[]
+            if not stats:notes.append(label+'属性按零')
+            else:equipment.append(stats)
+    baseline={}
     for name,base,growth in quality['stats']:
         fixed=round(base*10000)+round(growth*10000)*(level-1)+100*sum(s.get(name,0) for s in equipment)
-        points.append(panel[name]-fixed//10000)
+        baseline[name]=fixed//10000
+    gaps=[panel[k]-baseline[k] if k in known else 0 for k in attrs]
     promotions=sum(q+2 for q in range(qualities[0]['quality'],quality['quality']))
     limit=10*(level//10+promotions+(hero.get('stars') or 0))
-    if len(points)!=4 or min(points)<0 or sum(points)>limit:return
+    points=_fit_points(gaps,limit)
+    if points!=gaps:notes.append('面板差值无法直接分配，按最小平方误差拟合')
     hero['points']=points
-    hero['pointsSource']='panel'
-    _fact(side,'加点',hero['name'],'面板扣除成长和装备后，'+'、'.join(f'{k}+{v}' for k,v in zip(hero_kit.ATTRS,points)),0,True)
+    hero['pointsSource']='approx' if notes else 'panel'
+    label='近似加点' if notes else '面板推算'
+    allocation='、'.join(f'{k}+{v}' for k,v in zip(attrs,points))
+    _fact(side,'加点',hero['name'],'。'.join([f'{label} {sum(points)}/{limit} 点，{allocation}',*notes]),0,True)
 
 
 def infer(report):

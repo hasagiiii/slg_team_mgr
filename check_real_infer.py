@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from hero_kit import CATALOG, checked
-from real_infer import infer
+from real_infer import infer, _fit_points, review_options
 from real_parse import parse_report
 
 ROOT=Path(__file__).resolve().parent
@@ -15,6 +15,14 @@ TEAM=['【攻击阵容】','【郭嘉】47级兵力8643。','【防守阵容】'
 
 
 class Infer(unittest.TestCase):
+    def test_camp_icon_prefix(self):
+        lines=['【攻击阵容】','【周泰】47级兵力9700。','【甘宁】47级兵力9800。',*TEAM[2:],'【阵营加成】',
+               '《 【周泰】先攻提高10%。','※【周泰】统率提高10%。','※ 【甘宁】统率提高9%。']
+        parsed=parse_report(lines)['lines'][-3:]
+        self.assertEqual([(r['event']['target'],r['event']['stat'],r['event']['amount']) for r in parsed],
+                         [('周泰','先攻',10),('周泰','统率',10),('甘宁','统率',9)])
+        self.assertEqual([r['raw'] for r in parsed],lines[-3:])
+
     def test_troop_declaration_beats_earlier_name_and_stale_column(self):
         report=parse_report(TEAM[:2]+['【枪戟兵】']+TEAM[2:]+['【兵种特性】','【弓兵】弓兵系加成生效。'])
         report['lines'].append(dict(text='【枪兵】枪兵系加成生效。',event=dict(
@@ -36,17 +44,37 @@ class Infer(unittest.TestCase):
                   kit=dict(weapon=piece('weapon',{'智力':250}),mount=piece('mount',{'先攻':105})))
         report['panels']=dict(cards=[card],warnings=[])
         def hero():return infer(report)['attack']['heroes'][0]
-        self.assertIsNone(hero()['points'])
+        self.assertEqual(hero()['points'],[0,41,0,9])
+        self.assertEqual(hero()['pointsSource'],'approx')
         card['stats']['先攻']=223
         self.assertEqual(hero()['points'],[0,42,0,8])
         self.assertEqual(hero()['pointsSource'],'panel')
         card['stats']['武力']=90
-        self.assertIsNone(hero()['points'])
+        self.assertEqual(hero()['points'],[0,42,0,8])
+        self.assertEqual(hero()['pointsSource'],'approx')
         card['stats']['武力']=97
         del card['kit']['mount']
-        self.assertIsNone(hero()['points'])
+        self.assertEqual(hero()['points'],[0,42,0,8])
+        self.assertEqual(hero()['pointsSource'],'approx')
+        del card['stats']['先攻']
+        self.assertEqual(hero()['points'],[0,42,0,0])
+        del card['stars']
+        self.assertEqual(hero()['points'],[0,40,0,0])
+        self.assertIn('近似',review_options(infer(report))['本场识别配置']['attack'][0]['加点来源'])
         report['lines'].append(dict(text='【郭嘉】加点武力+0智力+40统率+0先攻+0。'))
         self.assertEqual(hero()['points'],[0,40,0,0])
+        self.assertNotIn('pointsSource',hero())
+
+    def test_fit_points(self):
+        self.assertEqual(_fit_points([54,75,54,88],50),[0,19,0,31])
+        self.assertEqual(_fit_points([44,94,54,96],40),[0,19,0,21])
+        for limit in range(5):
+            legal=[p for p in itertools.product(range(limit+1),repeat=4) if sum(p)<=limit]
+            for gaps in itertools.product((-1,0,2,5),repeat=4):
+                def loss(p):return sum((v-g)**2 for v,g in zip(p,gaps))
+                points=_fit_points(gaps,limit)
+                self.assertIn(tuple(points),legal)
+                self.assertEqual(loss(points),min(map(loss,legal)))
 
     def test_bow_badge_confirms_level_without_percent_line(self):
         report=parse_report(TEAM+['【弦惊】满级效果生效，【弓兵系】队伍武将武力/智力/统之三','额外增加10点。'])

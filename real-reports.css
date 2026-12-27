@@ -94,6 +94,16 @@
 :is(#rrAnswer,#rrHistory) [data-result-skill]:is(:hover,:focus-visible){background:#e0ece3;text-decoration-style:solid}
 #realReports .rrBody{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px}#realReports .rrTextOnly{display:block}
 #rrLog{min-width:0}
+#rrShots{min-width:0}
+#rrShots .rrActions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0}
+#rrShots button{font-size:14px;padding:6px 9px}
+#rrShots button[aria-pressed="true"]{background:var(--accent);color:white;border-color:var(--accent)}
+#rrShots select{max-width:100%}
+#rrShotHero{width:100%}
+#rrShotFull{color:var(--accent);margin-left:auto}
+#rrShotTitle{display:block;font-size:14px;overflow-wrap:anywhere}
+#rrShotLink{display:block;margin:8px 0;cursor:zoom-in}
+#rrShotImg{display:block;width:100%;max-height:65vh;object-fit:contain;background:#231f19;border-radius:6px}
 #rrLog [data-line]{width:100%;border:0;border-radius:0;text-align:left;font-family:inherit}
 #rrLog button.combatLine{background:none;padding:0;color:inherit;font-size:14px;line-height:1.7}
 #rrLog .rrLineup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}

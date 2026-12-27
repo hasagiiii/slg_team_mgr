@@ -40,6 +40,7 @@ ARMY['treasureRules']=json.loads((ASSETS/'treasure-recommendations.json').read_b
 ARMY['treasureRules']['orangeLevels']=team_ai.TREASURE_ORANGE
 ARMY['treasureRules']['purpleLevels']=team_ai.TREASURE_PURPLE
 ARMY['treasureRules']['starBonuses']=team_ai.TREASURE_STAR_BONUSES
+ARMY['treasureRules']['skillSteps']=team_ai.TREASURE_STEPS
 TROOP_DATA=json.loads((ASSETS/'troops'/'index.json').read_bytes())['rows']
 TROOP_IMAGES={}
 for sid,row in TROOP_DATA.items():
@@ -453,6 +454,8 @@ def manage_temporary(db,uid,data):
         index=next(i for i,row in enumerate(rows) if row['name']==name)
         if action=='delete':rows.pop(index)
         else:
+            if 'expected' in data and data['expected']!=rows[index]:
+                raise Problem('临时队伍已变更，请重新打开战报后再保存。')
             updated,=check_foes(db,[data.get('team')])
             if updated['name'] in taken-{name}:raise Problem('临时库中已有同名队伍，请换个名称。')
             rows[index]=updated
@@ -636,7 +639,42 @@ def apply_squad(db,uid,data):
     db.execute('UPDATE players SET formations=%s,equipment=%s,team_notes=%s,kit_library=%s,hero_kit=%s WHERE id=%s',(Jsonb(teams),Jsonb(gear),Jsonb(pool['teamNotes']),Jsonb(pool['kitLibrary']),Jsonb(pool['heroKit']),uid))
     return available_pool(db,pool)
 
+def save_report_personal(db,uid,data):
+    """Check all originals under a single player lock before applying any changes."""
+    from mail_config import Problem
+    index=data['index'];changes=data['changes'];expected=data['expected']
+    kinds=('teams','training','research','items','treasureQuality','treasureStars')
+    if (type(index) is not int or index not in range(TEAM_COUNT) or not isinstance(changes,dict)
+            or not changes or not isinstance(expected,dict) or changes.keys()!=expected.keys()
+            or changes.keys()-set(kinds)):raise ValueError()
+    pool,_=personal(db,uid,True)
+    team=pool['teams'][index]
+    conflict='个人配队已变化，请刷新后重新选择或改存临时库。'
+    if team!=data['team']:raise Problem(conflict)
+    heroes={str(h) for h in team['members'] if h is not None}
+    if not heroes:raise Problem(conflict)
+    items={str(v) for h in heroes for v in pool['equipment'].get(h,[]) if v is not None}
+    allowed={'teams':{str(index)},'training':heroes,'items':items,'treasureQuality':items,
+             'treasureStars':{'i'+i for i in items}}
+    for kind,fields in changes.items():
+        if (not isinstance(fields,dict) or not fields or not isinstance(expected[kind],dict)
+                or fields.keys()!=expected[kind].keys()):raise ValueError()
+        if kind in allowed and fields.keys()-allowed[kind]:raise Problem(conflict)
+        for key,value in fields.items():
+            original=team if kind=='teams' else pool[kind].get(key)
+            if original!=expected[kind][key]:raise Problem(conflict)
+            if value is None:raise ValueError()
+            if kind=='teams' and (value['level']!=team['level'] or sorted(i for i in value['members'] if i is not None)
+                                  !=sorted(i for i in team['members'] if i is not None)):raise Problem(conflict)
+    # change_pool reuses the same psycopg transaction. A validation error in any
+    # group aborts the whole request, including already applied groups.
+    with db.transaction():
+        for kind in kinds:
+            if kind in changes:result=change_pool(db,dict(kind=kind,changes=changes[kind]),uid)
+    return result
+
 def change_pool(db,data,uid):
+    if isinstance(data,dict) and data.get('kind')=='reportPersonal':return save_report_personal(db,uid,data)
     pool,ids=personal(db,uid,True)
     previous=pool['training'].copy()
     if not isinstance(data,dict) or data.get('kind') not in ('heroes','items','training','teams','research','equipment','tacit','tacticSlots','heroKit','kitLibrary','treasureStars','treasureQuality'):raise ValueError()
@@ -766,7 +804,8 @@ def catalog(db,player):
     result=db.execute('SELECT body FROM catalog_meta WHERE id=1').fetchone()[0]
     result['armyRules']=ARMY
     result['personalTeamCount']=TEAM_COUNT
-    result['realReportVersion']=3
+    result['realReportVersion']=4
+    result['consultSkillsVersion']=6
     result['heroGear']=hero_kit.CATALOG
     result['media'].update(hero_kit.IMAGES)
     result['media'].update(TROOP_IMAGES)
@@ -838,14 +877,30 @@ class Web(BaseHTTPRequestHandler):
             with connect() as db:row=db.execute('SELECT content FROM pictures WHERE url=%s',(self.path,)).fetchone()
             if row:return self.reply(bytes(row[0]),'image/webp','private, max-age=3600')
         self.send_error(404)
-    def stream_team(self,uid,config,plan):
-        consulting=self.path=='/api/team-consult'
+    def stream_team(self,uid,config,plan,data=None):
+        feature=self.path
+        consulting=feature=='/api/team-consult'
         def generate(emit):
-            with ai_usage.track(connect,uid,self.path):
-                if consulting:return team_ai.consult(config,plan,protect,emit)
+            with ai_usage.track(connect,uid,feature) as usage:
+                if consulting:
+                    key=getattr(plan,'report_id',None)
+                    result=None
+                    try:
+                        answer=team_ai.consult(config,plan,protect,emit)
+                        team_ai.check_consult()
+                        result=answer
+                    finally:
+                        if key and 'start' in usage:
+                            try:
+                                real_reports.record_usage(uid,key,usage,result is not None,
+                                    answer=result['answer'] if result else '',error='' if result else '咨询中断，未收到完整结果。')
+                            except (OSError,ValueError):pass  # Never repeat a billed consultation for a local write failure.
+                    if 'start' in usage:result['usage']=ai_usage.consult_stats(usage)
+                    return result
                 result=team_ai.run(config,plan,protect,emit)
                 with connect() as db:team_ai.remember(db,uid,result)
                 return result
+        if data is not None:return self.reply(encode(team_ai.consultation(uid,data,generate)))
         return self.stream_ai(generate,'咨询中断，请稍后重试。' if consulting else '生成中断，未能完成校验或保存草稿。请稍后重试。')
 
     def stream_ai(self,generate,failure):
@@ -955,7 +1010,9 @@ class Web(BaseHTTPRequestHandler):
                 if not 0<n<=48*1024*1024:raise mail.Problem('备份为空或文件过大。')
             elif self.path=='/api/foes':
                 if not 0<n<=8*1024*1024:raise mail.Problem('敌队数据为空或文件过大。')
-            elif not 0<n<=(131072 if analyzing else 49152 if consulting else 16384):raise ValueError()
+            elif consulting:
+                if not 0<n<=12*1024*1024:raise mail.Problem('咨询内容过大，请减少图片后重试。')
+            elif not 0<n<=(131072 if analyzing else 16384):raise ValueError()
             data=json.loads(self.rfile.read(n))
             if not isinstance(data,dict):raise ValueError()
             if self.path in ai_paths:
@@ -967,10 +1024,15 @@ class Web(BaseHTTPRequestHandler):
                     if who[1]!=data.get('account'):return self.reply(encode({'message':'账号已切换，请刷新。'}),code=409)
                     if (test or listing) and not mail.admin(db,who):return self.reply(encode({'message':'仅管理员可用。'}),code=403)
                     if listing:request=team_ai.model_request(db,data,protect)
-                    elif consulting:config,plan=team_ai.prepare_consult(db,personal(db,who[0])[0],data)
+                    elif consulting:
+                        if 'action' not in data or data['action']=='start':
+                            config,plan=team_ai.prepare_consult(db,personal(db,who[0])[0],data,uid=who[0])
                     elif analyzing:config,plan=team_ai.prepare_drill(db,data,personal(db,who[0])[0])
                     elif test and 'endpoint' in data:config,plan=team_ai.test_config(db,data,protect)
                     else:config,plan=team_ai.prepare(db,None if test else available_pool(db,personal(db,who[0])[0]),data,test)
+                if consulting and ('requestId' in data or 'action' in data):
+                    if data.get('action','start')!='start':return self.reply(encode(team_ai.consultation(who[0],data)))
+                    return self.stream_team(who[0],config,plan,data)
                 if self.path=='/api/team-ai' and data.get('preview') is True:
                     return self.reply(encode(team_ai.prompt_for(plan)))
                 with team_ai.one_request(who[0]):

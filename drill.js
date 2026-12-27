@@ -919,7 +919,38 @@
   try{await tempRequest('update',{name:team.name,team});$('drillMessage').textContent=`已更新临时队伍「${team.name}」`}
   catch(err){$('drillMessage').textContent=err.message}
  };
- window.temporarySquads={open:openTemporary,add:addTemporary};
+ window.temporarySquads={open:openTemporary,add:addTemporary,
+  async list(){return structuredClone((await tempRequest('list')).filter(row=>!row.npc&&row.enemy?.members.some(Boolean)))},
+  async updateReport(original,after){
+   const name=original.name;
+   const team=structuredClone(original),t=team.enemy,c=t.config,next=after.enemy.config;
+   // Report HP belongs to the battle. Keep the library HP paired with its member.
+   const order=after.enemy.members.map(id=>id?t.members.indexOf(id):-1);
+   const empty=t.members.flatMap((id,j)=>id?[]:[j]);
+   team.hp=order.map(j=>team.hp[j<0?empty.shift():j]);
+   team.morale=after.morale;
+   for(const key of ['members','shape','troop','positions','cells','stones'])t[key]=after.enemy[key];
+   c.research=next.research;
+   for(const id of t.members.filter(Boolean)){
+    c.training[id]={...c.training[id],...next.training[id]};
+    for(const item of next.equipment[id].filter(Boolean)){
+     c.items[item]=next.items[item];(c.treasureStars??={})['i'+item]=next.treasureStars['i'+item]??0;
+    }
+    for(const kind of ['weapon','mount']){
+     const piece=next.heroKit[id][kind];
+     const old=c.heroKit?.[id]?.[kind];
+     if(JSON.stringify(old??null)===JSON.stringify(piece??null))continue;
+     const kit=(c.heroKit??={})[id]??={},keys=(c.kitKeys??={})[id]??={};
+     if(!piece){delete kit[kind];delete keys[kind];continue}
+     const library=c.customKits??={};let key=`real-${id}-${kind}`,n=1;
+     while(Object.hasOwn(library,key))key=`real-${id}-${kind}-${++n}`;
+     keys[kind]=key;library[key]=kit[kind]=piece;
+    }
+   }
+   const rows=await tempRequest('update',{name,team,expected:original});
+   return structuredClone(rows.find(row=>row.name===name));
+  }
+ };
  function renderFoeOptions(){
   const savedOptions=savedFoes.map((s,i)=>opt('saved'+i,s.name)).join('');
   $('foePreset').innerHTML=opt('','套用敌方模板')+(savedOptions?`<optgroup label="已保存敌队">${savedOptions}</optgroup>`:'')+presets.map(([name],i)=>opt(i,name)).join('');
@@ -1313,7 +1344,7 @@
   const fmt=n=>Number(n.toFixed(2));
   const percent=n=>fmt(n*100)+'%';
   const effectNames={crit:'暴击率',physCrit:'武力暴击率',magicCrit:'智力暴击率',critBonus:'暴击伤害',guard:'免伤',physGuard:'武力免伤',magicGuard:'智力免伤',out:'增伤',magicBoost:'智力增伤',combo:'连击率',dodge:'闪避率',basicBoost:'普攻系数',activeBoost:'主动宝物增伤',healingGiven:'施疗',healingTaken:'承疗',preparationBoost:'准备宝物发动概率',bladeReturn:'反刃'};
-  Object.assign(effectNames,{convert:'兵力策反',recruit:'兵力招降',insight:'看破',activeChance:'主动宝物发动概率加成',physBoost:'武力增伤',basicGuard:'普攻免伤'});
+  Object.assign(effectNames,{convert:'兵力策反',recruit:'兵力招降',insight:'看破',activeChance:flow?'主动技能概率':'主动宝物发动概率加成',physBoost:'武力增伤',basicGuard:'普攻免伤'});
   Object.assign(effectNames,{aid:'援护',counterMagic:'反计',innateChance:'自带宝物发动概率'});
   // 惊鸿披帛46.2%不衰减，叠加阵位到50.2%显示50.1%；镇军印64.3%显示56.3%。
   function guardValue(u,mental){
@@ -1361,7 +1392,7 @@
    if(openingSkill)log(text,null,index===0?0:1);else logEffect(text);
   }
   const rateKeys={增伤:'out',免伤:'guard',武力免伤:'physGuard',智力免伤:'magicGuard',暴击:'crit',暴击伤害:'critBonus',连击:'combo',闪避:'dodge',普攻系数:'basicBoost',施疗:'healingGiven',承疗:'healingTaken'};
-  Object.assign(rateKeys,{兵力策反:'convert',兵力招降:'recruit',看破:'insight',智力增伤:'magicBoost',武力增伤:'physBoost'});
+  Object.assign(rateKeys,{兵力策反:'convert',兵力招降:'recruit',看破:'insight',智力增伤:'magicBoost',武力增伤:'physBoost',主动宝物概率:'activeChance'});
   // 只匹配直接施加的战前条款。选人使用该战法生效时的属性，同值取队位靠前者。
   function openingDebuff(u,t){
    const m=t.effect?.match(/^(?:(武力|智力|统率|先攻)最(高|低)的|随机(两个)?)敌方部队(增伤|免伤)减少(\d+(?:\.\d+)?)%。$/);
@@ -1406,7 +1437,11 @@
   }
   const param=(s,i,base)=>s?.params?.[i]!=null?parseFloat(s.params[i])/100:base;
   const roundCrit={14507:[0,'physCrit',.09,'二虎竞食'],14508:[0,'magicCrit',.09,'六韬三略'],14509:[0,'crit',.075,'十面埋伏'],14510:[1,'physCrit',.075,'一呼百应'],14511:[1,'magicCrit',.075,'七擒七纵'],14512:[1,'crit',.06,'九地之变']};
-  function tactic(u,name){u.tacticCount++;if(flow)fact('trigger',u,u,{skill:name,scope:'武将战法',value:'生效'});log(`${label(u)} 触发战法【${name}】。`)}
+  function tactic(u,name,applied=false){
+   u.tacticCount++;
+   if(flow)fact('trigger',u,u,{skill:name,scope:'武将战法',value:'生效'});
+   log(`${label(u)} 触发战法【${name}】${flow&&applied?'，效果已施加':''}。`);
+  }
   function carried(u,skill,treasure){
    if(flow)fact('trigger',u,u,{skill,scope:treasure?'武将宝物':'武将战法',value:'携带'});
    log(`${label(u)} 携带${treasure?'宝物':'战法'}【${skill}】。`,treasure);
@@ -1470,7 +1505,16 @@
   const hasDebuff=v=>!immuneDebuff(v)&&(v.temporary.some(e=>e.amount<0)||statuses.get(v).erosion.length>0);
   const hasNegative=v=>hasDot(v)||hasDebuff(v)||controlled(v)||[...abnormal].some(k=>has(v,k));
   function adjustLayer(v,e,sign){
-   if(e.index!=null)changeStat(v,e.index,e.amount*sign);else v[e.key]+=e.amount*sign;
+   if(e.arrowSource){
+    v.stats[1]=fmt(v.stats[1]+e.amount*sign);
+    if(sign>0){
+     if(flow)fact('bonus',v,v,{stat:'智力',amount:-20,unit:'%',skill:'神射破谋'});
+     logEffect(`${label(v)} 的智力降低20%（${v.stats[1]}）。`);
+    }else{
+     if(flow)fact('expire',v,v,{effect:'智力降低',origin:e.arrowSource.name});
+     log(`${label(v)} 来自${label(e.arrowSource)}的智力降低效果已失效（${v.stats[1]}）。`);
+    }
+   }else if(e.index!=null)changeStat(v,e.index,e.amount*sign);else v[e.key]+=e.amount*sign;
    if(e.partner)changeStat(e.partner,e.index,-e.amount*sign);
   }
   function syncImmunity(v){
@@ -1938,15 +1982,33 @@
     case 11504: // 杂诗
      if(round===1&&friends(u).length){fire();for(const v of friends(u))gain(v,'magicBoost',r[0])}break;
     case 11560: // 先锋铠
-     if(u.front&&rand()<r[0]){fire();resistFor(u,1+Number(rand()<.5),1)}break;
+     if(u.front&&rand()<r[0]){
+      fire();
+      const layers=1+Number(rand()<.5);
+      // The battle report records each application separately.
+      for(let n=0;n<layers;n++)resistFor(u,1,1);
+     }break;
     case 11563: // 孙子残篇
      if(round===1){const source=fire();for(const v of opponents(u)){timedStat(v,1,-p[0],2,u,source);timedStat(v,2,-p[1],2,u,source)}}break;
    }
    if(event==='beforeBasicPhase'||event==='beforeActive'){
     if(s.id===11307&&hasNegative(u)&&rand()<r[0]){fire();cleanse(u,1)} // 传国玉玺
     if(s.id===11114&&a.last!==round){ // 七星灯，每回合首次行动前。
-     a.last=round;const [v]=wounded(alive(u.side));if(!v)return;
-     const source=fire();heal(u,v,r[0],source);mark(v,'续命',1,u,source);
+     // 只计此刻剩余的盾甲。先行动的友军可能已举盾，施术者本次移动的盾尚未获得。
+     const strength=v=>v.hp+v.shield;
+     const [v]=alive(u.side).sort((a,b)=>strength(a)-strength(b)||a.j-b.j);
+     if(!v)return;
+     a.last=round;
+     const source=fire();
+     if(flow)fact('status',u,v,{effect:'治疗'});
+     logEffect(`${label(u)} 为${label(v)}施加【治疗】。`);
+     const full=v.hp===v.max;
+     const restored=heal(u,v,r[0],source);
+     if(full&&!restored){
+      if(flow)fact('heal',u,v,{amount:0,remaining:v.hp,skill:s.name});
+      logEffect(`${label(v)} 恢复兵力0（${v.hp}）。`);
+     }
+     mark(v,'续命',1,u,source);
     }
    }
    if(event==='beforeActive'&&s.id===11306&&friends(u).length){ // 西园校尉印：实际攻击者出手并计伤。
@@ -2367,6 +2429,7 @@
    const candidates=all.filter(x=>x!==v&&x.hp>0);
    if(!candidates.length)return v;
    const [target]=sample(candidates,1);
+   if(flow&&kind==='智力降低')fact('status',v,target,{effect:'转移智力降低'});
    logEffect(`${label(v)} 触发【避祸】，将【${kind}】转移给${label(target)}。`);
    return target;
   }
@@ -2503,6 +2566,28 @@
    gain(u,'out',.27,round);gain(u,'activeChance',.15,round);
    for(const s of u.skills)if(s?.type==='主动'){
     logEffect(`${label(u)} 的【${s.name}】发动概率 ${skillChance(u,s,0)}% → ${skillChance(u,s)}%（上限 100%）。`,s);
+   }
+  }
+  function divineArrow(u){
+   if(!u.hp||!u.tactics.includes(13206))return;
+   const foes=opponents(u);
+   if(!foes.length||rand()>=.2)return;
+   tactic(u,'神射破谋');
+   for(const original of sample(foes,2)){
+    // 避祸先转移，再按实际承受者的智力计算。已行动者在下一小节才满一回合。
+    const v=negativeTarget(original,'智力降低');
+    const endStep=clock()+4+Number(actedThisStep.has(v));
+    const existing=v.temporary.find(e=>e.arrowSource===u);
+    if(existing){
+     existing.endStep=endStep;existing.until=round+1;
+     logEffect(`${label(v)} 的【神射破谋】智力降低效果刷新，持续1回合。`);
+     continue;
+    }
+    const e={index:1,amount:-fmt(v.stats[1]*.2),arrowSource:u,endStep,until:round+1,suspended:immuneDebuff(v)};
+    v.temporary.push(e);
+    if(!e.suspended)adjustLayer(v,e,1);
+    else logEffect(`${label(v)} 免疫【智力降低】。`);
+    onNegative(u,v);
    }
   }
   function tigerArmor(u){
@@ -2755,6 +2840,13 @@
    }
    return v;
   }
+  function movementShield(u,skill,gained){
+   const st=statuses.get(u);
+   st.marchShield=(st.marchShield||0)+gained;
+   u.shield+=gained;
+   if(flow)fact('shield',u,u,{stat:'获得',amount:gained,skill});
+   log(`${label(u)} 触发【${skill}】，获得${gained}兵力的盾甲。`);
+  }
   // 实战举盾：36 → 30+6，55 → 46+9，210 → 178+32。只对移动盾试算此上限。
   function absorbed(v,damage,bypass){
    if(bypass||!v.shield)return 0;
@@ -2785,7 +2877,8 @@
    }
    const loss=Math.min(v.hp,Math.max(0,damage-shield));v.hp-=loss;u.damage+=loss;v.received+=loss;
    if(flow&&loss){
-    if(shield)flow.at(-1).sourceIndex=flow.length;
+    if(shield&&source===u.actions[3])logEffect(`${label(v)} 的盾甲抵挡了${shield}兵力损失（剩余盾甲 ${v.shield}）。`);
+    else if(shield)flow.at(-1).sourceIndex=flow.length;
     fact('loss',u,v,{amount:loss,remaining:v.hp,critical,skill:source.name,cause:typeof dot==='string'?dot:''});
    }
    source.damage+=loss;v.blocked+=shield;
@@ -2821,7 +2914,8 @@
    const baseDamage=withoutPreparation===null?0:adjusted(withoutPreparation);
    const baseShield=withoutPreparation===null?0:absorbed(v,baseDamage,dot||u.poShi);
    const resultHit=applyLoss(u,v,damage,source,dot,write,critical),{loss,shield}=resultHit;
-   const result=(shield?`（盾甲吸收 ${shield}，剩余盾甲 ${v.shield}）`:'')+(v.hp?'':'，击溃');
+   const separateShield=flow&&loss&&source===u.actions[3];
+   const result=(shield&&!separateShield?`（盾甲吸收 ${shield}，剩余盾甲 ${v.shield}）`:'')+(v.hp?'':'，击溃');
    if(charge||counter)logEffect(`${label(v)} 损失兵力${loss}（剩余 ${v.hp}）${result}。`);
    else write(`${label(u)} · ${source.title}${dot?'【'+dot+'】持续伤害':''} → ${label(v)} −${loss}${result}（剩余 ${v.hp}）`);
    if(withoutPreparation!==null){
@@ -2929,6 +3023,7 @@
    if(sharp&&!--u.sharpLayers)mark(u,'虚弱',1,u,source);
    const basicDone=damage=>{
     if(!basic)return;
+    divineArrow(u);
     freeBasic(u);if(u.hp)treasureEvent('afterBasic',u,{target:v,damage});
     if(u.hunterShot&&source===u.actions[3]){
      u.hunterShot=false;
@@ -3379,6 +3474,9 @@
      if(id===12319&&u.skills.filter(s=>s?.type==='追击').length>1)logEffect('多件追击宝物按槽位选择第一件必定追击（试算）。');
     }else if(id===12311||id===13102){
      carried(u,t.name);logEffect(t.effect);
+    }else if(id===13206){
+     if(flow)fact('trigger',u,u,{skill:t.name,scope:'武将战法',value:'生效'});
+     log(`${label(u)} 携带战法【${t.name}】，效果已施加。`);
     }else if(id===12002){ // 十胜十败
      const rate=pct(t.effect,'伤害');trigger();
      for(const v of openingOrder)if(v.side!==u.side){
@@ -3418,7 +3516,7 @@
     }else if(id===14046){
      trigger();u.slowGuard=pct(t.effect,'伤害');
      logEffect(`${label(u)} 获得效果：受到先攻低于自身武将的伤害降低${percent(u.slowGuard)}。`);
-    }else if(!openingDebuff(u,t)&&!openingBonus(u,t.effect,trigger))carried(u,t.name);
+    }else if(!openingDebuff(u,t)&&!openingBonus(u,t.effect,()=>tactic(u,t.name,true)))carried(u,t.name);
    }
   }
   // 每个阶段沿用战前队列。开场登记与回合触发分开计数。
@@ -3583,6 +3681,7 @@
     if(u.hp&&u.tactics.includes(13007))tigerArmor(u);
     if(round===1&&u.id===10001&&u.tactics.includes(12001)){
      tactic(u,'横槊赋诗');u.avoidUntil=3;
+     if(flow)fact('status',u,u,{effect:'避祸'});
      logEffect(`${label(u)} 为${label(u)}施加【避祸】效果，受到负面状态时转移给其他随机部队，无法援护，持续至第 3 回合结束。`);
     }
    }
@@ -3626,16 +3725,17 @@
      }
      if(taunter(u)&&!statuses.get(u).duelTarget?.hp&&!(round===1&&statuses.get(u).gateTarget?.hp))u.target=taunter(u);
      if(!u.target?.hp)u.target=nearest(u);
-     const v=u.target,range=u.longShot?Infinity:u.arm===4?3:meleeRange,before=distance(u,v);
+     const v=u.target,before=distance(u,v);
+     // 弓对枪、盾的开场样例：前两次推进到相邻格（含斜角）才接普攻，第三次按通常弓程。
+     const advancingBow=u.arm===4&&!u.longShot&&(v.arm===1||v.arm===3)&&round===1&&turn<=2;
+     const range=u.longShot?Infinity:advancingBow?Math.SQRT2:u.arm===4?3:meleeRange;
      if(before>range){
       const from={x:u.x,y:u.y};
       if(Math.abs(v.y-u.y)>=Math.abs(v.x-u.x))u.y+=Math.sign(v.y-u.y);else u.x+=Math.sign(v.x-u.x);
       if(u.arm===3){
-       const gained=Math.round(u.hp*.02),st=statuses.get(u);
-       st.marchShield=(st.marchShield||0)+gained;
-       u.shield+=gained;
-       if(flow)fact('shield',u,u,{stat:'获得',amount:gained,skill:'举盾'});
-       log(`${label(u)} 触发【举盾】，获得${gained}兵力的盾甲。`);
+       // 三将匹配后才有兵系加成。实战第 1、6 回合均按开场兵力向上取整。
+       if(u.opening?.research===10)movementShield(u,'盾坚',Math.ceil(u.max/40));
+       movementShield(u,'举盾',Math.ceil(u.max/50));
       }
       // 前排已与另一目标交锋时，侧翼骑兵可以跟进接敌。格距是阵位近似。
       if(u.arm===2&&v.front&&v.target?.hp&&v.target!==u&&distance(u,v)<=Math.sqrt(5)&&distance(v,v.target)<=2){
@@ -3656,17 +3756,18 @@
         if(actedThisStep.has(rider)||!u.hp)finishCharge(rider);
        }
       }
-      // 不扩大行动开始时的射程：斜邻仍要移动并举盾。盾兵对阵首轮前两次推进不追加普攻。
-      const shieldContact=u.arm===3&&after<=Math.SQRT2&&(v.arm!==3||round>1||turn===3);
-      if(!charging&&!shieldContact)continue;
+      // 盾对弓与盾对盾相同，首轮前两次推进只举盾。
+      const shieldContact=u.arm===3&&after<=Math.SQRT2&&(![3,4].includes(v.arm)||round>1||turn===3);
+      if(!charging&&!shieldContact&&!(advancingBow&&after<=range))continue;
       // 反制只取消冲锋伤害，接敌后的普攻仍需检查存活和怯战。
       if(!u.hp||!v.hp){finishCharge(u);continue}
-      if(!has(u,'怯战'))announceBasic(u,v);
      }else if(u.arm===2&&contacts.get(u).size&&!contacts.get(u).has(v)){
       cavalryCharge(u,v,before,before);
       if(!u.hp||!v.hp){finishCharge(u);continue}
      }
      if(has(u,'怯战')){log(`${label(u)} 怯战，本次普攻失败`);finishCharge(u);continue}
+     // 采集将带盾普攻分为发动、抵挡和兵损，每项保留独立的对比行。
+     if(before>range||flow&&v.shield)announceBasic(u,v);
      hit(u,v,1+(u.basicBoost||0),false,activate(u,3),true);
      finishCharge(u);
      if(!u.hp)continue;
@@ -4092,7 +4193,7 @@
    return title+team.map(u=>line(u,`${u.positionLabel||eyeNames[u.cell-1]||u.row} · ${u.bonus||'无阵位加成'}`,'formation',title+' ')).join('');
   })+
   section('兵种特性',team=>{
-    const first=team[0],traits={1:'反制骑兵冲锋，取消冲锋伤害并按自身当前兵力的 6.5% 反击（向上取整试算）',2:'与每名新目标首次接敌时冲锋，按当前兵力的 3% 造成直接伤害。普攻只在自身行动时判定',3:'移动时获得当前兵力 2% 的盾甲',4:'普攻射程 3 格'};
+    const first=team[0],traits={1:'反制骑兵冲锋，取消冲锋伤害并按自身当前兵力的 6.5% 反击（向上取整试算）',2:'与每名新目标首次接敌时冲锋，按当前兵力的 3% 造成直接伤害。普攻只在自身行动时判定',3:'移动时获得当前兵力 2% 的盾甲',4:'通常射程 3 格，首回合前两次对枪、盾推进至相邻格可接普攻（试算）'};
    const title=`<strong>${esc(troop(first))}</strong>${first.troop===4002?' · 不计兵种克制':''}${traits[first.arm]?' · '+traits[first.arm]:''}`;
    save?.(first.side,'兵种',title);
    return title+team.map(u=>line(u,u.speedBonus?'兵系匹配 · 先攻 +10%':u.same?'匹配先攻加成已关闭':'无兵系先攻加成','speed')).join('');
@@ -4146,10 +4247,12 @@
  function initiativeTable(e,colorNames,firstSide='我'){
   const person=r=>reportActor(r.actor,e.startFrame,`【${r.name}】`);
   const title=e.attributes?'战前技能生效顺序':'出手顺序';
-  return `<details class="turnOrder"><summary>${title}<strong>【判断结果】</strong>：${e.initiative.map(person).join(' → ')}</summary>
-   <div class="orderPanel"><h4>${title}</h4><ol>${e.initiative.map((r,i)=>`<li>${person(r)} 出手顺序 ${i+1}（先攻 ${r.speed}）<small>${colorNames(r.reason)}</small></li>`).join('')}</ol>
+  const summary=`${title}<strong>【判断结果】</strong>：${e.initiative.map(person).join(' → ')}`;
+  const panel=`<div class="orderPanel"${e.attributes?' popover="auto" tabindex="0"':''}><h4>${title}</h4><ol>${e.initiative.map((r,i)=>`<li>${person(r)} 出手顺序 ${i+1}（先攻 ${r.speed}）<small>${colorNames(r.reason)}</small></li>`).join('')}</ol>
    <ol class="orderRules"><li>战前技能和第 1 回合共用入场时的先攻判定。第 2 回合起，按存活武将的当前先攻重新排序。</li><li>同队武将按先攻从高到低排序，先攻高的优先出手。</li><li>双方按队内顺序依次比拼，先攻领先越多，优先出手概率越高。</li><li>双方先攻差超过 40 时，先攻高的武将必定先出手。</li></ol>
-   <p>本地试算：同队同速按队位排序，敌我同速时先手各半。先攻差大于 0 且不超过 40 时，低先攻者反超概率 = 10% ×（41 − 先攻差）÷ 41。抽值低于${firstSide}方先手概率时${firstSide}方先出手。具体概率公式未经游戏确认。</p></div></details>`;
+   <p>本地试算：同队同速按队位排序，敌我同速时先手各半。先攻差大于 0 且不超过 40 时，低先攻者反超概率 = 10% ×（41 − 先攻差）÷ 41。抽值低于${firstSide}方先手概率时${firstSide}方先出手。具体概率公式未经游戏确认。</p></div>`;
+  if(e.attributes)return `<div class="turnOrder preOrder"><div class="orderTrigger" tabindex="0">${summary}</div>${panel}</div>`;
+  return `<details class="turnOrder"><summary>${summary}</summary>${panel}</details>`;
  }
  function bondPreparations(initiative,bonds,frame,save){
   return initiative.map(u=>bonds[u.side].filter(b=>b.present.some(v=>v.j===u.j)).map(b=>{
@@ -4282,7 +4385,44 @@
  const compareKey='dianjiang.compare.v1.'+playerName;
  let comparison=null;
  const root=$('drill'),normal=[...root.children].filter(el=>!el.classList.contains('title')&&!el.classList.contains('duelRules'));
+ function bindPreOrder(root){
+  function show(order){
+   const panel=order.querySelector('.orderPanel');
+   if(panel.matches(':popover-open'))return;
+   const rect=order.getBoundingClientRect(),above=rect.top,below=innerHeight-rect.bottom;
+   const up=above>below;
+   panel.style.maxHeight=`${Math.max(100,Math.max(above,below)-10)}px`;
+   panel.style.left=`${Math.max(8,Math.min(rect.left,innerWidth-688))}px`;
+   panel.style.top=up?'auto':`${rect.bottom-1}px`;
+   panel.style.bottom=up?`${innerHeight-rect.top-1}px`:'auto';
+   panel.showPopover();
+  }
+  root.addEventListener('pointerover',e=>{
+   const order=e.target.closest('.preOrder');
+   if(order&&e.pointerType==='mouse'&&!order.contains(e.relatedTarget))show(order);
+  });
+  root.addEventListener('pointerout',e=>{
+   const order=e.target.closest('.preOrder');
+   if(order&&e.pointerType==='mouse'&&!order.contains(e.relatedTarget))order.querySelector('.orderPanel').hidePopover();
+  });
+  root.addEventListener('focusin',e=>{
+   if(e.target.matches('.orderTrigger:focus-visible'))show(e.target.parentElement);
+  });
+  root.addEventListener('focusout',e=>{
+   const order=e.target.closest('.preOrder');
+   if(order&&!order.contains(e.relatedTarget))order.querySelector('.orderPanel').hidePopover();
+  });
+  root.addEventListener('pointerup',e=>{
+   const trigger=e.target.closest('.orderTrigger');
+   if(trigger&&e.pointerType==='touch')show(trigger.parentElement);
+  });
+  root.addEventListener('scroll',e=>{
+   const panel=root.querySelector('.preOrder .orderPanel:popover-open');
+   if(panel&&!panel.contains(e.target))panel.hidePopover();
+  },true);
+ }
  function bindReportTips(root){
+  bindPreOrder(root);
   root.onpointerover=e=>{if(e.pointerType==='mouse'&&e.target.matches(tipSelector))showReportTip(e.target)};
   root.onpointerout=e=>{if(e.pointerType==='mouse'&&e.target===tipOwner)hideReportTip()};
   root.addEventListener('focusin',e=>{if(e.target.matches(tipSelector))showReportTip(e.target)});
@@ -4334,20 +4474,23 @@
  }
  function personalReportLineup(index){
   if(!poolState.teams[index]?.members.some(Boolean))throw Error('该配队已清空，请重新选择。');
-  const t=copySquad(index),c=t.config;
+  return reportLineup(copySquad(index),[0,1,2].map(j=>state.individual[`0:${index}:${j}`]??state.hp),state.morale[index]??100);
+ }
+ function reportLineup(t,hp,morale){
+  const c=t.config;
   // Report rows are dense. Move each occupied slot together with its formation cell and HP.
   const slots=[0,1,2].sort((a,b)=>Number(!!t.members[b])-Number(!!t.members[a]));
   const layout={positions:slots.map(j=>battleOrder(t)[j]),cells:t.cells&&slots.map(j=>t.cells[j]),stones:{...t.stones}};
   const heroes=slots.filter(j=>t.members[j]).map(j=>{
-   const id=t.members[j],h=byHero.get(id),build=c.training[id],items=c.equipment[id].filter(Boolean);
+   const id=t.members[j],h=byHero.get(id),build=c.training[id]??{tier:h.byQuality[0].quality,points:[0,0,0,0]},items=(c.equipment[id]||[]).filter(Boolean);
    const itemData=fn=>Object.fromEntries(items.map(n=>[n,fn(n)]));
-   return {id,name:h.name,level:t.level,troops:state.individual[`0:${index}:${j}`]??state.hp,
+   return {id,name:h.name,level:t.level,troops:hp[j]??state.hp,
     tier:build.tier,stars:build.stars??0,points:build.points,pointsSource:'personal',
     innateName:h.mainSkill?.name,innateLevel:build.innateLevel??trainedQuality(h,build).skillLevels?.length??10,
     items,itemSlots:c.equipment[id],itemLevels:itemData(n=>c.items[n]),itemQuality:itemData(n=>c.treasureQuality[n]),
     itemStars:itemData(n=>c.treasureStars['i'+n]??0),tactics:c.tacticSlots[id],heroKit:c.heroKit[id]};
   });
-  return {heroes,shape:t.shape||15501,troop:t.troop||0,morale:state.morale[index]??100,research:c.research,
+  return {heroes,shape:t.shape||15501,troop:t.troop||0,morale,research:c.research,
    peak:c.peak,familiarity:c.familiarity,layouts:[layout],...layout};
  }
  function realSquad({heroes,shape,troop,morale,research,positions,cells,stones,peak,familiarity}){
@@ -4392,7 +4535,15 @@
  window.reportDeckUI={
   bindMemberDrag,
   personalTeams:()=>poolState.teams.flatMap((t,index)=>t.members.some(Boolean)?[{index,label:`第 ${index+1} 队 · ${names(t)} · ${t.level} 级`}]:[]),
-  personalReportLineup,
+   personalReportLineup,
+   temporaryReportLineup:row=>reportLineup(restoreEnemy(structuredClone(row.enemy)),row.hp,row.morale),
+   async savePersonal(index,before,after){
+    await saveReportPersonal(index,before,after);
+    if(before.morale!==after.morale){
+     state.morale[index]=after.morale;
+     if(!save())throw Error('个人配队已保存，但常规演练战意未能保存。');
+    }
+   },
   snapshot:lineup=>realSquad(structuredClone(lineup)),
   portrait:relayPortrait,moraleField,moraleRule,rollFightSeed,combatTimeline,renderAnalysis,
   async runRealBatch(lineups,first,rules,progress){

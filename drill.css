@@ -279,6 +279,10 @@
 :is(#drill,#rrCompared) .turnOrder summary{cursor:pointer;line-height:2;padding:6px 10px;background:#f6f3ea;border-radius:6px;font-size:14px}
 :is(#drill,#rrCompared) .turnOrder summary strong{color:#885808;text-decoration:underline;text-underline-offset:3px}
 .turnOrder b{white-space:nowrap;color:var(--army)}
+:is(#drill,#rrCompared) .preOrder .orderTrigger{cursor:help;background:#38393d;color:#e9e6df;padding:8px 14px;line-height:2;font-size:16px;text-align:left}
+:is(#drill,#rrCompared) .preOrder .orderTrigger strong{color:#ffda73;text-decoration:underline dotted;text-underline-offset:3px}
+:is(#drill,#rrCompared) .preOrder .orderPanel[popover]{position:fixed;inset:auto;box-sizing:border-box;width:min(680px,100vw - 16px);margin:0;overflow:auto;overscroll-behavior:contain;border:1px solid #637679;box-shadow:0 6px 24px #0005;text-align:left;white-space:normal}
+@media(max-width:650px){:is(#drill,#rrCompared) .preOrder .orderTrigger{font-size:13px}}
 :is(#drill,#rrCompared) .orderPanel{padding:12px 16px;background:#1c282b;color:#fcf8ed;border-radius:8px;max-width:680px;margin:5px 0;line-height:1.6;font-size:14px;font-variant-numeric:tabular-nums}
 :is(#drill,#rrCompared) .orderPanel h4{color:#ffdf96;font-size:16px}.orderPanel .ally{color:#a9dcff}.orderPanel .foe{color:#ffb6ac}
 :is(#drill,#rrCompared) .orderPanel ol{padding:0;margin:6px 0;list-style:none}:is(#drill,#rrCompared) .orderPanel small{display:block;color:#cad5d8;margin:0 0 6px 10px}

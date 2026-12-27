@@ -113,6 +113,17 @@ def resolve_overview(folder,panels):
         panels.setdefault('warnings',[]).append('战果总图姓名识别失败，按已核对的详情卡位排序。')
 
 
+def needs_roster_repair(report):
+    return not report.get('rosterIconsChecked') and any(len(report.get(side,[]))<3 for side in ('attack','defense'))
+
+
+def restore_detail(report):
+    # Transitional archives replaced member counts but retained the original OCR text.
+    parsed=parse_report([{**line,'text':line.get('raw') or line['text']} for line in report['lines']])
+    parsed['warnings'].extend(w for w in report.get('warnings',[]) if w.startswith('战果面板'))
+    report.update(parsed)
+
+
 def order_rosters(report,inferred):
     for key,side in inferred.items():
         if 'sourceSlots' in side:report[key]=[report[key][i] for i in side['sourceSlots']]
@@ -123,12 +134,14 @@ def order_rosters(report,inferred):
 
 @lru_cache(maxsize=512)
 def legacy_orders(folder,report_time,image_time):
-    # Cache only slot indices, never the full combat log or user calibration.
+    # Cache only the ordered rosters, never the full combat log or user calibration.
     from real_infer import infer
     report=load(folder/'report.json',32*1024*1024)
+    if report.get('lines') and (report.get('checkedResultTroops') or needs_roster_repair(report)):restore_detail(report)
     resolve_overview(folder,report.get('panels'))
     inferred=infer({**report,'lines':[]})
-    return {key:{'sourceSlots':side['sourceSlots']} for key,side in inferred.items() if 'sourceSlots' in side}
+    order_rosters(report,inferred)
+    return {key:report[key] for key in ('attack','defense','winner') if key in report}
 
 
 def history(uid):
@@ -138,12 +151,12 @@ def history(uid):
             continue
         try:
             summary=load(path,65536)
-            if summary.get('panelCount') and not summary.get('orderedByResult'):
+            if summary.get('checkedResultTroops') or needs_roster_repair(summary) or (summary.get('panelCount') and not summary.get('orderedByResult')):
                 try:
                     image=path.parent/'panel-result.webp'
                     orders=legacy_orders(path.parent,(path.parent/'report.json').stat().st_mtime_ns,
                                          image.stat().st_mtime_ns if image.is_file() else None)
-                    order_rosters(summary,orders)
+                    summary.update(orders)
                 except (OSError,ValueError,Problem):pass
             totals=usage(path.parent)
             summary.update(tokens={k:v for k,v in totals.items() if k!='calls'},aiCalls=len(totals['calls']))
@@ -346,6 +359,7 @@ def publish(uid, title, source, *, folder=None, rows=None, progress=None, cancel
                 if cancel and cancel.is_set():raise Problem('已取消。')
                 parsed['warnings'].append('战果面板处理失败，已保留战斗详情。')
         summary={k:parsed[k] for k in ('attack','defense','winner','rounds')}
+        summary['rosterIconsChecked']=True
         if 'panels' in parsed:
             resolve_overview(temp,parsed['panels'])
             summary['panelCount']=len(parsed['panels']['images'])
@@ -454,15 +468,26 @@ def dispatch(uid,data,admin):
             if load(entry,8192).get('reviewId')!=call_id:
                 raise Problem('这次复盘没有保存正文。')
             return load(review)
+    if action=='reparseSide':
+        from real_infer import infer
+        side=data.get('side')
+        if side not in ('attack','defense'):raise Problem('请选择进攻方或防守方。')
+        folder=archive(uid,data['id'])
+        report=load(folder/'report.json',32*1024*1024)
+        if not report.get('lines'):raise Problem('没有存档文字，请先重新识别战报截图。')
+        # Both columns are needed to disambiguate names and effects. Return only the requested team.
+        restore_detail(report)
+        if not report[side]:raise Problem('详情开头未解析出该方武将，请核对首张战报截图。')
+        result_panels.recover_panels(folder,report)
+        resolve_overview(folder,report.get('panels'))
+        return {'lineup':infer(report)[side]}
     if action=='detail':
         from real_infer import infer
         folder=archive(uid,data['id'])
         report=load(folder/'report.json',32*1024*1024)
         # Older archives missed directed healing and splash hits. Rebuild in memory only.
-        if report.get('lines') and any('netLoss' not in s for s in report.get('stats', [])):
-            parsed=parse_report([{**l,'text':l.get('raw') or l['text']} for l in report['lines']])
-            parsed['warnings'].extend(w for w in report.get('warnings',[]) if w.startswith('战果面板'))
-            report.update(parsed)
+        if report.get('lines') and (report.get('checkedResultTroops') or needs_roster_repair(report) or any('netLoss' not in s for s in report.get('stats', []))):
+            restore_detail(report)
         else:
             annotate_flow(report)
         profile=folder/'calibration.json'

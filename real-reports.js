@@ -22,16 +22,8 @@
  const num=n=>n==null?'—':Number(n).toLocaleString('zh-CN');
  const heroesByName=new Map(heroes.map(h=>[h.name,h]));
  function message(text,warn=false){hint.textContent=text;hint.classList.toggle('rrWarning',warn)}
- async function api(action,body={},onEvent){
-  if(onEvent){
-   await teamsReady;
-   if(!window.consumeAIResponse)throw Error('流式响应组件未加载，请刷新页面后重试。');
-  }
-  const res=await fetch(action==='ai'?'/api/real-analysis':'/api/real-reports',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,account:playerName,...body})});
-  if(onEvent){
-   if(res.ok&&!res.headers.get('content-type')?.includes('ndjson'))onEvent('legacy');
-   return window.consumeAIResponse(res,onEvent);
-  }
+ async function api(action,body={}){
+  const res=await fetch('/api/real-reports',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,account:playerName,...body})});
   const data=await res.json().catch(()=>null);
   if(!res.ok||!data)throw Error(data?.message||'读取失败，请检查点将台服务是否已更新。');return data;
  }
@@ -130,6 +122,7 @@
  }
  function showPage(i,y){
   if(!current?.pages)return;
+  $('rrShots').showBody();
   i=Math.max(0,Math.min(i,current.pages-1));$('rrPage').value=i;
   $('rrPrev').disabled=!i;$('rrNext').disabled=i===current.pages-1;
   $('rrImage').src=`/api/real-reports/${current.id}/${i}.webp`;
@@ -153,7 +146,7 @@
    }
   }
   const split=columns.attack<columns.defense?(columns.attack+columns.defense)/2:null;
-  let passive=false,lineup=null,section=null;
+  let passive=false,lineup=null,section=null,effectOwner=null;
   const entries=rows.map((l,index)=>{
    const round=l.round||0,text=l.text;
    const compact=text.normalize('NFKC').replace(/\s/g,'');
@@ -167,6 +160,11 @@
    const col=split!=null&&l.x!=null?Number(l.x>=split):null;
    const explicit=eventSide(l)||l.side||(l.event?.target==='全队'&&l.event.targetSide);
    const side=teamTitle??(explicit?wings.indexOf(explicit):sides.get(first)??col??lineup);
+   // 战前连续的“获得效果”属于上一条施加记录。受术者阵营仍用于着色和对比。
+   if(!round&&!heading&&effectOwner!=null&&/^【[^】]+】获得效果/.test(compact)){
+    return {index,round,phase,section,text,side,displaySide:effectOwner,depth:1,heading:false,kind:l.kind,raw:l.raw,inferred:l.inferred};
+   }
+   effectOwner=!round&&!heading&&/^【[^】]+】的【[^】]+】效果已施加/.test(compact)?side:null;
    return {index,round,phase,section,text,side,heading:heading&&teamTitle==null,kind:teamTitle!=null?'teamTitle':l.kind,raw:l.raw,inferred:l.inferred};
   });
   joinCampBonuses(rows,entries,sides,split);
@@ -236,16 +234,23 @@
  function joinCampBonuses(rows,entries,sides,split){
   const pending=new Map();let camp=false;
   for(const entry of entries){
-   const line=rows[entry.index],text=entry.text.normalize('NFKC').replace(/\s/g,'');
+   const line=rows[entry.index],compact=entry.text.normalize('NFKC').replace(/\s/g,'');
    if(entry.heading||entry.kind==='teamTitle'){
-    camp=flowLabel(text)==='阵营加成';pending.clear();continue;
+    camp=flowLabel(compact)==='阵营加成';pending.clear();continue;
    }
    if(!camp||entry.round)continue;
+   // Older archives can contain an OCR glyph for the troop icon before a name.
+   const text=compact.replace(/^[这※《〈«≪<]{1,2}(?=【)/,'');
    const col=split!=null&&line.x!=null?Number(line.x>=split):null;
    const previous=pending.get(col);pending.delete(col);
    const match=text.match(/^(?:【([^】]+)】)?(先攻|统率|武力|智力)(?:提高|增加)(\d+(?:\.\d+)?)%[。.]?$/);
    const name=match?.[1]??text.match(/^【([^】]+)】$/)?.[1];
    if(name?!sides.has(name):!match)continue;
+   if(text!==compact){
+    entry.raw??=entry.text;
+    entry.text=text;
+    entry.side=sides.get(name)??entry.side;
+   }
    const part={entry,line,name,match};
    let hero=part,stat=part,owner=entry;
    if(!name||!match){
@@ -279,11 +284,13 @@
   }).join('');
  }
  function actualLine(row,badge=null,state=''){
-  const {index,text,side,kind,raw,heading,inferred}=row;
+  const {index,text,displaySide:side=row.side,kind,raw,heading,inferred}=row;
   const style=heading?'combatHeading':side==null?'combatStep':`combatLine ${side?'foe':'ally'}`;
   const attrs=badge==null?`data-line="${index}"`:`id="rrProof${index+1}" data-proof="${index+1}" data-wing="${heading?'unknown':wings[side]||'unknown'}"`;
   const number=badge==null?`<small>${index+1}</small>`:'';
-  return `<button type="button" ${attrs} class="${style} ${kind||''} ${state}" title="${esc(raw)}"><span>${number}${flowText(text,side)}${inferred?'（推算）':''}${badge||''}</span></button>`;
+  const content=number+flowText(text,row.side)+(inferred?'（推算）':'');
+  const body=row.depth?`<span class="combatEffect" style="--depth:${row.depth}">${content}</span>`:content;
+  return `<button type="button" ${attrs} class="${style} ${kind||''} ${state}" title="${esc(raw)}"><span>${body}${badge||''}</span></button>`;
  }
  let actualFlow=[];
  function lines(){
@@ -320,6 +327,98 @@
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(body)],{type:'application/json'}));a.download=`采集战报-${r.id.slice(0,8)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
  }
  const wings=['attack','defense'];
+ const shotParts=[['hero','武将属性'],['gear','战具与坐骑'],['item0','自带宝物'],['item1','自由宝物 1'],['item2','自由宝物 2']];
+ function panelShots(r){
+  const files=new Set(r.panels?.images||[]),shots=[];
+  if(files.has('result'))shots.push({key:'result',label:'战果总图'});
+  for(let i=0;i<6;i++){
+   const card=r.panels?.cards?.find(c=>c.index===i);
+   const side=card?.side==='attack'?'进攻方':card?.side==='defense'?'防守方':i<3?'左侧':'右侧';
+   const hero=`${side} ${i%3+1} · ${card?.name||r.panels?.overview?.[i]||'未识别武将'}`;
+   for(const [part,label] of shotParts){
+    const key=`${i}-${part}`;
+    if(!files.has(key))continue;
+    const name=part.startsWith('item')?card?.treasures?.[+part.at(-1)]?.name:'';
+    shots.push({key,slot:i,hero,part,label:name?`${label} · ${name}`:label});
+   }
+  }
+  return shots;
+ }
+ function shotControls(r,shots){
+  if(!shots.length)return '<small>本场没有存档战果或武将截图。</small>';
+  const heroes=new Map(shots.filter(s=>s.hero).map(s=>[s.slot,s.hero]));
+  return `<div class="rrActions" id="rrShotTabs" role="group" aria-label="采集截图">
+   ${r.pages?'<button type="button" data-shot="body">战报正文</button>':''}
+   ${shots.some(s=>s.key==='result')?'<button type="button" data-shot="result">战果总图</button>':''}
+   ${heroes.size?'<button type="button" data-shot="hero">武将 · 战具坐骑 · 宝物</button>':''}</div>
+   <div id="rrPanelViewer" hidden>
+    <div id="rrHeroShots"><select id="rrShotHero" aria-label="选择截图武将">${[...heroes].map(([slot,label])=>`<option value="${slot}">${esc(label)}</option>`).join('')}</select>
+     <div class="rrActions" id="rrShotParts">${shotParts.map(([part,label])=>`<button type="button" data-part="${part}">${label}</button>`).join('')}</div></div>
+    <div class="rrActions"><button type="button" id="rrShotPrev">上一张</button><span id="rrShotCount"></span><button type="button" id="rrShotNext">下一张</button><a id="rrShotFull" target="_blank" rel="noopener">查看大图</a></div>
+    <strong id="rrShotTitle" aria-live="polite"></strong>
+    <a id="rrShotLink" target="_blank" rel="noopener"><img id="rrShotImg" alt=""></a>
+    <small id="rrShotError" class="rrWarning" hidden>截图加载失败，请检查存档或重新打开战报。</small>
+    <small>原图可能包含角色名、联盟等信息，分享前请核对。</small>
+   </div>`;
+ }
+ function bindShots(r,shots){
+  const box=$('rrShots'),body=$('rrBodyShots'),viewer=$('rrPanelViewer');
+  const tabs=box.querySelectorAll('[data-shot]'),parts=box.querySelectorAll('[data-part]');
+  function select(mode){
+   body.hidden=mode!=='body';
+   if(viewer)viewer.hidden=mode==='body';
+   for(const b of tabs)b.setAttribute('aria-pressed',String(b.dataset.shot===mode));
+  }
+  box.showBody=()=>select('body');
+  if(!shots.length)return;
+  const hero=$('rrShotHero'),img=$('rrShotImg');
+  let index=0,lastHero=shots.find(s=>s.hero);
+  function show(shot){
+   if(!shot)return;
+   index=shots.indexOf(shot);
+   select(shot.hero?'hero':'result');
+   $('rrHeroShots').hidden=!shot.hero;
+   if(shot.hero){
+    lastHero=shot;hero.value=String(shot.slot);
+    for(const b of parts){
+     const part=shots.find(s=>s.slot===shot.slot&&s.part===b.dataset.part);
+     b.disabled=!part;b.title=part?.label||'该截图未采集';
+     b.setAttribute('aria-pressed',String(shot===part));
+     b.onclick=()=>show(part);
+    }
+   }
+   $('rrShotPrev').disabled=index===0;$('rrShotNext').disabled=index===shots.length-1;
+   $('rrShotCount').textContent=`${index+1} / ${shots.length}`;
+   img.alt=$('rrShotTitle').textContent=[shot.hero,shot.label].filter(Boolean).join(' · ');
+   $('rrShotError').hidden=true;
+   img.src=$('rrShotFull').href=$('rrShotLink').href=`/api/real-reports/${r.id}/panel-${shot.key}.webp`;
+  }
+  img.onerror=()=>{$('rrShotError').hidden=false};
+  hero.onchange=()=>{
+   const options=shots.filter(s=>s.slot===+hero.value);
+   show(options.find(s=>s.part===lastHero.part)||options[0]);
+  };
+  $('rrShotPrev').onclick=()=>show(shots[index-1]);$('rrShotNext').onclick=()=>show(shots[index+1]);
+  for(const b of tabs)b.onclick=()=>b.dataset.shot==='body'?box.showBody():show(b.dataset.shot==='result'?shots[0]:lastHero);
+  if(!r.pages)show(shots[0]);
+ }
+ function captureGallery(r){
+  const images=new Set(r.panels?.images||[]);
+  if(!r.pages&&!images.size)return '';
+  const link=(file,label)=>`<a href="/api/real-reports/${r.id}/${file}.webp" target="_blank" rel="noopener">${esc(label)}</a>`;
+  const pages=Array.from({length:r.pages},(_,i)=>link(i,`第 ${i+1} 页`)).join(' ');
+  const groups=[];
+  for(let i=0;i<6;i++){
+   const card=r.panels?.cards?.find(c=>c.index===i);
+   const links=shotParts.filter(([part])=>images.has(`${i}-${part}`)).map(([part,label])=>link(`panel-${i}-${part}`,label)).join(' ');
+   if(links)groups.push(`<div class="rrActions"><b>${i<3?'左':'右'}侧 ${i%3+1} · ${esc(card?.name||'武将未识别')}</b>${links}</div>`);
+  }
+  return `<details class="rrPanelData"><summary>采集截图 · 战报 ${r.pages} 张 · 战果及面板 ${images.size} 张</summary>
+   <small>点击查看存档截图。完整页面可能包含角色名、联盟等信息，分享前请核对。</small>
+   ${pages?`<div class="rrActions"><b>战报正文</b>${pages}</div>`:''}
+   ${images.has('result')?`<div class="rrActions">${link('panel-result','战果总图')}<small>开场兵力取自战报详情开头的阵容记录。</small></div>`:''}
+   ${groups.join('')}</details>`;
+ }
  function resultPanels(r){
   const p=r.panels;
   if(!p)return '<small>这份记录没有战果面板。重新采集该场战报可补充装备和星级。</small>';
@@ -503,14 +602,9 @@
     <details class="rrBoardDetails"><summary>阵石与站位 · ${s.layouts?.length>1?s.layouts.length+' 种候选':'查看阵图'}</summary><section class="rrBoard" id="rrBoard${i}"></section></details>
     ${equipmentFields(s,i,saved)}`;
  }
- function initialTroop(r,key,i){
-  const captured=r.inferred[key].troop,saved=r.calibration||{},prior=saved['troop'+i];
-  // Older calibrations saved the entire form, including untouched defaults.
-  if(prior==null||prior===captured||saved['troopOverride'+i]===1)return prior??captured;
-  const name=armyRules.troops[captured]?.name;
-  const confirmed=name&&r.lines?.some(({round,event})=>!round&&event?.stat==='兵种'&&event.targetSide===key&&event.value===name);
-  return confirmed?captured:prior;
- }
+ function hpKeyFor(r){return 'djt.reportHP.v1.'+JSON.stringify([playerName,r.id])}
+ const validHP=n=>Number.isInteger(n)&&n>=1&&n<=50000;
+ const hpSlot=(i,source,h)=>JSON.stringify([i,source,h.id??heroesByName.get(h.name)?.id??h.name]);
  function draftKey(r){return 'djt.reportDraft.v1.'+JSON.stringify([playerName,r.id])}
  // Old capture calibrations used the OCR roster index. Personal copies have their own slots.
  function cardValues(r,values){
@@ -535,60 +629,65 @@
   });
   return result;
  }
- function loadDraft(r){
+ function loadHP(r){
+  const hp={};
   try{
-   const data=JSON.parse(localStorage.getItem(draftKey(r)));
-   const valid=v=>v&&Object.entries(v).every(([k,n])=>/^[a-zA-Z][a-zA-Z0-9_]*$/.test(k)&&Number.isFinite(n));
-   if(!valid(data?.values)||!Array.isArray(data.sources)||data.sources.length!==2)return null;
-   for(const s of data.sources){
-    if(!Array.isArray(s.drafts)||!s.drafts.some(([id])=>id===s.selected))return null;
-    for(const [id,d] of s.drafts){
-     if(typeof id!=='string'||!/^\d*$/.test(id)||!valid(d.values))return null;
-     if(id&&(!Array.isArray(d.side?.heroes)||!d.side.heroes.length||d.side.heroes.some(h=>heroesByName.get(h.name)?.id!==h.id)))return null;
+   const stored=localStorage.getItem(hpKeyFor(r)),legacy=localStorage.getItem(draftKey(r));
+   if(stored!=null){
+    for(const [k,v] of Object.entries(JSON.parse(stored)||{}))if(k.startsWith('[')&&validHP(v))hp[k]=v;
+   }else{
+    let old;
+    try{old=JSON.parse(legacy)}catch{}
+    function migrate(i,id,heroes,values){
+     heroes?.forEach((h,j)=>{
+      const n=values?.[`u${i}${j}hp`];
+      if(validHP(n))hp[hpSlot(i,id,h)]=n;
+     });
     }
+    const capture={...cardValues(r,r.calibration),...cardValues(r,old?.values)};
+    wings.forEach((key,i)=>{
+     migrate(i,'',r.inferred?.[key]?.heroes,capture);
+     const drafts=old?.sources?.[i]?.drafts;
+     if(Array.isArray(drafts))for(const pair of drafts){
+      if(!Array.isArray(pair))continue;
+      const [id,d]=pair;
+      if(typeof id==='string'&&/^\d+$/.test(id)&&Array.isArray(d?.side?.heroes))migrate(i,id,d.side.heroes,d.values);
+     }
+    });
+    if(legacy||Object.keys(hp).length)localStorage.setItem(hpKeyFor(r),JSON.stringify(hp));
    }
-   // Older per-side snapshots only carried the order marker on the outer form.
-   data.sources.forEach((s,i)=>{
-    const marker='cardOrder'+i;
-    for(const [id,d] of s.drafts)if(id===''){
-     if(data.values[marker]!=null)d.values[marker]??=data.values[marker];
-     d.values=cardValues(r,d.values);
-    }
-   });
-   data.values=cardValues(r,data.values);
-   return data;
-  }catch{return null}
+   if(legacy)localStorage.removeItem(draftKey(r));
+  }catch{}
+  return hp;
  }
- function compareForm(r,cache){
+ function compareForm(r,hp={}){
   if(!r.inferred||!window.realRuleDefs)return '<p>请刷新点将台，载入新版演练引擎。</p>';
-  const saved=cache?.values??r.calibration??{};
-  // Older calibrations always stored a seed, even when it was the default 1.
-  const locked=saved.seedLocked===1&&Number.isInteger(saved.seed)&&saved.seed>=1&&saved.seed<=999999999;
-  const seed=locked?saved.seed:window.reportDeckUI.rollFightSeed(1);
+  const saved={},seed=window.reportDeckUI.rollFightSeed(1);
   const mine=window.reportDeckUI.personalTeams();
   const choices=mine.map(({index,label})=>`<option value="${index}">${esc(label)}</option>`).join('');
   const forms=wings.map((key,i)=>{
    const s=r.inferred[key],label=i?'防守方':'进攻方';
    return `<section class="duelSide" id="rrSide${i}">
-    <div class="duelHeader"><h3>${label} · <span data-identity></span></h3>
+     <div class="duelHeader"><h3>${label} · <span data-identity></span></h3>
+     <button type="button" data-rr-reparse aria-label="重新解析${label}阵容" title="根据战报详情和战果面板重新解析${label}全队配置与加点">重新解析</button>
     ${window.reportDeckUI.moraleField(i,saved['morale'+i]??s.morale??100,label,'morale'+i)}<button type="button" data-rr-temp="${i}">存入临时库</button></div>
-    <label class="rrSource">我的配队<select data-rr-source="${i}" aria-label="${label}选择我的配队" autocomplete="off" ${mine.length?'':'disabled'}>
-     <option value="">${mine.length?'采集反推阵容':'采集反推阵容 · 暂无个人配队'}</option>${choices}</select></label>
-    <small data-rr-copy hidden>使用个人配队副本及常规演练兵力、战意。可存入临时库，切回采集反推阵容可恢复校准。</small>
+     <label class="rrSource">阵容来源<select data-rr-source="${i}" aria-label="${label}选择我的配队或临时队伍" autocomplete="off">
+      <option value="">采集反推阵容</option>${choices?`<optgroup label="我的配队">${choices}</optgroup>`:''}<optgroup label="临时队伍库" data-rr-library></optgroup></select></label>
+     <div class="rrActions"><button type="button" data-rr-update hidden>保存到原队</button><small data-rr-status role="status"></small></div>
     <div class="rrWarning" data-troop-difference hidden><span></span> <button type="button">恢复采集兵种</button></div>
-    <div class="rrSideFields">${sideFields(s,i,cache?saved:{...saved,['troop'+i]:initialTroop(r,key,i)})}</div>
-    <details><summary>采集反推依据 · ${s.facts?.length||0} 条</summary>${evidence(s)}</details></section>`;
+    <div class="rrSideFields">${sideFields(s,i,saved)}</div>
+     <details data-rr-evidence><summary>采集反推依据 · ${s.facts?.length||0} 条</summary>${evidence(s)}</details></section>`;
   });
   const rules=window.realRuleDefs.map(d=>`<label class="rrRule"><span>${esc(d.label)}<small>默认 ${d.value} · ${d.min} 至 ${d.max}</small></span><input type="number" name="${d.key}" value="${saved[d.key]??d.value}" min="${d.min}" max="${d.max}" step="${d.step}" required><small>${esc(d.formula)}</small></label>`).join('');
   return `<form id="rrSim"><div class="duelRun"><label>我方<select name="mine"><option value="0">进攻方</option><option value="1" ${saved.mine===1?'selected':''}>防守方</option></select></label><button type="button" id="rrSaveBoth">一键保存双方到对战队伍</button><button type="button" id="rrGoDrill">前往对战演练</button><span id="rrSaved" role="status"></span></div>
-    <small>拖动头像或姓名到同队武将卡片上可交换顺序，阵图站位不变。点击武将星级旁的「待加点」或「调整加点」分配属性。未确认的点数留给你分配，等级点按本队等级计算。展开「技术与建筑加成」可调整科技和图腾。点击「保存本场校准」保留修改，也可单独存入临时配队库或把双方存到「已保存敌队」。</small>
+     <small>仅开场兵力自动缓存在本机。修改配队后点「保存到原队」永久更新，或「存入临时库」另存新队。切换阵容或刷新会放弃未保存的调整。拖动同队头像可换序，阵图站位不变。</small>
    <div class="duelSides drillDecks rrSet">${forms.join('')}</div>
    <div class="duelRun"><button class="primary" type="submit">一键对比演练和采集</button>
     <button type="button" id="rrBatch">批量演练 100 次</button>
-    <label>本场种子<input name="seed" type="number" min="1" max="999999999" value="${seed}" ${locked?'':'readonly'} required></label>
-    <label><input type="checkbox" name="seedLocked" value="1" ${locked?'checked':''}>固定种子</label>
-     <label><input type="checkbox" id="rrLive" ${cache?.live===false?'':'checked'}>实时重算</label><button type="button" id="rrStore">保存本场校准</button><span id="rrStored" role="status"></span>
-     <button type="button" id="rrResetDraft">清除本地草稿</button><small id="rrDraftStatus" role="status">${cache?'已恢复本机草稿':'修改自动保存在本机'}</small></div>
+    <label>本场种子<input name="seed" type="number" min="1" max="999999999" value="${seed}" readonly required></label>
+    <label><input type="checkbox" name="seedLocked" value="1" >固定种子</label>
+      <label><input type="checkbox" id="rrLive" checked>实时重算</label><span id="rrStored" role="status"></span>
+      <button type="button" id="rrResetDraft">清除兵力缓存</button><small id="rrDraftStatus" role="status">${Object.keys(hp).length?'已读取本场兵力缓存':'仅缓存开场兵力'}</small></div>
    <details class="duelRules" id="rrRules"><summary>战斗算法与参数 · ${window.realRuleDefs.length} 项</summary><p>先攻排序 → 移动与普攻 → 主动技能 → 回合结算。固定种子可减少随机差异，修改参数后在本场重新试算。</p>
     <div class="rrMath"><strong>点将台的单次命中计算</strong>
      <div>兵力缺口 d = 1 − min(1, 当前兵力 ÷ 8000)，兵力修正 = 1 − 0.25d − 0.04d²。麻沸期间取兵力上限。</div>
@@ -621,6 +720,8 @@
  // Some saved reports have comparable events on only part of the OCR rows.
  function flowFact(row,index,roster,report,captureSide){
   if(row.event)row={...row,...row.event};
+  // Promoted treasure names include a display-only colour in the drill.
+  if(row.kind==='trigger'&&row.scope==='武将宝物'&&row.skill)row={...row,skill:row.skill.replace(/·[紫橙]$/,'')};
   // Compare section names independently of OCR columns. Only lineup titles have a side.
   if(row.text&&(!row.kind||['note','teamTitle','stage','heading'].includes(row.kind)||row.stat==='战意')){
    const compact=row.text.normalize('NFKC').replace(/\s/g,'');
@@ -714,7 +815,8 @@
   // Preserve order for repeated events on this target. Missing fields are unknown.
   const score=(a,b)=>{
    if(a.actor&&b.actor&&a.actor!==b.actor||a.actorSide&&b.actorSide&&a.actorSide!==b.actorSide||
-      a.phase&&b.phase&&a.phase!==b.phase||a.cause&&b.cause!==a.cause)return 0;
+      a.phase&&b.phase&&a.phase!==b.phase||a.cause&&b.cause!==a.cause||
+      a.kind==='shield'&&a.skill&&b.skill&&a.skill!==b.skill)return 0;
    const exact=a.amount===b.amount&&a.critical===b.critical&&a.attackType===b.attackType&&a.effect===b.effect;
    return 4+Number(exact)*2+Number(!!a.actor&&!!b.actor);
   };
@@ -757,11 +859,20 @@
   for(const key of wings)for(const h of report[key])roster.set(h.name,roster.has(h.name)?null:key);
   const groups=new Map(),pairs=[],counters=[[],[]];
   const passiveOpening=[false,false];
+  let previousCapture;
   for(const [side,rows] of [actual,simulation].entries())for(const [index,row] of rows.entries()){
    const capture=side?null:captureRows?.[index];
    if(capture?.mergedInto!=null)continue;
    const source=capture?.event?{...row,text:capture.text,raw:capture.raw,inferred:capture.inferred,event:capture.event}:row;
    const entry=flowFact(source,index,roster,report,wings[capture?.side]);
+   if(!side){
+    // 同一目标可能连续受击。只把紧跟攻击声明的抵挡归给该攻击者。
+    if(entry.kind==='shield'&&entry.stat==='抵挡'&&!entry.actor&&previousCapture?.kind==='attack'&&
+       previousCapture.round===entry.round&&previousCapture.target===entry.target&&previousCapture.targetSide===entry.targetSide){
+     entry.actor=previousCapture.actor;entry.actorSide=previousCapture.actorSide;
+    }
+    previousCapture=entry;
+   }
    if(entry.kind==='stage')passiveOpening[side]=entry.target==='被动阶段';
    else if(entry.round||['order','prepare','trigger'].includes(entry.kind)&&!entry.bondId)passiveOpening[side]=false;
    if(entry.kind==='note'){
@@ -1024,16 +1135,15 @@
    }
   };
  }
- function bindLab(r,cache){
+ function bindLab(r,hp=loadHP(r)){
   const f=$('rrSim');if(!f)return;
   window.reportDeckUI.bindReport($('rrCompared'));
   let timeout;
   const activeSides=wings.map(key=>r.inferred[key]);
-  const initial=cache?.values??r.calibration??{};
+  const initial={},overrides={};
+  const pointSource=h=>({manual:'手动加点',panel:'面板推算',approx:'近似加点（待校验）',personal:'配队加点'})[h.pointsSource]||'战报加点';
+  const pointSummary=h=>`${pointSource(h)} · ${['武力','智力','统率','先攻'].map((k,n)=>k[0]+'+'+h.points[n]).join(' · ')}`;
   const editors=activeSides.map((s,i)=>researchEditor(s.research||{},i,initial));
-  const isOverride=k=>/^u[01][0-2](?:tier|pt[0-3]|hp|order|(?:weapon|mount)Scan(?:Skill[01]|Stat[0-4])?)$/.test(k);
-  const overrides=Object.fromEntries(Object.entries(initial).filter(([k])=>isOverride(k)));
-  const validHP=n=>Number.isInteger(n)&&n>=1&&n<=50000;
   const layouts=activeSides.map((s,i)=>layoutPicker(f,{...s,research:editors[i].research},i,initial));
   const fields=()=>{
    editors.forEach(editor=>editor.sync());
@@ -1079,7 +1189,7 @@
     const original=r.inferred[key].troop,chosen=v['troop'+i],warning=box.querySelector('[data-troop-difference]');
     warning.hidden=!armyRules.troops[original]||chosen===original;
     if(!warning.hidden){
-     const source=activeSides[i]!==r.inferred[key]?'个人配队副本':r.calibration?.['troop'+i]===chosen?'已保存校准':'本次演练';
+     const source=activeSides[i]!==r.inferred[key]?'所选队伍':'本次演练';
      warning.querySelector('span').textContent=`采集为${armyRules.troops[original].name}，${source}使用${armyRules.troops[chosen]?.name||'未指定兵种'}。`;
      warning.querySelector('button').onclick=()=>{f.elements.namedItem('troop'+i).value=original;f.oninput()};
     }
@@ -1092,9 +1202,8 @@
      view=window.reportDeckUI.render(side,i,slot=>{
       const j=order[slot],h=side.heroes[slot],stats=h.panelStats;
       const labels=['武力','智力','统率','先攻'];
-      const panel=stats&&Object.keys(stats).length?`<div class="draftStats">采集面板 · ${labels.map(k=>k[0]+' '+num(stats[k])).join(' · ')}</div>`:'';
-      const source=({manual:'手动加点',panel:'面板推算',personal:'配队加点'})[h.pointsSource]||'战报加点';
-      const assigned=h.points?`<div class="draftStats">${source} · ${labels.map((k,n)=>k[0]+'+'+h.points[n]).join(' · ')}</div>`:'<small class="rrWarning">加点未确认，已保留可用点数</small>';
+      const panel=stats&&Object.keys(stats).length?`<div class="draftStats">采集面板 · ${labels.map(k=>k[0]+' '+(Number.isInteger(stats[k])?num(stats[k]):'—')).join(' · ')}</div>`:'';
+      const assigned=h.points?`<div class="draftStats">${pointSummary(h)}</div>`:'<small class="rrWarning">加点未确认，已保留可用点数</small>';
       const unknown=[];
       if(v[`u${i}${j}stars`]<0)unknown.push('武将星级');
       if(!h.innateLevel||h.items.some(id=>!h.itemLevels[id]))unknown.push('宝物等级');
@@ -1186,81 +1295,120 @@
     };
    });
   }
-  // Each selector owns its drafts. Only the capture's values belong to the report archive.
+  const library=new Map(),ui=window.reportDeckUI;
+  function loadLibrary(){
+   if(!window.temporarySquads?.list)return;
+   return window.temporarySquads.list().then(rows=>{
+    if(current!==r||$('rrSim')!==f)return;
+    library.clear();
+    for(const row of rows)library.set('temp:'+row.name,row);
+    for(const source of sources)source.options();
+   }).catch(err=>{if(current===r)$('rrSaved').textContent=err.message});
+  }
   const sources=wings.map((key,i)=>{
-   const restored=cache?.sources[i],drafts=new Map(restored?.drafts),box=$('rrSide'+i);
-   drafts.set('',{side:r.inferred[key],values:drafts.get('')?.values});
-   const picker=box.querySelector('[data-rr-source]');
-   const belongs=k=>k.startsWith('u'+i)||['morale','shape','troop'].some(prefix=>k===prefix+i);
-   let selected='';
-   function remember(v){
-    const values=Object.fromEntries(Object.entries(v).filter(([k])=>belongs(k)));
-    layouts[i].save(values);editors[i].save(values);drafts.get(selected).values=values;
+   const box=$('rrSide'+i),picker=box.querySelector('[data-rr-source]');
+   const update=box.querySelector('[data-rr-update]'),status=box.querySelector('[data-rr-status]');
+   let selected='',original=null,before=null;
+   function restoreHP(){
+    activeSides[i].heroes.forEach((h,j)=>{
+     const value=hp[hpSlot(i,selected,h)];
+     if(validHP(value))overrides[`u${i}${j}hp`]=value;
+    });
    }
-   function activate(id,draft){
-    const {side,values}=draft;
-    box.querySelector('.rrSideFields').innerHTML=sideFields(side,i,values);
-    box.querySelector('[data-rr-copy]').hidden=id==='';
-    f.elements.namedItem('morale'+i).value=values['morale'+i]??side.morale??100;
-    for(const k of Object.keys(overrides))if(belongs(k))delete overrides[k];
-    for(const [k,v] of Object.entries(values))if(belongs(k)&&isOverride(k))overrides[k]=v;
-    activeSides[i]=side;
-    editors[i]=researchEditor(side.research||{},i,values);
-    layouts[i]=layoutPicker(f,{...side,research:editors[i].research},i,values);
-    drafts.set(id,draft);selected=id;
-   }
-   if(restored){
-    for(const [id,draft] of drafts)if(id){
-     const label=`第 ${Number(id)+1} 队 · ${names(draft.side.heroes)} · 本地副本`;
-     const option=Array.from(picker.options).find(o=>o.value===id);
-     if(option)option.text=label;else picker.add(new Option(label,id));
-     picker.disabled=false;
-    }
-    if(restored.selected)activate(restored.selected,drafts.get(restored.selected));
-   }
-   picker.value=selected;
+   restoreHP();
+   picker.value='';update.hidden=true;
    picker.oninput=e=>e.stopPropagation();
+   function activate(next,side,row,parsed=false){
+     const snapshot=next?ui.snapshot(side):null;
+     box.querySelector('.rrSideFields').innerHTML=sideFields(side,i,{});
+     f.elements.namedItem('morale'+i).value=side.morale??100;
+     for(const k of Object.keys(overrides))if(k.startsWith('u'+i))delete overrides[k];
+     activeSides[i]=side;selected=next;original=row;before=snapshot;
+     picker.value=next;
+     if(!parsed)restoreHP();
+     editors[i]=researchEditor(side.research||{},i,{});
+     layouts[i]=layoutPicker(f,{...side,research:editors[i].research},i,{});
+     update.hidden=!next;update.textContent=row?'更新临时队伍':'保存到我的配队';
+     status.textContent=next&&!row?'个人科技与建筑由全部配队共享。':'';
+     f.oninput();
+   }
    picker.onchange=()=>{
     const next=picker.value;if(next===selected)return;
     const invalid=box.querySelector('[data-rr-hp]:invalid');
     if(invalid?.reportValidity){picker.value=selected;invalid.reportValidity();return}
-    let draft=drafts.get(next);
     try{
-     if(!draft)draft={side:window.reportDeckUI.personalReportLineup(+next),values:{}};
-     remember(fields());activate(next,draft);
-     f.oninput();
-    }catch(err){picker.value=selected;$('rrSaved').textContent=err.message}
+     const row=library.get(next);
+     if(next.startsWith('temp:')&&!row)throw Error('临时队伍已变更，请重新打开战报。');
+     activate(next,!next?r.inferred[key]:row?ui.temporaryReportLineup(row):ui.personalReportLineup(+next),row);
+    }catch(err){picker.value=selected;status.textContent=err.message}
    };
-   return {snapshot(values){
-    remember(values);
-    return {selected,drafts:Array.from(drafts,([id,d])=>[id,id?d:{values:d.values}])};
-   },save(values){
-    if(!selected){layouts[i].save(values);editors[i].save(values)}
-    else{
-     for(const k of Object.keys(values))if(belongs(k))delete values[k];
-     Object.assign(values,drafts.get('').values);
+   const reparse=box.querySelector('[data-rr-reparse]');
+   reparse.onclick=async()=>{
+    if(reparse.disabled||update.disabled)return;
+    const label=i?'防守方':'进攻方';
+    reparse.disabled=picker.disabled=update.disabled=true;status.textContent=`正在重新解析${label}…`;
+    try{
+     const {lineup}=await api('reparseSide',{id:r.id,side:key});
+     if(current!==r||$('rrSim')!==f||root.hidden)return;
+     const heroes=lineup.heroes;
+     if(!heroes.length||heroes.length>3||heroes.some(h=>!heroesByName.has(h.name)||h.level!==heroes[0].level||!validHP(h.troops)))throw Error('武将、等级或兵力不完整，请核对详情首图。');
+     ui.snapshot({...lineup,heroes:heroes.map(h=>({...h,id:heroesByName.get(h.name).id}))});
+     const summary=heroes.map(h=>`${h.name} ${h.level}级 · ${h.troops}兵\n${h.points?pointSummary(h):'面板信息不足，加点待核对'}`).join('\n\n');
+     if(!confirm(`${label}解析结果（${heroes.length} 人）\n${summary}\n\n切回采集反推阵容，恢复该方采集兵力并放弃该方未保存的调整？另一方和已保存的队伍不受影响。`)){
+      status.textContent='已取消，保留原配置。';return;
+     }
+     r.inferred={...r.inferred,[key]:lineup};
+     activate('',lineup,null,true);
+     box.querySelector('[data-rr-evidence]').innerHTML=`<summary>采集反推依据 · ${lineup.facts?.length||0} 条</summary>${evidence(lineup)}`;
+     const assigned=heroes.filter(h=>h.points).length,approx=heroes.filter(h=>h.pointsSource==='approx').length;
+     status.textContent=`已重新解析${label} · 已填入 ${assigned}/${heroes.length} 人加点${approx?`，其中 ${approx} 人为近似加点，待校验`:''}`;
+     for(const h of heroes)delete hp[hpSlot(i,'',h)];
+     try{localStorage.setItem(hpKeyFor(r),JSON.stringify(hp))}catch{status.textContent+='。本机兵力缓存未能清除。'}
+    }catch(err){
+     const reason=err.message.includes('不支持的战报操作')?'当前点将台服务版本过旧，请重启点将台服务并刷新页面。':err.message;
+     status.textContent=`${label}重新解析失败。${reason}`;
     }
-    if(values['troop'+i]!==r.inferred[key].troop)values['troopOverride'+i]=1;
-    if(r.inferred[key].sourceSlots)values['cardOrder'+i]=2;
-   },personal:()=>selected!==''};
+    finally{reparse.disabled=picker.disabled=update.disabled=false}
+   };
+   update.onclick=async()=>{
+    if(!selected||update.disabled)return;
+    const label=original?'临时队伍「'+original.name+'」':`我的第 ${Number(selected)+1} 队`;
+    try{
+     const after=ui.snapshot(readSide(fields(),key,i));
+     if(!confirm(`永久更新${label}？${original?'':'修改科技与建筑会影响其他个人配队。'}本场兵力只在本机缓存。`))return;
+     picker.disabled=update.disabled=true;status.textContent='正在保存…';
+     if(original){
+      original=await window.temporarySquads.updateReport(original,after);
+      library.set(selected,original);
+     }else await ui.savePersonal(+selected,before,after);
+     before=after;status.textContent=`已更新${label}`;
+    }catch(err){status.textContent=err.message}
+    finally{picker.disabled=update.disabled=false}
+   };
+   return {id:()=>selected,options(){
+    const group=box.querySelector('[data-rr-library]');
+    group.replaceChildren(...Array.from(library,([id,row])=>new Option(row.name,id)));
+    picker.value=selected;
+   }};
   });
-  refreshDecks();
+  loadLibrary();refreshDecks();
   const seedField=f.elements.namedItem('seed'),lock=f.elements.namedItem('seedLocked');
-  function cacheDraft(){
-   if(current!==r||!f.checkValidity())return;
+  function cacheHP(field,value){
+   if(current!==r||!validHP(value))return;
+   const i=+field[1],h=activeSides[i].heroes[+field[2]];
+   if(!h)return;
+   hp[hpSlot(i,sources[i].id(),h)]=value;
    try{
-    const values=fields();
-    if(Object.entries(values).some(([k,v])=>!Number.isFinite(v)||(/^u\d\dhp$/.test(k)&&!validHP(v))))return;
-    const stored=sources.map(source=>source.snapshot(values));
-    sources.forEach(source=>source.save(values));
-    if(!lock.checked)delete values.seed;
-    localStorage.setItem(draftKey(r),JSON.stringify({values,sources:stored,live:$('rrLive').checked}));
-    $('rrDraftStatus').textContent='本机草稿已保存';
-   }catch{$('rrDraftStatus').textContent='本机草稿保存失败，请检查浏览器存储空间或权限。'}
+    localStorage.setItem(hpKeyFor(r),JSON.stringify(hp));
+    $('rrDraftStatus').textContent='开场兵力已缓存';
+   }catch{$('rrDraftStatus').textContent='兵力缓存失败，请检查浏览器存储空间和权限。'}
   }
-  $('rrResetDraft').onclick=handle(async()=>{
-   if(!confirm('清除本场战报在此浏览器中的配队和调整，恢复到已保存的战报校准？'))return;
-   clearTimeout(timeout);clearBatch();localStorage.removeItem(draftKey(r));await open(r.id);
+  $('rrResetDraft').onclick=handle(()=>{
+   if(!confirm('清除本场战报所有队伍的兵力缓存，恢复各自的开场兵力？'))return;
+   localStorage.setItem(hpKeyFor(r),'{}');localStorage.removeItem(draftKey(r));
+   hp={};
+   for(const k of Object.keys(overrides))if(k.endsWith('hp'))delete overrides[k];
+   f.oninput();$('rrDraftStatus').textContent='已清除本场兵力缓存';
   });
   let lastSeed=null,batchRun=0;
   const batchButton=$('rrBatch'),batchBox=$('rrBatchResult'),compared=$('rrCompared');
@@ -1310,7 +1458,6 @@
   lock.oninput=e=>{
    e.stopPropagation();seedField.readOnly=!lock.checked;$('rrStored').textContent='';
    if(!lock.checked)seedField.value=lastSeed??window.reportDeckUI.rollFightSeed(1);
-   cacheDraft();
   };
   function compare(openComparison=false){
    clearTimeout(timeout);if(current!==r||root.hidden)return;
@@ -1329,10 +1476,10 @@
    const hpKey=e?.target.dataset.rrHp;
    if(hpKey){
     // Rebuilding the card on every keystroke would remove the focused input.
-    overrides[hpKey]=e.target.valueAsNumber;
+    overrides[hpKey]=e.target.valueAsNumber;cacheHP(hpKey,overrides[hpKey]);
     updateTotal(e.target.closest('.rrDeck'));
    }else if(!e||e.target.closest('.rrSet')||e.target.name==='mine')refreshDecks();
-   clearTimeout(timeout);$('rrStored').textContent='';$('rrSaved').textContent='';cacheDraft();
+   clearTimeout(timeout);$('rrStored').textContent='';$('rrSaved').textContent='';
    if($('rrLive').checked)timeout=setTimeout(compare,200);else $('rrCompared').textContent='参数已变化，请重新对比。';
   };
   f.onclick=e=>{const b=e.target.closest('[data-proof]');if(!b)return;
@@ -1341,8 +1488,8 @@
    const l=$('rrLog').querySelector(`[data-line="${actualFlow[index]?.mergedInto??index}"]`);
    l?.click();l?.scrollIntoView({block:'center'});
   };
-  $('rrDefault').onclick=()=>{for(const d of window.realRuleDefs)f.elements.namedItem(d.key).value=d.value;$('rrStored').textContent='已恢复默认值，尚未保存。';cacheDraft();compare()};
-  const readRules=()=>{const applied=window.getRealRules();for(const d of window.realRuleDefs)f.elements.namedItem(d.key).value=applied[d.key]??d.value;cacheDraft();compare()};
+  $('rrDefault').onclick=()=>{for(const d of window.realRuleDefs)f.elements.namedItem(d.key).value=d.value;$('rrStored').textContent='已恢复默认值。';compare()};
+  const readRules=()=>{const applied=window.getRealRules();for(const d of window.realRuleDefs)f.elements.namedItem(d.key).value=applied[d.key]??d.value;compare()};
   $('rrReadRules').onclick=()=>{readRules();$('rrApplied').textContent='已读取常规演练参数。'};
   $('rrApplyRules').onclick=handle(()=>{
    if(!f.reportValidity())return;
@@ -1350,24 +1497,12 @@
    $('rrApplied').textContent='已应用。下次常规演练使用这组参数。';compare();
   });
   $('rrClearRules').onclick=handle(()=>{window.applyRealRules({});readRules();$('rrApplied').textContent='已还原本机常规演练和当前表单的默认参数。'});
-  $('rrStore').onclick=async()=>{
-   if(!f.reportValidity())return;
-   cacheDraft();
-   const out=$('rrStored'),values=fields();
-   sources.forEach(source=>source.save(values));
-   if(!lock.checked)delete values.seed;
-   try{
-    if(Object.keys(overrides).length)teams(fields());
-    await api('calibrate',{id:r.id,values});
-    out.textContent=sources.some(source=>source.personal())?'已保存采集阵容的校准。个人配队选择随本机草稿恢复。':'阵图、兵力、加点和参数已保存至本场战报。';
-   }catch(e){out.textContent=e.message}
-  };
   for(const button of f.querySelectorAll('[data-rr-temp]'))button.onclick=async()=>{
    const i=+button.dataset.rrTemp,out=$('rrSaved');button.disabled=true;
    try{
     const row=window.reportDeckUI.snapshot(readSide(fields(),wings[i],i));
     row.name=`采集 · ${i?'防守':'进攻'} · ${row.enemy.members.filter(Boolean).map(id=>byHero.get(id).name).join('、')}`;
-    const [name]=await window.temporarySquads.add([row]);out.textContent=`已存入临时配队库「${name}」`;notice(out.textContent);
+    const [name]=await window.temporarySquads.add([row]);await loadLibrary();out.textContent=`已存入临时配队库「${name}」`;notice(out.textContent);
    }catch(err){out.textContent=err.message;notice(err.message,true)}finally{button.disabled=false}
   };
   $('rrSaveBoth').onclick=async e=>{
@@ -1472,10 +1607,6 @@
      const usage=await api('removeReview',{id,callId:call.callId,confirm:true});
      if(current!==r)return;
      if(selectedId===call.callId)close.onclick();
-     if(r.liveCallId===call.callId){
-      delete r.liveCallId;$('rrAnswer').replaceChildren();$('rrSummary').replaceChildren();
-      $('rrThinking').hidden=true;$('rrAIStatus').textContent='';
-     }
      updateUsage(r,id,usage);
      if(selectedId){
       const index=usage.calls.findIndex(c=>c.callId===selectedId);
@@ -1526,30 +1657,36 @@
   $('rrUsage').innerHTML=usageTable(r);detail.querySelector('.rrTokens').textContent=tokens(r);
  }
  let request=0;
+ window.addEventListener('reportconsulted',async({detail:id})=>{
+  const report=current?.id===id?current:items.find(item=>item.id===id);
+  if(!report)return;
+  try{updateUsage(report,id,await api('usage',{id}))}
+  catch{if(current===report)$('rrHistoryStatus').textContent='用量更新失败，请刷新战报。'}
+ });
  async function open(id){
   const token=++request,seq=epoch,r=await api('detail',{id});if(token!==request||seq!==epoch||root.hidden)return;
-  r.calibration=cardValues(r,r.calibration);
   current=r;sessionStorage.setItem(key,id);$('rrList').hidden=true;detail.hidden=false;
-  const rounds=[...new Set(r.lines.map(l=>l.round))],cache=loadDraft(r);
+  const rounds=[...new Set(r.lines.map(l=>l.round))],cache=loadHP(r),shots=panelShots(r);
   const retry=local&&r.pages>0?'<button id="rrRetry" title="用已保存的截图重新识别正文，另存为新战报">重新识别</button>':'';
   detail.innerHTML=`<div class="rrCard"><div class="rrActions"><button id="rrBack">← 历史战报</button>${title(r)}${retry}<button id="rrExport" ${r.count?'':'disabled'}>导出文字 JSON</button><button id="rrRemove">移除</button></div>
    <div class="rrMatch" ${r.inferred?'hidden':''}>${team(r.attack,'attack')}${team(r.defense,'defense')}</div>
    <p class="rrWarning">${esc((r.warnings||[]).join(' '))}</p>
    <details open class="rrLab"><summary>双方配置反推与演练校验</summary>${compareForm(r,cache)}</details>
-   ${resultPanels(r)}
+    ${captureGallery(r)}
+    ${resultPanels(r)}
    <details><summary>武将统计</summary>${stats(r)}</details>
-   <details><summary>AI 复盘与 Token 明细</summary><div id="rrUsage">${usageTable(r)}</div><p>将本场识别文字、阵容配置、统计、武将与自由宝物图鉴摘要和出场武将可选战法发送至已配置的 AI 服务，不发送截图。可能产生模型费用。</p>
+   <details><summary>AI 复盘与 Token 明细</summary><div class="rrActions"><button id="rrAI" class="primary" ${r.count?'':'disabled'}>在 AI 咨询中新建复盘会话</button><span id="rrAIStatus" role="status"></span></div>
+    <p>每次打开都会新建会话，发送时附上本场采集流水、阵容、统计和图鉴资料。可在咨询历史中继续追问。发送可能产生模型费用。</p><div id="rrUsage">${usageTable(r)}</div>
     <div id="rrHistoryStatus" role="status"></div>
     <section id="rrHistory" hidden aria-label="历史复盘"><div class="rrActions"><strong>历史复盘</strong><button type="button" id="rrHistoryClose">收起</button></div><p id="rrHistoryMeta"></p><div id="rrHistoryContent" aria-live="polite"></div></section>
-    <p>新复盘的正文和公开摘要会随本场战报保存在本机，移除战报时一并删除。</p>
-    <button id="rrAI" ${r.count?'':'disabled'}>发送并复盘</button> <span id="rrAIStatus" role="status"></span>
-    <details id="rrThinking" hidden open><summary>思考摘要</summary><div id="rrSummary"></div></details>
-    <div id="rrAnswer" class="drillAIAnswer"></div></details></div>
+    <p>移除战报会删除此处的复盘存档和用量明细。浏览器中的咨询历史可单独管理。</p>
+   </details></div>
    <div class="rrCard"><h3>采集 · 战斗流水</h3><small>左侧进攻方，右侧防守方。悬停查看识别原文，点击行号定位截图。识别文字可能有误。</small>
    <div class="rrActions"><input id="rrText" type="search" aria-label="检索战斗流水" placeholder="搜索武将、状态或战法"><select id="rrRound" aria-label="回合"><option value="">全部回合</option>${rounds.map(n=>`<option value="${n}">${n?'第 '+n+' 回合':'战前'}</option>`).join('')}</select><select id="rrKind" aria-label="行动类型"><option value="">全部记录</option><option value="attack">攻击</option><option value="loss">兵损</option><option value="heal">恢复</option><option value="control">控制</option></select><small id="rrMatched"></small></div>
-   <div class="rrBody ${r.pages?'':'rrTextOnly'}"><div id="rrLog"></div>
-    <div ${r.pages?'':'hidden'}><div class="rrActions"><button id="rrPrev">上一张</button><select aria-label="选择截图" id="rrPage">${Array.from({length:r.pages},(_,i)=>`<option value="${i}">${i+1} / ${r.pages}</option>`).join('')}</select><button id="rrNext">下一张</button><a id="rrFull" target="_blank" rel="noopener">查看大图</a><button id="rrLong">连续长图</button></div>
-     <div id="rrPicture"><img id="rrImage" alt="战报正文"><div id="rrMark" hidden></div></div></div></div></div>
+   <div class="rrBody ${r.pages||shots.length?'':'rrTextOnly'}"><div id="rrLog"></div>
+    <section id="rrShots" aria-label="战报与战果截图">${shotControls(r,shots)}
+    <div id="rrBodyShots" ${r.pages?'':'hidden'}><div class="rrActions"><button id="rrPrev">上一张</button><select aria-label="选择截图" id="rrPage">${Array.from({length:r.pages},(_,i)=>`<option value="${i}">${i+1} / ${r.pages}</option>`).join('')}</select><button id="rrNext">下一张</button><a id="rrFull" target="_blank" rel="noopener">查看大图</a><button id="rrLong">连续长图</button></div>
+     <div id="rrPicture"><img id="rrImage" alt="战报正文"><div id="rrMark" hidden></div></div></div></section></div></div>
      <dialog id="rrStrip"><div class="top"><h3>连续长图</h3><button id="rrEnd">关闭</button></div><div id="rrSlices"></div></dialog>`;
   $('rrBack').onclick=showList;$('rrExport').onclick=()=>download(r);
   if(retry){
@@ -1558,7 +1695,7 @@
     if(confirm(`用已保存的 ${r.pages} 张截图重新识别正文并另存为新战报？副本沿用战果面板，原战报、校准和复盘记录保持不变。`))return begin('retry',{id});
    });
   }
-  $('rrRemove').onclick=handle(async()=>{if(!confirm('确定移除这场战报及其存档截图、历史复盘和用量明细？原始导入文件不受影响。'))return;await api('remove',{id,confirm:true});try{localStorage.removeItem(draftKey(r))}catch{}showList();await refresh()});
+  $('rrRemove').onclick=handle(async()=>{if(!confirm('确定移除这场战报及其存档截图、历史复盘和用量明细？原始导入文件不受影响。'))return;await api('remove',{id,confirm:true});try{localStorage.removeItem(draftKey(r));localStorage.removeItem(hpKeyFor(r))}catch{}showList();await refresh()});
   $('rrText').oninput=$('rrRound').onchange=$('rrKind').onchange=lines;
   actualFlow=flowRows(r,r.lines);
   window.reportDeckUI.bindReport($('rrLog'));
@@ -1577,55 +1714,16 @@
   };
   $('rrEnd').onclick=()=>$('rrStrip').close();$('rrStrip').onclose=()=>$('rrSlices').replaceChildren();
   bindLab(r,cache);
-  window.reportDeckUI.bindReport($('rrAnswer'));
   bindReviewHistory(r,id);
-  $('rrAI').onclick=async e=>{
-   const b=e.currentTarget,a=$('rrAnswer'),status=$('rrAIStatus'),thinking=$('rrThinking'),summary=$('rrSummary');
-   delete r.liveCallId;$('rrHistoryStatus').textContent='';
-   b.disabled=true;status.textContent='正在准备战报…';thinking.hidden=false;thinking.open=true;
-   let hasSummary=false,legacy=false;
-   summary.textContent='等待服务商返回思考摘要…';a.replaceChildren();a.classList.add('rrPlain');
-   function progress(type,text){
-    if(current!==r)return;
-    if(type==='legacy')legacy=true;
-    if(type==='status')status.textContent=text;
-    if(type==='summary'){
-     if(!hasSummary){summary.replaceChildren();hasSummary=true}
-     status.textContent='正在接收思考摘要…';
-     const follow=summary.scrollHeight-summary.scrollTop-summary.clientHeight<36;
-     summary.append(text);if(follow)summary.scrollTop=summary.scrollHeight;
-    }
-    if(type==='output'){
-     if(!a.firstChild){
-      status.textContent='正在生成复盘…';
-      if(!hasSummary)summary.textContent='当前模型尚未返回公开摘要，正文已开始生成。';
-     }
-     a.append(text);
-    }
-   }
+  $('rrAI').onclick=async()=>{
    try{
-    const result=await api('ai',{id,stream:true},progress);
-    r.liveCallId=result.tokens.calls?.at(-1)?.callId;
-    updateUsage(r,id,result.tokens);
+    await teamsReady;
     if(current!==r)return;
-    const answer=result.answer?.trim();
-    if(!answer)throw Error('AI 没有返回复盘内容。');
-    if(!hasSummary)summary.textContent=legacy?'本地服务返回了非流式结果，请重启点将台服务并刷新页面。':'本次模型未提供公开思考摘要。可检查模型是否支持摘要以及思考深度设置。';
-    const formatted=await window.reportDeckUI.renderAnalysis(a,supplementMatchups(answer,r));
-    a.classList.toggle('rrPlain',!formatted);
-    linkReviewSkills(a,r);
-    status.textContent='复盘完成';
-   }catch(err){
-    status.textContent=err.message;if(!hasSummary)thinking.hidden=true;
-    const previous=r.tokens;
-    if(current===r)api('usage',{id}).then(usage=>{
-     if(current!==r||previous!==r.tokens||!usage.calls)return;
-     const last=usage.calls.at(-1);
-     if(last&&!last.ok&&!previous?.calls?.some(c=>c.callId===last.callId))r.liveCallId=last.callId;
-     updateUsage(r,id,usage);
-    }).catch(()=>{});
-   }finally{b.disabled=false}
+    if(!window.openReportConsult)throw Error('AI 咨询未加载，请刷新页面重试。');
+    $('rrAIStatus').textContent='';
+    window.openReportConsult({id,title:`${names(r.attack)} 对 ${names(r.defense)} · ${winner[r.winner]} · ${r.rounds||'—'} 回合 · ${time(r.created)}`});
+   }catch(err){if(current===r)$('rrAIStatus').textContent=err.message}
   };
-  showPage(0);lines();window.scrollTo(0,0);
+  bindShots(r,shots);showPage(0);lines();window.scrollTo(0,0);
  }
 })();

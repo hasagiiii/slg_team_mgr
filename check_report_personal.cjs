@@ -1,0 +1,53 @@
+'use strict';
+const assert=require('node:assert/strict'),vm=require('node:vm');
+const ctx=require('./check_drill_batch.cjs');
+const source=require('node:fs').readFileSync('pool.js','utf8');
+const ui=ctx.window.reportDeckUI,requests=[];
+let denied=false,synced=0;
+Object.assign(ctx,{playerName:'fixture',pendingWrites:0,permitted:()=>true,syncPool:()=>synced++,
+ writeQueue:Promise.resolve(),fetch:async(path,options)=>{
+  assert.equal(path,'/api/pool');
+  const data=JSON.parse(options.body);requests.push(data);
+  if(denied)return {ok:false,json:async()=>({message:'冲突'})};
+  const pool=structuredClone(ctx.poolState);
+  for(const [key,fields] of Object.entries(data.changes))Object.assign(pool[key]??={},fields);
+  return {ok:true,json:async()=>pool};
+ }});
+vm.runInContext(source.slice(source.indexOf('function reportPersonalChanges('),source.indexOf('function personalItemPreview(')),ctx);
+async function test(){
+ const pool=ctx.poolState;
+ ctx.armyRules.troops[4000]={name:'弓兵',arm:4};
+ pool.teams[0].members=[null,10103,10101];pool.teams[0].positions=[1,0,2];
+ pool.research={1:2,2:3};pool.training={10103:{tier:4,stars:1,points:[10,0,0,0]}};
+ const before=ui.snapshot(ui.personalReportLineup(0)),after=structuredClone(before);
+ after.hp[0]=7777;after.morale=55;
+ assert.equal(await ctx.saveReportPersonal(0,before,after),false);assert.equal(requests.length,0);
+ const b=after.enemy;
+ b.members=[10101,10103,null];b.positions=[2,0,1];b.troop=4000;
+ b.config.training[10103].points=[20,0,0,0];b.config.training[10101].stars=2;
+ b.config.research[1]=0;pool.research[2]=7;
+ denied=true;const initial=structuredClone(pool);
+ await assert.rejects(ctx.saveReportPersonal(0,before,after),/冲突/);
+ assert.deepEqual(structuredClone(ctx.poolState),initial);assert.equal(synced,0);
+ denied=false;assert.equal(await ctx.saveReportPersonal(0,before,after),true);
+ assert.equal(synced,1);
+ const request=requests.at(-1);
+ assert.equal(request.kind,'reportPersonal');assert.equal(request.account,'fixture');
+ assert.deepEqual(request.changes.research,{1:0});assert.equal(ctx.poolState.research[2],7);
+ assert.deepEqual(request.changes.teams[0].members,[null,10101,10103]);
+ assert.deepEqual(request.changes.teams[0].positions,[1,2,0]);assert.equal(request.changes.teams[0].troop,4000);
+ assert.deepEqual(request.changes.training[10103].points,[20,0,0,0]);
+ assert.equal(request.changes.training[10101].stars,2);assert.equal(request.expected.training[10101],null);
+ assert.equal('hp' in request,false);assert.equal('morale' in request,false);
+ await assert.rejects(ctx.saveReportPersonal(0,before,after),/已变化/);
+ const current=ui.snapshot(ui.personalReportLineup(0)),bad=structuredClone(current);
+ bad.enemy.config.heroKit[10103]={mount:{id:32123}};
+ await assert.rejects(ctx.saveReportPersonal(0,current,bad),/临时库/);
+ const old=current.enemy.config;
+ old.items[11511]=5;ctx.poolState.items={11511:5};
+ const next=structuredClone(current);next.enemy.config.treasureStars.i11511=2;next.enemy.config.items[11511]=9;
+ const diff=ctx.reportPersonalChanges(0,current,next);
+ assert.deepEqual(structuredClone(diff.changes),{items:{11511:9},treasureStars:{i11511:2}});
+ console.log('PASS: sparse lineup, shared research, training, treasure deltas, conflict, failure recovery and no HP writes');
+}
+test().catch(e=>{console.error(e);process.exitCode=1});

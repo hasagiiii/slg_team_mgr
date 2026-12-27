@@ -53,18 +53,43 @@ def start(model):
 
 def capture(result):
     row = _current.get()
-    usage = result.get('usage') if isinstance(result, dict) else None
-    if row is None or not isinstance(usage, dict):return
+    if row is None:return
+    if not isinstance(result, dict):result = {}
+    usage = result.get('usage')
+    if not isinstance(usage, dict):usage = {}
 
-    def count(name, alias=''):
-        value = usage.get(name, usage.get(alias))
+    def count(value):
         return value if type(value) is int and 0 <= value < 2**62 else None
 
-    inputs = count('input_tokens', 'prompt_tokens')
-    outputs = count('output_tokens', 'completion_tokens')
-    total = count('total_tokens')
+    inputs = count(usage.get('input_tokens', usage.get('prompt_tokens')))
+    outputs = count(usage.get('output_tokens', usage.get('completion_tokens')))
+    total = count(usage.get('total_tokens'))
     if total is None and inputs is not None and outputs is not None:total = inputs + outputs
-    row.update(input=inputs, output=outputs, total=total)
+    details = usage.get('input_tokens_details') or usage.get('prompt_tokens_details')
+    cached = count(details.get('cached_tokens')) if isinstance(details, dict) else None
+    if cached is None:cached = count(usage.get('prompt_cache_hit_tokens'))
+    if inputs is None or (cached is not None and cached > inputs):cached = None
+
+    # Tool follow-ups resend earlier context. Only the final call measures the window.
+    row['calls'] = row.get('calls', 0) + 1
+    row['context'] = total
+    window = count(result.get('context_window')) or count(usage.get('context_window'))
+    if window:row['window'] = window
+    for key, value in (('input', inputs), ('output', outputs), ('total', total), ('cached', cached)):
+        if key in row:
+            value = row[key] + value if row[key] is not None and value is not None else None
+        row[key] = value
+
+
+def consult_stats(row):
+    """Expose only numeric metrics, never provider configuration or raw usage."""
+    stats = {key: row.get(key) for key in ('input', 'output', 'total', 'cached', 'calls', 'context', 'window')}
+    stats['elapsedMs'] = round((time.monotonic() - row['start']) * 1000)
+    if not stats['window']:
+        model = row['model'].removesuffix('-2025-04-14')
+        if model in ('gpt-4.1', 'gpt-4.1-mini', 'gpt-4.1-nano'):stats['window'] = 1_047_576
+        elif model in ('gpt-4o', 'gpt-4o-mini'):stats['window'] = 128_000
+    return stats
 
 
 def page(db, data):

@@ -26,6 +26,60 @@ module.exports=function checkTreasures(ctx){
  const tested=new Set(),seen=new Set(),missing=[];
  ctx.byHero=heroMap;
  try{
+  {
+   const run=(seed,enabled=true,disarmed=false,details=true)=>{
+    const sides=fixture(),u=sides[0][0],flow=details?[]:null;
+    for(const v of sides.flat())Object.assign(v,{arm:4,x:0,y:v.side,hp:50000,disarm:8});
+    Object.assign(u,{name:'太史慈',id:10206,tactics:enabled?[13206]:[],disarm:disarmed?8:0});
+    equip(sides[1][0],10003);
+    const result=ctx.test.battle(sides,seed,'',details,undefined,false,flow);
+    return {flow,result};
+   };
+   const procs=flow=>flow.filter(e=>e.round&&e.kind==='trigger'&&e.skill==='神射破谋');
+   const {flow,result}=run(42),triggers=procs(flow);
+   assert(triggers.length>0&&triggers.length<24);
+   assert.equal(result.all[0].tacticCount,triggers.length);
+   assert.equal(flow.filter(e=>!e.round&&e.skill==='神射破谋'&&e.value==='生效').length,1);
+   const i=flow.indexOf(triggers[0]);
+   assert.equal(flow[i-1].kind,'loss');
+   const debuffs=flow.slice(i+1,i+5).filter(e=>e.kind==='bonus'&&e.stat==='智力');
+   assert.equal(new Set(debuffs.map(e=>e.target)).size,2);
+   for(const e of debuffs){
+    assert.equal(e.amount,-20);assert.equal(e.unit,'%');assert.equal(e.targetSide,'defense');
+    const v=result.all.find(x=>x.name===e.target);
+    assert(e.detail.includes(`（${v.openingStats[1]*.8}）`));
+   }
+   assert(flow.slice(i+1,i+5).some(e=>e.skill==='麈尾扇'));
+   assert(flow.some(e=>e.kind==='expire'&&e.effect==='智力降低'));
+   assert.equal(procs(run(42,false).flow).length,0);
+   assert.equal(procs(run(42,true,true).flow).length,0);
+   const totals=r=>Array.from(r.all,u=>[u.hp,u.tacticCount,u.stats[1]]);
+   assert.deepEqual(totals(result),totals(run(42,true,false,false).result));
+   console.log('PASS: 神射破谋普攻后概率触发、两目标降智、麈尾扇、到期与怯战');
+  }
+  // 司马懿先移动，曹操发动七星灯时还没拿到自己的移动盾。
+  for(const side of [0,1]){
+   const lamp=(arm,hp=8909)=>{
+    const sides=fixture(),[sima,cao]=sides[side],flow=[];
+    for(const unit of sides.flat())unit.y=unit.side?50:0;
+    Object.assign(sima,{name:'司马懿',arm,hp:8800,max:8800});
+    Object.assign(cao,{name:'曹操',arm:3,hp,max:8909});
+    cao.skills[1]=free(11114);
+    ctx.test.battle(sides,42,'',true,undefined,false,flow);
+    const first=flow.filter(e=>e.round===1),start=first.findIndex(e=>e.kind==='trigger'&&e.skill==='七星灯');
+    assert(start>=0);
+    const events=first.slice(start+1,start+4);
+    assert.deepEqual(events.map(e=>e.effect||e.kind),['治疗','heal','续命']);
+    assert(events.every(e=>e.actor==='曹操'&&e.target===events[0].target));
+    return events[1];
+   };
+   const full=lamp(3);
+   assert.deepEqual([full.target,full.amount,full.remaining],['曹操',0,8909]);
+   assert.equal(lamp(2).target,'司马懿');
+   const hurt=lamp(3,8850);
+   assert.equal(hurt.target,'曹操');assert(hurt.amount>0&&hurt.amount<=59);
+  }
+  console.log('PASS: 七星灯按当时兵力和盾甲选人，满兵零治疗和续命同目标');
   for(const side of [0,1]){
    const lineup=fixture(),guo=lineup[side][0];
    for(const [i,u] of lineup.flat().entries()){
