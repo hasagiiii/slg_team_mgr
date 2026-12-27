@@ -17,7 +17,7 @@
  function message(text){msg.textContent=text}
  function open(){
   $('scanTitle').textContent=target?`${target.draft?.title||'我的队伍'} · ${byHero.get(target.id).name} · 图片导入`:'图片导入 · 坐骑与战具';
-  $('scanCommit').textContent=target?'确认穿戴':'确认入库';
+  $('scanCommit').textContent=target?.draft?.applyReportKit?'应用到本场战报':target?'确认穿戴':'确认入库';
   if(!box.open)box.showModal();
   if(!['辽东马','凉州马','淮北马'].every(name=>catalog.some(([,t])=>t.kind==='mount'&&t.name===name&&t.quality===2&&t.pools[1].includes(310513)))){
    message('当前服务仍在使用旧坐骑目录，缺少蓝品坐骑或「绝尘」。请用新版启动程序打开点将台，再导入图片。');
@@ -109,7 +109,7 @@
   row.piece={id:row.id,skills:row.skills,stats};return '';
  }
  function assess(auto=false){
-  const inventory=target?.draft?.away?[]:Object.entries(poolState.kitLibrary||{});
+  const inventory=target?.draft?.away||target?.draft?.applyReportKit?[]:Object.entries(poolState.kitLibrary||{});
   const seen=new Set(inventory.map(([,x])=>matchKey(x.piece)));
   const owners=new Set(target?[]:inventory.filter(([,x])=>x.owner).map(([,x])=>x.owner+':'+heroGear.items[x.piece.id].kind));
   const totals={mount:0,weapon:0};let invalid=0;
@@ -122,7 +122,8 @@
    if(target&&!error){
     const match=inventory.map(([,x])=>x).filter(x=>matchKey(x.piece)===sig);
     const hit=match.find(x=>x.owner===row.owner)||match.find(x=>!x.owner)||match[0];
-    if(target.draft?.away)plan='本敌队新增';
+    if(target.draft?.applyReportKit)plan='仅更新战报队伍';
+    else if(target.draft?.away)plan='本敌队新增';
     else if(!hit)plan='个人库新增';
     else if(target.draft||!hit.owner||hit.owner===row.owner)plan='复用已有装备';
     else{row.transfer=hit.owner;plan=`从${kitOwnerName(hit)}调入`}
@@ -186,6 +187,11 @@
  };
  async function equipTarget(){
   const {id,draft}=target,selected=rows.filter(r=>r.checked),pieces=selected.map(r=>r.piece);
+  if(draft?.applyReportKit){
+   try{draft.applyReportKit(pieces);box.close();notice(`已更新本场战报中${byHero.get(id).name}的${pieces.map(p=>heroGear.items[p.id].name).join('、')}`)}
+   catch(e){message(e.message)}
+   return;
+  }
   const transfers={},moves=[];
   for(const row of selected)if(row.transfer){
    const item=heroGear.items[row.id];transfers[item.kind]=row.transfer;

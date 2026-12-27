@@ -74,7 +74,8 @@ def usage(folder):
 
 def save_calibration(uid,key,values):
     folder=archive(uid,key)
-    if (not isinstance(values,dict) or len(values)>192 or
+    # Twelve scanned slots can each add a model, two skills and two attributes.
+    if (not isinstance(values,dict) or len(values)>256 or
         any(not re.fullmatch('[A-Za-z][A-Za-z0-9_]{0,55}',k) or type(v) not in (int,float)
             or not -1e9<=v<=1e9 for k,v in values.items())):
         raise Problem('校验参数无效。')

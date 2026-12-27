@@ -414,6 +414,23 @@
   }
   return skills;
  }
+ // Calibration only stores numbers. Reserve -1 in each model selector for the reviewed image.
+ function scannedKit(values,key,kind){
+  const prefix=key+'Scan',id=values[prefix],model=heroGear.items[id];
+  if(!model||model.kind!==kind)return null;
+  const skills=[0,1].map(j=>values[prefix+'Skill'+j]||null);
+  if(skills.some((n,j)=>n&&!model.pools[j].includes(n))||kind==='weapon'&&model.quality===3&&skills.every(Boolean))return null;
+  const stats={};
+  kitStats.forEach((name,j)=>{
+   const n=values[prefix+'Stat'+j];
+   if(Number.isInteger(n)&&n>0&&n<=999999)stats[name]=n;
+  });
+  return [1,2].includes(Object.keys(stats).length)?{id,skills,stats}:null;
+ }
+ function scanLabel(piece){
+  const model=heroGear.items[piece.id];
+  return `图片识别 · ${model.name} · ${kitGrades[model.quality]}品`;
+ }
  function equipmentFields(s,i,saved){
   function starField(key,name,stars,max=5){
    const value=saved[key]??stars??-1;
@@ -428,7 +445,9 @@
    const kits=['weapon','mount'].map(kind=>{
     const value=saved[k+kind]??h.heroKit?.[kind]?.id??0;
     const choices=Object.entries(heroGear.items).filter(([id,v])=>v.kind===kind&&(+id===h.heroKit?.[kind]?.id||kitSkills(h,kind,v))).map(([id,v])=>`<option value="${id}" ${+id===value?'selected':''}>${esc(v.name)} · ${['','','蓝','紫','橙','红'][v.quality]||v.quality}</option>`).join('');
-    return `<label>${kind==='weapon'?'战具':'坐骑'}<select name="${k+kind}"><option value="0">未确认</option>${choices}</select></label>`;
+    const piece=scannedKit(saved,k+kind,kind);
+    const scan=piece?`<option value="-1" ${value===-1?'selected':''}>${esc(scanLabel(piece))}</option>`:'';
+    return `<label>${kind==='weapon'?'战具':'坐骑'}<select name="${k+kind}"><option value="0">未确认</option>${scan}${choices}</select></label>`;
    });
    const qualities=heroesByName.get(h.name)?.byQuality||[];
    const quality=qualities.find(q=>q.quality===(saved[k+'tier']??h.tier))?.quality??qualities[0]?.quality??4;
@@ -453,7 +472,11 @@
   h.itemLevels=Object.fromEntries(h.items.filter(id=>v[k+'item'+id]).map(id=>[id,v[k+'item'+id]]));
   for(const kind of ['weapon','mount']){
    const id=v[k+kind],model=heroGear.items[id];
-   if(!id)delete h.heroKit[kind];
+    if(id===-1){
+     const piece=scannedKit(v,k+kind,kind);
+     if(!piece)throw Error(`${h.name} 的图片识别数据无效，请重新核对装备。`);
+     h.heroKit[kind]=piece;
+    }else if(!id)delete h.heroKit[kind];
    else if(h.heroKit[kind]?.id!==id){
     const skills=model&&kitSkills(h,kind,model);
     if(!skills||model.kind!==kind)throw Error('装备型号和已识别的词条不匹配。');
@@ -1008,7 +1031,7 @@
   const activeSides=wings.map(key=>r.inferred[key]);
   const initial=cache?.values??r.calibration??{};
   const editors=activeSides.map((s,i)=>researchEditor(s.research||{},i,initial));
-  const isOverride=k=>/^u[01][0-2](?:tier|pt[0-3]|hp|order)$/.test(k);
+  const isOverride=k=>/^u[01][0-2](?:tier|pt[0-3]|hp|order|(?:weapon|mount)Scan(?:Skill[01]|Stat[0-4])?)$/.test(k);
   const overrides=Object.fromEntries(Object.entries(initial).filter(([k])=>isOverride(k)));
   const validHP=n=>Number.isInteger(n)&&n>=1&&n<=50000;
   const layouts=activeSides.map((s,i)=>layoutPicker(f,{...s,research:editors[i].research},i,initial));
@@ -1078,7 +1101,8 @@
       if(h.items.some(id=>h.itemStars[id]==null))unknown.push('宝物星级');
       const hpKey=`u${i}${j}hp`,original=activeSides[i].heroes[j].troops,hp=v[hpKey]??original;
       const input=`<label class="rrHP">兵力 <input type="number" inputmode="numeric" min="1" max="50000" step="1" required data-rr-hp="${hpKey}" aria-label="${i?'防守':'进攻'}方${esc(h.name)}开场兵力" value="${Number.isFinite(hp)&&hp!==0?hp:''}" title="开场兵力 1 至 50000，原值 ${num(original)}"></label>`;
-      return `${panel}${assigned}${unknown.length?`<small class="rrWarning">${unknown.join('、')}未确认</small>`:''}<div class="draftFoot"><button type="button" data-check-gear>核对装备</button>${input}</div>`;
+      const scan=`<button type="button" data-rr-scan="${h.id}" aria-label="为${esc(h.name)}识别战具和坐骑图片">图片识别</button>`;
+      return `${panel}${assigned}${unknown.length?`<small class="rrWarning">${unknown.join('、')}未确认</small>`:''}<div class="draftFoot">${scan}<button type="button" data-check-gear>核对装备</button>${input}</div>`;
      });
     }catch(err){
      box.querySelector('.rrFallback').hidden=false;tech.hidden=true;deck.textContent=err.message;return;
@@ -1115,8 +1139,28 @@
     }
     deck.onclick=e=>{
      const b=e.target.closest('button');if(!b)return;
-     const d=b.dataset;
-     if(d.layout!==undefined)return $('rrBoard'+i).querySelector('[data-edit-board]').click();
+      const d=b.dataset;
+      if(d.rrScan){
+       if(!window.scanHeroKit)return notice('图片识别组件未加载，请刷新重试。',true);
+       const k=`u${i}${sourceSlot(b)}`,side=activeSides[i];
+       return window.scanHeroKit(+d.rrScan,{title:view.draft.title+' · 战报校准',applyReportKit(pieces){
+        if(current!==r||activeSides[i]!==side||root.hidden)throw Error('战报或队伍已切换，请重新选择武将。');
+        for(const piece of pieces){
+         const kind=heroGear.items[piece.id].kind,key=k+kind,prefix=key+'Scan';
+         const select=f.elements.namedItem(key);
+         overrides[prefix]=piece.id;
+         piece.skills.forEach((n,j)=>overrides[prefix+'Skill'+j]=n||0);
+         kitStats.forEach((name,j)=>{
+          const field=prefix+'Stat'+j;
+          if(piece.stats[name])overrides[field]=piece.stats[name];else delete overrides[field];
+         });
+         select.querySelector('option[value="-1"]')?.remove();
+         select.add(new Option(scanLabel(piece),'-1'),1);select.value='-1';
+        }
+        f.oninput();
+       }});
+      }
+      if(d.layout!==undefined)return $('rrBoard'+i).querySelector('[data-edit-board]').click();
      if(d.pickTroop!==undefined)return openTroops(-1,null,{...view.draft,commit:team=>{f.elements.namedItem('troop'+i).value=team.troop||0;f.oninput();return true}});
       if(d.bonus)return showBonuses(-1,d.bonus,view.draft);
       if(d.reportPoints){

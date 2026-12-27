@@ -195,12 +195,35 @@ async function run(){
  assert.deepEqual(Array.from(lineups[1].heroes[2].points),[30,0,10,0]);
  assert.deepEqual(Array.from(lineups[0].heroes,h=>h.troops),[7654,8101,8102]);
  assert.match(deck.innerHTML,/data-rr-hp="u12hp".*?data-rr-hp="u10hp"/s);
+ assert.match(deck.innerHTML,/data-rr-scan="10101"/);
+ env.kitStats=['武力','智力','统率','先攻','攻城'];env.kitGrades={4:'橙'};
+ env.heroGear.items={11:{kind:'weapon',name:'剑',quality:4,pools:[[31],[]]},12:{kind:'mount',name:'马',quality:4,pools:[[],[]]}};
+ for(const key of ['u10weapon','u10mount']){
+  const select=$(key);select.querySelector=()=>null;select.add=()=>{};
+  Object.defineProperty(select,'value',{set(v){params[key]=+v}});
+ }
+ const scanSource=fs.readFileSync('kit-scan.js','utf8');
+ const scan={box:{close(){scan.closed=true}},notice(){},message:assert.fail,byHero:ctx.byHero,heroGear:env.heroGear};
+ vm.runInNewContext(scanSource.slice(scanSource.indexOf('async function equipTarget('),scanSource.indexOf("$('scanCommit').onclick=")),scan);
+ env.window.scanHeroKit=(id,draft)=>{scan.target={id,draft}};
+ deck.onclick({target:{closest:()=>({dataset:{rrScan:'10101'},closest:()=>({dataset:{slot:'2'}})})}});
+ const weapon={id:11,skills:[31,null],stats:{武力:1234}},mount={id:12,skills:[null,null],stats:{先攻:345}};
+ scan.rows=[{checked:true,piece:weapon},{checked:true,piece:mount}];
+ await scan.equipTarget();assert(scan.closed);
+ scan.rows=[{checked:false,piece:weapon},{checked:true,piece:{...mount,stats:{统率:765}}}];
+ await scan.equipTarget();
  const priorSaved=saved;
  await $('rrStore').onclick();
+ assert.match(env.equipmentFields(inferred.defense,1,saved),/value="-1" selected>图片识别 · 剑/);
  for(const cache of [env.loadDraft(r),null]){
   r.calibration=cache?{}:saved;env.bindLab(r,cache);form.onsubmit({preventDefault(){}});
   assert.deepEqual(Array.from(ctx.window.reportDeckUI.snapshot(lineups[1]).enemy.members),[10103,10102,10101]);
+  const kit=ctx.window.reportDeckUI.snapshot(lineups[1]).enemy.config.heroKit[10101];
+  assert.deepEqual(kit.weapon,weapon);assert.deepEqual(kit.mount.stats,{统率:765});
+  assert.equal(lineups[0].heroes[0].heroKit.weapon,undefined);
  }
+ delete params.u10weapon;delete params.u10mount;env.heroGear.items={};
+ console.log('PASS: scanned gear after reorder, partial replacement, snapshot and calibration');
  ctx.document.elementFromPoint=priorHit;env.layoutPicker=priorLayout;
  r.calibration=saved=priorSaved;env.bindLab(r);form.oninput();
  console.log('PASS: same-side drag, formation, HP, training, draft and calibration restore');
