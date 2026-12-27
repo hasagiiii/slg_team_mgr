@@ -558,7 +558,7 @@
   });
   const rules=window.realRuleDefs.map(d=>`<label class="rrRule"><span>${esc(d.label)}<small>默认 ${d.value} · ${d.min} 至 ${d.max}</small></span><input type="number" name="${d.key}" value="${saved[d.key]??d.value}" min="${d.min}" max="${d.max}" step="${d.step}" required><small>${esc(d.formula)}</small></label>`).join('');
   return `<form id="rrSim"><div class="duelRun"><label>我方<select name="mine"><option value="0">进攻方</option><option value="1" ${saved.mine===1?'selected':''}>防守方</option></select></label><button type="button" id="rrSaveBoth">一键保存双方到对战队伍</button><button type="button" id="rrGoDrill">前往对战演练</button><span id="rrSaved" role="status"></span></div>
-    <small>拖动头像或姓名到同队武将卡片上可交换顺序，阵图站位不变。点击武将星级旁的「待加点」或「调整加点」分配属性。未确认的点数留给你分配，等级点按本队等级计算。展开「技术与建筑加成」可调整科技和图腾。点击「保存本场校准」保留修改，也可单独存入临时配队库或把双方存到「已保存敌队」。</small>
+   <small>点击武将星级旁的「待加点」或「调整加点」分配属性。未确认的点数留给你分配，等级点按本队等级计算。展开「技术与建筑加成」可调整科技和图腾。点击「保存本场校准」保留修改，也可单独存入临时配队库或把双方存到「已保存敌队」。</small>
    <div class="duelSides drillDecks rrSet">${forms.join('')}</div>
    <div class="duelRun"><button class="primary" type="submit">一键对比演练和采集</button>
     <button type="button" id="rrBatch">批量演练 100 次</button>
@@ -1008,7 +1008,7 @@
   const activeSides=wings.map(key=>r.inferred[key]);
   const initial=cache?.values??r.calibration??{};
   const editors=activeSides.map((s,i)=>researchEditor(s.research||{},i,initial));
-  const isOverride=k=>/^u[01][0-2](?:tier|pt[0-3]|hp|order)$/.test(k);
+  const isOverride=k=>/^u[01][0-2](?:tier|pt[0-3]|hp)$/.test(k);
   const overrides=Object.fromEntries(Object.entries(initial).filter(([k])=>isOverride(k)));
   const validHP=n=>Number.isInteger(n)&&n>=1&&n<=50000;
   const layouts=activeSides.map((s,i)=>layoutPicker(f,{...s,research:editors[i].research},i,initial));
@@ -1016,16 +1016,10 @@
    editors.forEach(editor=>editor.sync());
    return {...overrides,...Object.fromEntries([...new FormData(f)].map(([k,v])=>[k,Number(v)]))};
   };
-  // Keep calibration fields and board cells indexed by source slot, including empty slots.
-  function slotOrder(i){
-   const slots=activeSides[i].heroes.map((_,j)=>j);
-   const order=slots.map(j=>overrides[`u${i}${j}order`]);
-   return slots.every(j=>order.includes(j))?order:slots;
-  }
   function readSide(v,key,i,preview=false){
    const s=activeSides[i],a=s.heroes;
    if(!a.length||a.length>3||a.some(h=>!heroesByName.has(h.name)||h.level<1||h.level>50||h.level!==a[0].level))throw Error('请核对阵容和等级，当前资料不足以还原双方。');
-   const order=slotOrder(i),heroes=order.map(j=>correctedHero(a[j],`u${i}${j}`,v));
+   const heroes=a.map((h,j)=>correctedHero(h,`u${i}${j}`,v));
    for(const h of heroes)if(!validHP(h.troops)){
     if(!preview)throw Error(`${h.name} 的开场兵力须为 1 至 50000 的整数。`);
     // Keep the editor available even when OCR missed a troop count.
@@ -1036,9 +1030,7 @@
     const excess=spent(h)-limit;
     if(excess>0)throw Error(`${h.name} 加点超出 ${excess} 点，请核对星阶或收回多余点数。`);
    }
-   const layout=layouts[i].read();
-   for(const prop of ['positions','cells'])if(layout[prop])layout[prop]=layout[prop].map((_,j)=>layout[prop][order[j]??j]);
-   return {...s,...layout,research:{...editors[i].research},isMine:v.mine===i,heroes,shape:v['shape'+i],troop:v['troop'+i],morale:v['morale'+i]};
+   return {...s,...layouts[i].read(),research:{...editors[i].research},isMine:v.mine===i,heroes,shape:v['shape'+i],troop:v['troop'+i],morale:v['morale'+i]};
   }
   const teams=v=>wings.map((key,i)=>readSide(v,key,i));
   function updateTotal(deck){
@@ -1062,12 +1054,11 @@
     }
     const m=window.reportDeckUI.moraleRule(v['morale'+i]),badge=box.querySelector('[data-penalty]');
     badge.dataset.penalty=m.penalty;badge.textContent=m.name+' · 伤害和治疗'+(m.penalty?' −'+m.penalty+'%':'不变');
-    const order=slotOrder(i);
     let view;
     try{
      const side=readSide(v,key,i,true);
-     view=window.reportDeckUI.render(side,i,slot=>{
-      const j=order[slot],h=side.heroes[slot],stats=h.panelStats;
+     view=window.reportDeckUI.render(side,i,j=>{
+      const h=side.heroes[j],stats=h.panelStats;
       const labels=['武力','智力','统率','先攻'];
       const panel=stats&&Object.keys(stats).length?`<div class="draftStats">采集面板 · ${labels.map(k=>k[0]+' '+num(stats[k])).join(' · ')}</div>`:'';
       const source=({manual:'手动加点',panel:'面板推算',personal:'配队加点'})[h.pointsSource]||'战报加点';
@@ -1091,23 +1082,12 @@
     const expanded=deck.querySelector('.formationInfo')?.open;
     deck.innerHTML=view.deck;deck.querySelector('.formationInfo').open=!!expanded;
     updateTotal(deck);
-    for(const el of deck.querySelectorAll('[data-treasure-quality],.wearSlot')){el.disabled=true;el.removeAttribute('title')}
-    for(const el of deck.querySelectorAll('[data-view-hero]')){
-     el.disabled=order.length<2;el.title=el.disabled?'':'拖到同队武将卡片上交换顺序';
-    }
-    window.reportDeckUI.bindMemberDrag(deck,(to,id)=>{
-     const from=view.draft.team.members.indexOf(id);
-     if(from<0||order[to]==null||from===to)return;
-     [order[from],order[to]]=[order[to],order[from]];
-     order.forEach((source,j)=>overrides[`u${i}${j}order`]=source);
-     f.oninput();
-    },'.soldier[data-duel-slot]');
-    const sourceSlot=el=>order[el.closest('[data-slot]').dataset.slot];
+    for(const el of deck.querySelectorAll('[data-treasure-quality],.wearSlot,[data-view-hero]')){el.disabled=true;el.removeAttribute('title')}
     for(const el of deck.querySelectorAll('[data-kit]')){
-     const j=sourceSlot(el);
+     const j=el.closest('[data-slot]').dataset.slot;
      if(!v[`u${i}${j}${el.dataset.kit}`])el.textContent=kitKinds[el.dataset.kit]+' 未确认';
     }
-    const field=(el,suffix)=>f.elements.namedItem(`u${i}${sourceSlot(el)}${suffix}`);
+    const field=(el,suffix)=>f.elements.namedItem(`u${i}${el.closest('[data-slot]').dataset.slot}${suffix}`);
     for(const select of deck.querySelectorAll('select[data-level],select[data-innate-level]')){
      const target=field(select,select.dataset.level?'item'+select.dataset.level:'innate');
      if(target.value==='0'){select.add(new Option('未知','0'),0);select.value='0'}
@@ -1120,7 +1100,7 @@
      if(d.pickTroop!==undefined)return openTroops(-1,null,{...view.draft,commit:team=>{f.elements.namedItem('troop'+i).value=team.troop||0;f.oninput();return true}});
       if(d.bonus)return showBonuses(-1,d.bonus,view.draft);
       if(d.reportPoints){
-       const id=+d.reportPoints,j=order[view.draft.team.members.indexOf(id)],k=`u${i}${j}`;
+       const id=+d.reportPoints,j=view.draft.team.members.indexOf(id),k=`u${i}${j}`;
        const star=f.elements.namedItem(k+'stars');
        return openTraining(byHero.get(id),b,{...view.draft,commit:team=>{
         const build=team.config.training[id];
