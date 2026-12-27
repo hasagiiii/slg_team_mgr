@@ -729,6 +729,9 @@
  }
  for(const [i,box] of [$('allyPreview'),$('foePreview')].entries()){
   setupTacticSearch(box);setupDeckArt(box);setupDeckTreasureTip(box,()=>decks[i]?.team.config||poolState);
+  bindMemberDrag(box,(j,id)=>switchMember(decks[i],j,id));
+ }
+ function bindMemberDrag(box,move,selector='[data-duel-slot]'){
   let drag;
   box.ondragstart=e=>{if(e.target.closest('[data-view-hero]'))e.preventDefault()};
   box.onpointerdown=e=>{
@@ -740,7 +743,7 @@
    if(!drag.moving&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;
    drag.moving=true;
    drag.target?.classList.remove('dropHere');
-   const slot=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-duel-slot]');
+   const slot=document.elementFromPoint(e.clientX,e.clientY)?.closest(selector);
    drag.target=slot&&box.contains(slot)?slot:null;drag.target?.classList.add('dropHere');
   };
   box.onpointercancel=()=>{drag?.target?.classList.remove('dropHere');drag=null};
@@ -748,7 +751,7 @@
    if(!drag||drag.id!==e.pointerId)return;
    box.onpointermove(e);
    const {target,btn}=drag;box.onpointercancel();
-   if(target&&!target.contains(btn))switchMember(decks[i],+target.dataset.duelSlot,+btn.dataset.viewHero);
+   if(target&&!target.contains(btn)&&box.contains(btn))move(+target.dataset.duelSlot,+btn.dataset.viewHero);
   };
  }
  function foeBonusPool(entry){return entry.npc||entry.enemy.config}
@@ -4387,6 +4390,7 @@
  }
  // Use the same isolated configuration for the report, simulation and saved opponents.
  window.reportDeckUI={
+  bindMemberDrag,
   personalTeams:()=>poolState.teams.flatMap((t,index)=>t.members.some(Boolean)?[{index,label:`第 ${index+1} 队 · ${names(t)} · ${t.level} 级`}]:[]),
   personalReportLineup,
   snapshot:lineup=>realSquad(structuredClone(lineup)),

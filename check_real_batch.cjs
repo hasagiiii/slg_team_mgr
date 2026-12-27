@@ -10,7 +10,7 @@ function node(){
 }
 const nodes={},$=id=>nodes[id]??=node(),r={stats:[]},lineups=[{isMine:false},{isMine:true}];
 const runs=[],reviews=[];
-const ctx={$,r,current:r,epoch:1,root:{hidden:false},timeout:null,clearTimeout,setTimeout,
+const ctx={$,r,current:r,epoch:1,root:{hidden:false},timeout:null,clearTimeout,setTimeout,handle:fn=>fn,
  f:{elements:{namedItem:$},reportValidity:()=>true,checkValidity:()=>true},fields:()=>({seed:+$('seed').value,basicRate:37}),
  teams:()=>lineups,renderCompare:(report,result,seed,open)=>reviews.push({report,result,seed,open}),refreshDecks(){},
  window:{realRuleDefs:[{key:'basicRate'}],simulateRealReport:(teams,seed,rules,stats)=>({teams,seed,rules,stats}),reportDeckUI:{

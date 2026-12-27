@@ -39,6 +39,9 @@
 #rrSim .rrDeck .deckLevel{white-space:nowrap}
 #rrSim .rrDeck .deckActions{position:static;justify-self:end}
 #rrSim .rrDeck :is(.slot,.soldier){cursor:default}
+#rrSim .rrDeck [data-view-hero]:enabled{cursor:grab;touch-action:none;user-select:none}
+#rrSim .rrDeck [data-view-hero]:enabled:active{cursor:grabbing}
+#rrSim .rrDeck .soldier.dropHere{outline:3px solid var(--accent);outline-offset:-3px}
 #rrSim .rrDeck .heroTacit{display:none}
 #rrSim .rrFallback label,#rrSim .rrGear label,#rrSim .duelRun label{display:inline-flex;align-items:center;gap:6px;margin:4px}
 #rrSim .rrRule input{width:105px}
