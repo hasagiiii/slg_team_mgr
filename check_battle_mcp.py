@@ -87,6 +87,73 @@ class BattleMCPTest(unittest.TestCase):
             self.assertIn(g['name'],mcp.card(r))
         self.assertNotIn('snapshot',str(r))
 
+    def test_repair_points_then_stars_with_real_engine(self):
+        pool=dict(teams=[dict(level=40,members=[10202],troop=1000,shape=15501),
+                         dict(level=40,members=[10001])],teamNotes={'0':'PRIVATE'})
+        before=deepcopy(pool)
+        question='保持兵种和英雄，只调整加点和宝物，实战演练对战第2队，比较各配法胜率，每组3场'
+        ctx=team_ai.squad_gear.Plan({'本次问题':question,'历史问答':[]},pool)
+        ctx.skills=ConsultSkills('auto',None,pool,0)
+        def response(i,points,stars):
+            h=dict(name='孙权',points=[0,0,points,0],items=['缚将索'],itemStars={'缚将索':stars})
+            args=dict(seed=0,right=dict(team=2,troop=1000,formation=15501),
+                      plans=[dict(name='甲',left=dict(heroes=[h])),dict(name='乙',left=dict(heroes=[10202]))])
+            call=dict(type='function_call',call_id=str(i),name=mcp.NAME,arguments=json.dumps(args))
+            return io.BytesIO(json.dumps(dict(output=[call])).encode())
+        with patch('urllib.request.build_opener') as opener,patch.object(mcp,'_execute',wraps=mcp._execute) as run:
+            provider=opener.return_value.open
+            provider.side_effect=[response(1,50,5),response(2,40,5),response(3,40,3),io.BytesIO(b'{"output_text":"ok"}')]
+            result=team_ai.consult(('https://example.invalid','test',None,''),ctx,None,lambda *args:None)
+            first,second,third,last=[json.loads(c.args[0].data) for c in provider.call_args_list]
+            self.assertEqual(run.call_count,3)
+            for pair in run.call_args.args[0]['plans']:
+                self.assertEqual(pair['left']['heroes'][0]['id'],10202)
+                self.assertEqual(pair['left']['troop'],1000)
+                self.assertEqual(pair['right']['heroes'][0]['id'],10001)
+        for req in (first,second,third):
+            self.assertEqual(req['tool_choice'],'required')
+            self.assertEqual(req['tools'][0]['name'],mcp.NAME)
+        self.assertEqual(json.loads(second['input'][0]['content'])['本次问题'],question)
+        self.assertRegex(json.loads(second['input'][-1]['output'])['error'],'第 1 组.*左方.*孙权.*统率50.*可用 40.*超出 10')
+        self.assertRegex(json.loads(third['input'][-1]['output'])['error'],'孙权.*缚将索.*11501.*=5.*0~3')
+        self.assertEqual(json.loads(second['input'][-1]['output'])['details'],
+                         dict(group=1,side='左方',hero=10202,field='points',value=[0,0,50,0],maxTotal=40))
+        self.assertEqual(json.loads(third['input'][-1]['output'])['details'],
+                         dict(group=1,side='左方',hero=10202,item=11501,field='itemStars',value=5,min=0,max=3))
+        self.assertEqual(third['input'][:-2],second['input'])
+        self.assertNotIn('tools',last)
+        for i in range(1,4):
+            call,out=last['input'][2*i-1:2*i+1]
+            self.assertEqual((call['call_id'],out['call_id'],out['type']),(str(i),str(i),'function_call_output'))
+        self.assertEqual(json.loads(last['input'][-1]['output']),result['battle'])
+        self.assertNotIn('PRIVATE',str(last))
+        for row in result['battle']['groups']:
+            self.assertEqual(row['wins']+row['draws']+row['losses'],3)
+        self.assertEqual(pool,before)
+        for side in [dict(troop=2000),dict(heroes=[10001]),dict(heroes=[dict(id=10202,stars=5)])]:
+            with self.assertRaises(mcp.InvalidArguments):mcp.fixed_lineup(dict(left=side),pool,0)
+
+    def test_stop_without_report(self):
+        question='请进行实战演练'
+        for args,errors,expected in [
+            ([{}],None,1),
+            ([{'right':{'team':2}}],ValueError('演练繁忙'),1),
+            ([dict(seed=1,right={}),dict(right={},seed=1)],mcp.InvalidArguments('配置错误'),1),
+            ([dict(seed=i) for i in range(2)],mcp.InvalidArguments('相同错误'),2),
+            ([dict(seed=i) for i in range(4)],[mcp.InvalidArguments(str(i)) for i in range(4)],4),
+            ([{},None],mcp.InvalidArguments('配置错误'),1)]:
+            with self.subTest(args=args),patch('urllib.request.build_opener') as opener,patch.object(mcp,'simulate',side_effect=errors,wraps=mcp.simulate) as run:
+                ctx=team_ai.squad_gear.Plan({'本次问题':question,'历史问答':[]},self.pool)
+                ctx.skills=ConsultSkills('auto',None,self.pool,0)
+                provider=opener.return_value.open
+                provider.side_effect=[io.BytesIO(json.dumps(dict(output=[dict(type='function_call',call_id=str(i),name=mcp.NAME,arguments=json.dumps(a))])
+                    if a is not None else dict(output_text='虚构战果')).encode()) for i,a in enumerate(args)]
+                with self.assertRaises(team_ai.Problem):
+                    team_ai.consult(('https://example.invalid','test',None,''),ctx,None,self.fail)
+                self.assertIsNone(ctx.skills.report)
+                self.assertEqual(run.call_count,expected)
+                self.assertEqual(provider.call_count,len(args))
+
     def test_batch_errors(self):
         skills=ConsultSkills('auto',None,self.pool,None)
         skills.plan('两种方案各演练100次',[])

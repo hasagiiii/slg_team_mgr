@@ -5,6 +5,7 @@ import battle_mcp
 from functools import cached_property
 
 
+BATTLE_ATTEMPTS = 4
 SCOPES = {'mine': '我的数据，当前玩家实际拥有的资源和已保存队伍',
           'game': '全游戏图鉴，含未拥有的资源和公开阵容资料，不能据此推断玩家拥有'}
 CATEGORIES = {'heroes': '武将|角色|英雄', 'teams': '配队|队伍|阵容|编队|将缘|守军|第[一二三四五六七八九十0-9]+队',
@@ -133,19 +134,26 @@ class ConsultSkills:
         self.comparison = None
         self.report = None
         self.battle_error = ''
+        self.failures = []
+        self.attempts = set()
+        self.retryable = False
+        self.fixed_team = False
         self.used = []
         self.results = {}
         self.remaining = 36000
         self.require_lookup = False
 
     def plan(self, question, history):
-        if self.mode=='battle' or (self.mode=='auto' and re.search(r'演练|模拟对战|模拟战斗|模拟一场|打一场|打一次|模拟战报|跑一场|simulate_battle|(?:模拟|跑|打|对战)\s*\d+\s*[场次局]|(?:换|替代|分别|逐件|方案|批量).*(?:胜率|批量|模拟|对战)',question,re.I|re.S)
+        if self.mode=='battle' or (self.mode=='auto' and re.search(r'演练|模拟对战|模拟战斗|模拟一场|打一场|打一次|模拟战报|跑一场|simulate_battle|(?:模拟|跑|打|对战)\s*\d+\s*[场次局]|(?:换|替代|分别|逐件|方案|配法|批量).*(?:胜率|批量|模拟|对战)',question,re.I|re.S)
                                    and not re.search('(?:不用|不要|无需|(?<!分)别)(?:进行|做|再)?(?:模拟|演练)',question)):
             self.battle = self.require_lookup = True
-            self.comparison = _comparison(question,history,self.pool,self.index)
+            self.fixed_team = (self.index is not None and '加点' in question
+                               and bool(re.search('宝物|宝武|装备',question))
+                               and bool(re.search('只(?:能|需|允许)?(?:调整|改|动|换|变|优化)|仅(?:调整|改|动|换)|兵种.{0,10}(?:不变|不动|不换|保持)|(?:保持|固定|不改|不换).{0,10}兵种',question)))
+            self.comparison = None if self.fixed_team else _comparison(question,history,self.pool,self.index)
             if not self.comparison:
                 count=re.search(r'(\d+)\s*(?:场|次|局)',question)
-                self.multi_plan=bool(re.search(r'(?:几|多|各|每|[两二三四五六七八九]|\d+)\s*(?:种|套|个|组)?方案|分别.*(?:阵容|配队|方案)|方案.*分别',question))
+                self.multi_plan=bool(re.search(r'(?:几|多|各|每|[两二三四五六七八九]|\d+)\s*(?:种|套|个|组)?方案|分别.*(?:阵容|配队|方案)|方案.*分别|(?:各|不同|每种|各种)(?:种|套)?配法',question))
                 if count:
                     self.batch_count=int(count[1])
                 elif self.multi_plan or re.search('批量|胜率',question):
@@ -230,7 +238,7 @@ class ConsultSkills:
         original = plan['original'] or params.get('original')
         candidates = plan['candidates'] if plan['explicit'] else params.get('candidates') or plan['candidates']
         if not isinstance(candidates,list) or any(n not in plan['candidates'] for n in candidates):
-            raise ValueError('请仅选用本次问题或最近推荐中提到的候选宝物。')
+            raise battle_mcp.InvalidArguments('请仅选用本次问题或最近推荐中提到的候选宝物。')
         self.report = battle_mcp.compare_treasures(self.pool,self.index,original,candidates,plan['count'],settings=plan['settings'])
         self.used.append({'scope':'battle','category':'simulation'})
         return battle_summary(self.report)
@@ -239,20 +247,39 @@ class ConsultSkills:
         if self.battle:
             if self.report:
                 return compact({'notice':'本轮演练已完成，请使用已有战报。'})
+            self.retryable = False
             try:
                 if name!=(battle_mcp.COMPARE if self.comparison else battle_mcp.NAME) or not isinstance(arguments,str) or len(arguments)>16000:
                     raise ValueError('演练工具或参数有误。')
-                params=json.loads(arguments)
-                if self.comparison:
-                    return compact(self.run_comparison(params))
-                if not isinstance(params,dict):raise ValueError('请提供双方演练配置。')
-                if self.multi_plan and (not isinstance(params.get('plans'),list) or len(params['plans'])<2):
-                    raise ValueError('请在同一次演练中提供多套方案（plans），并明确对手。')
+                try:
+                    params=json.loads(arguments)
+                except json.JSONDecodeError:
+                    raise battle_mcp.InvalidArguments('演练参数须为完整 JSON 对象。') from None
+                if not isinstance(params,dict):raise battle_mcp.InvalidArguments('请提供双方演练配置。')
                 if self.batch_count is not None and (self.batch_count!=1 or 'plans' in params):
                     params['count']=self.batch_count
+                # Ignore JSON formatting and object key order. Never execute an identical rejected call twice.
+                signature=json.dumps(params,sort_keys=True,allow_nan=False)
+                if signature in self.attempts or len(self.attempts)>=BATTLE_ATTEMPTS:
+                    raise ValueError(self.battle_error+' 演练参数未修正或已达上限，已停止。')
+                self.attempts.add(signature)
+                if self.comparison:
+                    return compact(self.run_comparison(params))
+                if self.multi_plan and (not isinstance(params.get('plans'),list) or len(params['plans'])<2):
+                    raise battle_mcp.InvalidArguments('请在同一次演练中提供多套方案（plans），并明确对手。')
+                if self.fixed_team:
+                    params=battle_mcp.fixed_lineup(params,self.pool,self.index)
                 self.report=battle_mcp.simulate(params,self.pool,self.index)
-            except (ValueError,TypeError,RecursionError) as exc:
+            except battle_mcp.InvalidArguments as exc:
                 self.battle_error=str(exc)[:300]
+                failure={'error':self.battle_error}
+                if exc.details:failure['details']=exc.details
+                if failure not in self.failures:
+                    self.failures.append(failure)
+                    self.retryable=True
+                return compact({**failure,'retryable':self.retryable})
+            except (ValueError,TypeError,RecursionError) as exc:
+                self.battle_error=str(exc)[:300] if type(exc) is ValueError else '演练参数格式有误。'
                 return compact({'error':self.battle_error})
             self.used.append({'scope':'battle','category':'simulation'})
             return compact(battle_summary(self.report))

@@ -20,7 +20,7 @@ const html=`<!doctype html><meta charset="utf-8"><title>pending</title>
 <script>
 window.onerror=message=>parent.postMessage(String(message),'*');
 if(!location.search)window.consultSkillsVersion=5;
-if(location.search==='?jobs')window.consultSkillsVersion=6;
+if(location.search==='?jobs')window.consultSkillsVersion=7;
 const $=id=>document.getElementById(id),q=s=>document.querySelector(s),click=id=>$(id).click();
 const poolState={teams:[{members:[1,2,3],level:47},{members:[1],level:30}],tacit:{},training:{},tacticSlots:{},heroKit:{}};
 const gearPair=()=>[],peakLevel=()=>47,byHero=new Map([[1,{name:'黄盖',face:'face',skill:'skill',mainSkill:{name:'苦肉计'}}],[2,{name:'马超',face:'face'}],[3,{name:'孙权'}]]);
@@ -40,7 +40,11 @@ const fetch=async(url,options)=>{
  if(body.action==='active')return respond({state:'missing'});
  if(body.action==='start'){
   sessionStorage.count=Number(sessionStorage.count||0)+1;sessionStorage.rid=body.requestId;
+  sessionStorage.lastRetry=body.retryFrom||'';
+  if(sessionStorage.count==='3')sessionStorage.failed=body.requestId;
  }
+ if(sessionStorage.count==='3')return respond({state:'error',message:'统率50，可用40',hasBattleFeedback:true});
+ if(+sessionStorage.count>=4)return respond({state:'done',result:{answer:'修正完成',battle:report}});
  if(body.requestId!==sessionStorage.rid||body.action==='resume'&&body.question)throw Error('wrong resume');
  if(body.action==='cancel'){sessionStorage.cancelled='1';return respond({state:'cancelled',message:'咨询已中止。'})}
  if(sessionStorage.count==='2'&&!sessionStorage.disconnected){sessionStorage.disconnected='1';throw TypeError('offline')}
@@ -71,6 +75,14 @@ ${panel}
  window.confirm=()=>true;
  const switcher=$('consultSwitch');
  if(location.search==='?jobs'){
+  if(sessionStorage.phase==='retry'){
+   check(input.value==='各方案实战演练'&&sessionStorage.count==='3','failed draft restored without replay');
+   click('consultSend');await until(()=>rows().length===2);
+   check(sessionStorage.lastRetry===sessionStorage.failed&&!JSON.stringify(rows()).includes('统率50'),'recovered validation reference only');
+   draft('各方案实战演练');click('consultSend');await until(()=>rows().length===3);
+   check(!sessionStorage.lastRetry,'successful battle clears retry');
+   parent.postMessage('PASS','*');return;
+  }
   if(!sessionStorage.phase){
    window.openReportConsult({id:'d'.repeat(32),title:'恢复用战报'});draft('验证中止');click('consultSend');
    await until(()=>log.textContent.includes('回答片段'));reload('pending');return;
@@ -83,7 +95,10 @@ ${panel}
   check(sessionStorage.cancelled&&input.value==='验证中止'&&!rows().length&&log.textContent.includes('已中止'),'cancel and restore');
   draft('重新提问');click('consultSend');await until(()=>rows().length===1);
   check(sessionStorage.count==='2'&&rows()[0].answer==='重连完成'&&rows()[0].reportId==='d'.repeat(32),'resume without duplicate');
-  parent.postMessage('PASS','*');return;
+  q('[data-consult-team="0"]').click();draft('各方案实战演练');click('consultSend');
+  await until(()=>log.textContent.includes('统率50')&&!$('consultSend').disabled);
+  check(!JSON.stringify(localStorage).includes('统率50'),'no raw error in storage');
+  reload('retry');return;
  }
  const switchTo=label=>{
   const option=[...switcher.options].find(o=>o.textContent.includes(label));

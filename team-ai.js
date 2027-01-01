@@ -883,11 +883,11 @@
     draftWarning='';
    }catch{draftWarning='草稿未保存，请检查浏览器存储空间'}
   }
-  // 只缓存未发送的文字和会话关联。已回答的轮次仍由历史记录恢复。
+  // 校验反馈只存服务端任务引用，不写进问答、分享或草稿正文。
   function cacheDraft(chat,created=false){
-   const {index,key,thread,reportId,members,draft}=chat,id=identity(chat);
-   if(draft||created||(!chat.turns.length&&thread)){
-    drafts.set(id,{index,key,thread,reportId,members,draft,at:Date.now()});
+   const {index,key,thread,reportId,members,draft,retryFrom}=chat,id=identity(chat);
+   if(draft||retryFrom||created||(!chat.turns.length&&thread)){
+    drafts.set(id,{index,key,thread,reportId,members,draft,retryFrom,at:Date.now()});
    }else if(!drafts.delete(id))return;
    saveDrafts();
   }
@@ -1293,7 +1293,7 @@
     intro.textContent=reportId?`已关联采集战报 · ${members}。每轮发送时附上本场实战流水、统计和图鉴资料。原始截图和演练结果不会自动发送。`:
      general?'可以直接问武将、宝物和搭配。需要分析个人队伍时，请在问题中指定队号。':
      (prev&&prev.key!==key?'阵容已更新，其他阵容的问答可在咨询历史中查看。':'')+'点击「综合分析」或「阵石最优摆法」，也可以直接提问。首轮会一并分析优化空间、克制谁和被谁克制。提问会将本队配置、问题与本会话最近三轮对话发送给已配置的 AI 服务。';
-    body.append(intro);sessions.set(sessionId,{index:i,key,thread,reportId,members,body,turns:[],draft:drafts.get(sessionId)?.draft??selected?.draft??'',attachments:imageDraft(),busy:false,skill:'auto'});
+    body.append(intro);sessions.set(sessionId,{index:i,key,thread,reportId,members,body,turns:[],retryFrom:drafts.get(sessionId)?.retryFrom,draft:drafts.get(sessionId)?.draft??selected?.draft??'',attachments:imageDraft(),busy:false,skill:'auto'});
     restore(sessions.get(sessionId),records.concat(unsaved));
     if(selection?.thread&&!selection.key)cacheDraft(sessions.get(sessionId),true);
    }
@@ -1446,7 +1446,11 @@
      throw Error('原请求已过期或服务已重启，未自动重发。');
     }
     if(data.partial)onText(data.partial);
-    if(data.state==='done')return data.result;
+    if(data.state==='done'){
+     if(data.result?.battle)delete job.chat.retryFrom;
+     return data.result;
+    }
+    if(data.state==='error'&&data.hasBattleFeedback)job.chat.retryFrom=requestId;
     if(data.state!=='running')throw Error(data.message||'咨询中断，未自动重发。');
     offset=data.offset;job.notice='';showRunning();
     await new Promise(r=>setTimeout(r,180));
@@ -1514,6 +1518,7 @@
      context.reportId=chat.reportId;
     }
     const body={account:playerName,...context,question,history,skill,...(images.length?{images}:{})};
+    if(chat.retryFrom)body.retryFrom=chat.retryFrom;
     md=await loadMarkdown();
     const result=job?await followJob(job,recovery?null:body,text=>{
      if(text!==partial){partial=text;show(text)}

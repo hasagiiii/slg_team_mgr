@@ -314,7 +314,7 @@ def recognize_copy(folder,temp,progress,cancel):
     return rows,shifts,width,height,top,panels
 
 
-def publish(uid, title, source, *, folder=None, rows=None, progress=None, cancel=None, retry=None):
+def publish(uid, title, source, *, folder=None, rows=None, progress=None, cancel=None, retry=None, overview=None):
     key=uuid.uuid4().hex
     dest=archive(uid,key)
     dest.parent.mkdir(exist_ok=True,parents=True)
@@ -325,6 +325,12 @@ def publish(uid, title, source, *, folder=None, rows=None, progress=None, cancel
         panels=None
         if retry is not None:
             rows,shifts,width,height,top,panels=recognize_copy(retry,temp,progress,cancel)
+        elif overview is not None:
+            from PIL import Image
+            with Image.open(folder/'0000.png', formats=['PNG']) as im:
+                if im.size != (1920,1080):raise Problem('战果截图尺寸异常。')
+                im.save(temp/'panel-result.webp',quality=95,method=2)
+            rows=[]
         elif folder is not None:
             from PIL import Image
             shifts=load(folder/'offsets.json',16384)
@@ -346,8 +352,15 @@ def publish(uid, title, source, *, folder=None, rows=None, progress=None, cancel
         if top:
             rows=[{**r,'y':r['y']+top} for r in rows]
         validate(rows)
-        if not rows and not shifts:raise Problem('未找到可用的战报记录。')
+        if not rows and not shifts and overview is None:raise Problem('未找到可用的战报记录。')
         parsed=parse_report(rows) if rows else dict(lines=[],attack=[],defense=[],winner='unknown',rounds=0,stats=[],warnings=['文字识别未完成，无法反推阵型和兵种。截图已保留，请检查存储空间和 RapidOCR 后重新识别。'])
+        if overview is not None:
+            parsed.update(overview=overview,warnings=[],panels={'images':['result'],'cards':[],'warnings':[],
+                          'overview':[m['name'] for side in overview['sides'] for m in side['members']]})
+        if source=='wegame-detail':
+            if (any(len(parsed[k])!=3 for k in ('attack','defense')) or not parsed['rounds']
+                    or not any(r['phase']=='战斗结束' for r in parsed['lines'])):
+                raise Problem('未识别到双方六将、回合或战斗结束标记，未保存。请核对详情模式和滚动幅度。')
         if panels:parsed['panels']=panels
         if folder is not None and (folder/'panels').is_dir():
             try:
@@ -359,6 +372,7 @@ def publish(uid, title, source, *, folder=None, rows=None, progress=None, cancel
                 if cancel and cancel.is_set():raise Problem('已取消。')
                 parsed['warnings'].append('战果面板处理失败，已保留战斗详情。')
         summary={k:parsed[k] for k in ('attack','defense','winner','rounds')}
+        if overview is not None:summary.update(overview=overview,orderedByResult=True)
         summary['rosterIconsChecked']=True
         if 'panels' in parsed:
             resolve_overview(temp,parsed['panels'])
@@ -366,7 +380,7 @@ def publish(uid, title, source, *, folder=None, rows=None, progress=None, cancel
         summary.update(id=key,title=str(title or '采集战报').strip()[:64],source=source,
                        created=datetime.now(timezone.utc).isoformat(),pages=len(shifts),count=len(rows))
         dump(temp/'report.json',{**parsed,**summary,'height':height,'width':width,'offsets':shifts})
-        if 'panels' in parsed:
+        if 'panels' in parsed and overview is None:
             from real_infer import infer
             order_rosters(summary,infer({**parsed,'lines':[]}))
             summary['orderedByResult']=True
@@ -383,7 +397,7 @@ def publish(uid, title, source, *, folder=None, rows=None, progress=None, cancel
         if temp.is_dir():shutil.rmtree(temp,ignore_errors=True)
 
 
-def start(uid, source, *, retry=None):
+def start(uid, source, *, retry=None, wegame=None):
     with LOCK:
         if any(j['running'] for j in JOBS.values()):raise Problem('本机正在处理另一份战报，请稍后重试。')
         if retry is not None:
@@ -402,6 +416,7 @@ def start(uid, source, *, retry=None):
         logfile=folder_runs/(now.strftime('%Y%m%d%H%M%S%f')+'-'+uuid.uuid4().hex+'.json')
         job=JOBS[uid]=dict(running=True,stage='starting',count=0,message='准备中',cancel=event,
                            started=now.isoformat(),source='legacy' if source else 'capture',tokens=0)
+        if wegame:job.update(source=wegame,message='请在 30 秒内将对应游戏战报切到前台，保持无遮挡。')
         if retry is not None:job.update(source='retry',retryId=retry.name,message='准备重新识别存档截图…')
         def progress(stage,count,message):
             with LOCK:job.update(stage=stage,count=count,message=message)
@@ -409,6 +424,7 @@ def start(uid, source, *, retry=None):
             try:
                 STORE.mkdir(exist_ok=True,parents=True)
                 with tempfile.TemporaryDirectory(dir=STORE) as tmp:
+                    overview=None
                     if retry is not None:
                         title='重新识别 · '+original['title'].removeprefix('重新识别 · ')
                         summary=publish(uid,title,'retry:'+retry.name,retry=retry,progress=progress,cancel=event)
@@ -416,13 +432,19 @@ def start(uid, source, *, retry=None):
                         folder=LEGACY/source
                     else:
                         folder=Path(tmp)/'capture'
-                        collector().collect(folder,progress,event)
+                        if wegame:
+                            overview=importlib.import_module('battle-reader.wegame').collect(folder,progress,event,wegame)
+                        else:
+                            collector().collect(folder,progress,event)
                     if retry is None:
                         if event.is_set():raise Problem('已取消。')
-                        summary=publish(uid,'采集战报','legacy:'+source if source else 'capture',folder=folder,progress=progress,cancel=event)
+                        label={'wegame-result':'WeGame 战果','wegame-detail':'WeGame 详情'}.get(wegame,'采集战报')
+                        origin='legacy:'+source if source else wegame or 'capture'
+                        summary=publish(uid,label,origin,folder=folder,progress=progress,cancel=event,overview=overview)
                     extra=f"、{summary['panelCount']} 张战果图" if 'panelCount' in summary else ''
                     message=('已另存副本，原战报未改动。' if retry is not None else '')+f"已保存 {summary['pages']} 张详情图{extra}"
                     message+=f"、{summary['count']} 行文字" if summary['count'] else '，文字识别未完成，无法反推阵型和兵种'
+                    if overview is not None:message='已保存战果总图，双方六将及兵力已核对'
                     with LOCK:job.update(id=summary['id'],stage='done',count=summary['pages'],message=message+' · 本地采集 0 Token。')
             except Exception as exc:
                 if isinstance(exc,Problem) or type(exc).__name__=='CaptureError':message=str(exc)
@@ -485,6 +507,9 @@ def dispatch(uid,data,admin):
         from real_infer import infer
         folder=archive(uid,data['id'])
         report=load(folder/'report.json',32*1024*1024)
+        if 'overview' in report:
+            report['tokens']=usage(folder)
+            return report
         # Older archives missed directed healing and splash hits. Rebuild in memory only.
         if report.get('lines') and (report.get('checkedResultTroops') or needs_roster_repair(report) or any('netLoss' not in s for s in report.get('stats', []))):
             restore_detail(report)
@@ -507,10 +532,16 @@ def dispatch(uid,data,admin):
     if not admin:raise Problem('本机采集、导入本机采集和重新识别仅限本机管理员操作。')
     if action=='retry':return start(uid,None,retry=archive(uid,data.get('id')))
     if action=='sources':return {'items':legacy_sources()}
-    if action=='probe':
+    if action=='wegame':
+        mode=data.get('mode')
+        if mode not in ('wegame-result','wegame-detail'):raise Problem('采集方式无效。')
+        return start(uid,None,wegame=mode)
+    if action in ('probe','wegameProbe'):
         with LOCK:
             if any(j['running'] for j in JOBS.values()):return dict(ready=False,message='本机正在采集。')
-        try:return collector().probe()
+        try:
+            if action=='wegameProbe':return importlib.import_module('battle-reader.wegame').probe()
+            return collector().probe()
         except ImportError:raise Problem('请在服务 Python 中安装 Pillow 和 NumPy。')
     if action=='start':return start(uid,None)
     if action=='legacy' and isinstance(data.get('source'),str) and data['source']:return start(uid,data['source'])

@@ -209,3 +209,7 @@
 #rrLog button.combatHeading{overflow-wrap:anywhere;font-size:15px}
 #rrLog .combatRail{scrollbar-width:none}
 #rrLog [data-line].loss mark{color:#ffb79f}#rrLog [data-line].heal mark{color:#9de5bc}
+#rrMode{font:inherit;border:1px solid var(--line);border-radius:6px;padding:7px;background:var(--paper);color:inherit}
+#realReports .rrMembers{display:grid;gap:5px;padding:8px 0;font-variant-numeric:tabular-nums}
+#realReports .rrMembers>div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
+#realReports .rrOverview{display:block;width:100%;height:auto;border-radius:8px}

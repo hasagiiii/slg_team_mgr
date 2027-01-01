@@ -4,9 +4,13 @@
  $('mine').insertAdjacentHTML('afterend',`<section class="wrap" id="realReports" hidden>
   <div class="title"><h2>战报采集 <small id="rrCount"></small></h2><div class="rrActions">
    <button id="rrDrill">前往对战演练</button>
-   <button id="rrImport">导入战报</button><button id="rrLocal" hidden>导入本机采集</button><button id="rrProbe" hidden>检查连接</button>
+   <button id="rrImport">导入战报</button><button id="rrLocal" hidden>导入本机采集</button><select id="rrMode" aria-label="采集来源" hidden>
+    <option value="mumu">MuMu · 自动采集</option>
+    <option value="wegame-result">WeGame · 战果</option>
+    <option value="wegame-detail">WeGame · 详情</option>
+   </select><button id="rrProbe" hidden>检查连接</button>
    <button id="rrStart" class="primary" aria-describedby="rrCaptureRequirement" hidden>一键采集战报</button><input type="file" id="rrFile" accept=".txt,.json" hidden></div></div>
-  <p id="rrCaptureRequirement" role="note">一键采集战报暂时仅支持<strong>从游戏官网下载的 PC 端</strong>。该客户端内置 MuMu 模拟器。</p>
+  <p id="rrCaptureRequirement" role="note">支持 MuMu 自动采集和 WeGame 窗口采集。</p>
   <div id="rrStatus" role="status"><span id="rrHint"></span><progress hidden id="rrProgress" aria-label="正在处理战报"></progress><button id="rrCancel" hidden>取消</button><button id="rrRefresh">刷新</button></div>
   <details class="rrRuns"><summary>采集记录 <small id="rrRunCount"></small></summary><div id="rrRuns"></div></details>
   <div id="rrList"><div class="filters"><input id="rrQuery" type="search" aria-label="搜索历史战报" placeholder="输入武将、文件名或日期，例如 2026-12-26"><select id="rrWinner" aria-label="按胜负筛选"><option value="">全部战果</option><option value="attack">进攻胜</option><option value="defense">防守胜</option><option value="unknown">未判定</option></select></div><div id="rrRows"></div></div>
@@ -53,31 +57,49 @@
   }).reverse().join('')}</tbody></table></div><small>点击记录可查看已保存的内容，不消耗 Token。</small>`;
  }
  function reportTitle(r){return r.title==='实战战报'?'采集战报':r.title}
- function title(r){return `<div class="rrHead"><strong class="rrBadge ${r.winner}">${winner[r.winner]}</strong><span>${r.rounds||'—'} 回合</span><small>${time(r.created)} · ${esc(reportTitle(r))} · ${r.pages} 张图 · ${r.count} 行</small><small class="rrTokens">${tokens(r)}</small></div>`}
+ function overviewTeams(o){
+  return o.sides.map((side,i)=>`<section class="duelSide ${i?'away':''}"><div class="duelHeader"><h3>${i?'右':'左'}侧</h3><small>兵力 ${num(side.remaining)} / ${num(side.total)}</small></div>
+   <div class="rrMembers">${side.members.map(m=>`<div><b>${esc(m.name)}</b><span>${num(m.remaining)} / ${num(m.total)}</span></div>`).join('')}</div></section>`).join('');
+ }
+ function title(r){
+  if(r.overview)return `<div class="rrHead"><strong class="rrBadge">${esc(r.overview.outcome)}</strong><small>${time(r.created)} · WeGame 战果 · 1 张图</small></div>`;
+  return `<div class="rrHead"><strong class="rrBadge ${r.winner}">${winner[r.winner]}</strong><span>${r.rounds||'—'} 回合</span><small>${time(r.created)} · ${esc(reportTitle(r))} · ${r.pages} 张图 · ${r.count} 行</small><small class="rrTokens">${tokens(r)}</small></div>`}
  function runs(rows){
   $('rrRunCount').textContent=`最近 ${rows.length} 次`;
-  $('rrRuns').innerHTML=rows.length?rows.map(j=>`<div class="rrRun"><time>${time(j.started)}</time><b>${j.source==='retry'?'重新识别':j.source==='legacy'?'本机导入':'自动采集'}</b><span>${j.count} 张 · ${j.seconds} 秒 · ${j.tokens} Token</span><span>${esc(j.message)}</span>${items.some(r=>r.id===j.id)?`<button data-run="${j.id}">打开</button>`:''}</div>`).join(''):'<p>这里会记录采集、本机导入和重新识别任务，包括取消及失败原因。旧战报仍可在历史列表查看。</p>';
+  $('rrRuns').innerHTML=rows.length?rows.map(j=>`<div class="rrRun"><time>${time(j.started)}</time><b>${j.source==='wegame-result'?'WeGame 战果':j.source==='wegame-detail'?'WeGame 详情':j.source==='retry'?'重新识别':j.source==='legacy'?'本机导入':'自动采集'}</b><span>${j.count} 张 · ${j.seconds} 秒 · ${j.tokens} Token</span><span>${esc(j.message)}</span>${items.some(r=>r.id===j.id)?`<button data-run="${j.id}">打开</button>`:''}</div>`).join(''):'<p>这里会记录采集、本机导入和重新识别任务，包括取消及失败原因。旧战报仍可在历史列表查看。</p>';
  }
  $('rrRuns').onclick=handle(e=>{const id=e.target.closest('[data-run]')?.dataset.run;if(id){$('rrRuns').parentElement.open=false;return open(id)}});
  $('rrDrill').onclick=openDrill;
  function list(){
   const q=$('rrQuery').value.trim().toLowerCase().split(/\s+/),win=$('rrWinner').value;
-  const filtered=items.filter(r=>(!win||r.winner===win)&&q.every(t=>[reportTitle(r),names(r.attack),names(r.defense),time(r.created)].join(' ').toLowerCase().includes(t)));
+  const filtered=items.filter(r=>(!win||r.winner===win)&&q.every(t=>[reportTitle(r),r.overview?.outcome,...(r.overview?.sides||[]).map(s=>names(s.members)),names(r.attack),names(r.defense),time(r.created)].join(' ').toLowerCase().includes(t)));
   $('rrCount').textContent=`${filtered.length} / ${items.length} 场`;
-  $('rrRows').innerHTML=filtered.map(r=>`<section class="rrCard">${title(r)}<div class="rrMatch">${team(r.attack,'attack')}${team(r.defense,'defense')}<button data-open="${r.id}">查看详情 →</button></div></section>`).join('')||`<div class="rrEmpty"><h3>${items.length?'未找到匹配的战报':'还没有采集战报'}</h3><p>${items.length?'试试只输入一个武将名。':local?'在 MuMu 中打开战报详情后点击「一键采集战报」，或从本机采集导入已有截图。':'导入 TXT 或从战报采集页导出的 JSON 即可开始复盘。'}</p></div>`;
+  $('rrRows').innerHTML=filtered.map(r=>`<section class="rrCard">${title(r)}<div class="rrMatch">${r.overview?overviewTeams(r.overview):team(r.attack,'attack')+team(r.defense,'defense')}<button data-open="${r.id}">查看详情 →</button></div></section>`).join('')||`<div class="rrEmpty"><h3>${items.length?'未找到匹配的战报':'还没有采集战报'}</h3><p>${items.length?'试试只输入一个武将名。':local?'选择 MuMu 或 WeGame 采集战报，也可以导入已有截图。':'导入 TXT 或从战报采集页导出的 JSON 即可开始复盘。'}</p></div>`;
  }
  function showList(){actualFlow=[];current=null;detail.hidden=true;detail.replaceChildren();$('rrList').hidden=false;sessionStorage.removeItem(key);list()}
  function setBusy(busy){
-  for(const id of ['rrStart','rrLocal','rrProbe']){$(id).hidden=!local;$(id).disabled=busy}
+  for(const id of ['rrStart','rrLocal','rrProbe','rrMode']){$(id).hidden=!local;$(id).disabled=busy}
   if($('rrRetry'))$('rrRetry').disabled=busy;
  }
+ function modeHelp(){
+  const mode=$('rrMode').value;
+  const wegame=mode.startsWith('wegame-');
+  $('rrStart').textContent=wegame?(mode==='wegame-result'?'采集战果':'采集详情'):'一键采集战报';
+  $('rrCaptureRequirement').textContent=!local?'本机管理员可使用 MuMu 或 WeGame 采集。':!wegame?
+   '在 MuMu 打开「战报 → 详情」。工具会自动翻页、采集战果与装备并切回详情。请等采集结束再切换页面。':
+   (mode==='wegame-result'?'在游戏打开「战报 → 战果」。仅保存战果图、双方武将和兵力，不含回合流水。':
+   '打开「战报 → 详情」详细模式，回到「队伍信息」。切回游戏后先停 2 秒，再手动向下滚动，每次约三分之一屏、停 1 秒，到「战斗结束」停下。')+
+   ' 点击采集后在 30 秒内将游戏切到前台。保持 16:9 窗口完整可见、无遮挡，建议 1600×900 或更高。';
+ }
+ $('rrMode').onchange=()=>{modeHelp();message('')};
  function update(job){
   clearTimeout(timer);
   const busy=!!job.running;
-  setBusy(busy);
+  if(job.running&&job.source?.startsWith('wegame-'))$('rrMode').value=job.source;
+  setBusy(busy);modeHelp();
   $('rrCancel').hidden=!busy;$('rrProgress').hidden=!busy;
   if(job.message)message(job.message,job.stage==='error');
-  else message(local?'在 MuMu 打开「战报 → 详情」。录完流水会自动进入战果，逐将采集宝物星级、战具和坐骑，再切回详情。请等采集结束再切换游戏页面。':'可导入 TXT 或战报 JSON。本机管理员可使用 MuMu 采集。');
+  else message(local?'选择采集来源，或导入已有战报。':'可导入 TXT 或战报 JSON。');
   if(busy){
    following=true;const seq=epoch;
    timer=setTimeout(handle(async()=>{const j=await api('status');if(seq!==epoch||root.hidden)return;if(j.running)update(j);else await refresh(j.id)}),1100);
@@ -93,12 +115,15 @@
  $('rrRefresh').onclick=handle(()=>refresh());
  $('rrQuery').oninput=$('rrWinner').onchange=list;
  $('rrRows').onclick=handle(e=>{const id=e.target.closest('[data-open]')?.dataset.open;if(id)return open(id)});
- $('rrProbe').onclick=handle(async()=>{message('正在检查 MuMu…');const data=await api('probe');message(data.message,!data.ready)});
+ $('rrProbe').onclick=handle(async()=>{message('正在检查游戏窗口…');const data=await api($('rrMode').value==='mumu'?'probe':'wegameProbe');message(data.message,!data.ready)});
  async function begin(action,body){
   setBusy(true);
   try{const job=await api(action,body);if(!root.hidden)update(job)}catch(e){setBusy(false);throw e}
  }
- $('rrStart').onclick=handle(()=>begin('start'));
+ $('rrStart').onclick=handle(()=>{
+  const mode=$('rrMode').value;
+  return mode==='mumu'?begin('start'):begin('wegame',{mode});
+ });
  $('rrCancel').onclick=handle(async()=>{await api('cancel');message('正在取消…')});
  $('rrImport').onclick=()=>$('rrFile').click();
  $('rrFile').onchange=handle(async e=>{
@@ -1663,9 +1688,20 @@
   try{updateUsage(report,id,await api('usage',{id}))}
   catch{if(current===report)$('rrHistoryStatus').textContent='用量更新失败，请刷新战报。'}
  });
+ function bindRemove(r,id){
+  $('rrRemove').onclick=handle(async()=>{if(!confirm('确定移除这场战报及其存档截图、历史复盘和用量明细？原始导入文件不受影响。'))return;await api('remove',{id,confirm:true});try{localStorage.removeItem(draftKey(r));localStorage.removeItem(hpKeyFor(r))}catch{}showList();await refresh()});
+ }
  async function open(id){
   const token=++request,seq=epoch,r=await api('detail',{id});if(token!==request||seq!==epoch||root.hidden)return;
   current=r;sessionStorage.setItem(key,id);$('rrList').hidden=true;detail.hidden=false;
+  if(r.overview){
+   actualFlow=[];
+   detail.innerHTML=`<div class="rrCard"><div class="rrActions"><button id="rrBack">← 历史战报</button>${title(r)}<button id="rrRemove">移除</button></div>
+    <div class="rrMatch">${overviewTeams(r.overview)}</div>
+    <p>仅采集了战果。左右按截图排列，攻守未判定。要查看回合流水和演练校验，请选择「WeGame · 详情」另行采集。</p>
+    <a href="/api/real-reports/${id}/panel-result.webp" target="_blank" rel="noopener"><img class="rrOverview" src="/api/real-reports/${id}/panel-result.webp" alt="查看战果大图"></a></div>`;
+   $('rrBack').onclick=showList;bindRemove(r,id);return;
+  }
   const rounds=[...new Set(r.lines.map(l=>l.round))],cache=loadHP(r),shots=panelShots(r);
   const retry=local&&r.pages>0?'<button id="rrRetry" title="用已保存的截图重新识别正文，另存为新战报">重新识别</button>':'';
   detail.innerHTML=`<div class="rrCard"><div class="rrActions"><button id="rrBack">← 历史战报</button>${title(r)}${retry}<button id="rrExport" ${r.count?'':'disabled'}>导出文字 JSON</button><button id="rrRemove">移除</button></div>
@@ -1695,7 +1731,7 @@
     if(confirm(`用已保存的 ${r.pages} 张截图重新识别正文并另存为新战报？副本沿用战果面板，原战报、校准和复盘记录保持不变。`))return begin('retry',{id});
    });
   }
-  $('rrRemove').onclick=handle(async()=>{if(!confirm('确定移除这场战报及其存档截图、历史复盘和用量明细？原始导入文件不受影响。'))return;await api('remove',{id,confirm:true});try{localStorage.removeItem(draftKey(r));localStorage.removeItem(hpKeyFor(r))}catch{}showList();await refresh()});
+  bindRemove(r,id);
   $('rrText').oninput=$('rrRound').onchange=$('rrKind').onchange=lines;
   actualFlow=flowRows(r,r.lines);
   window.reportDeckUI.bindReport($('rrLog'));

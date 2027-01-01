@@ -69,14 +69,16 @@ function engine(data) {
 }
 
 class Invalid extends Error {}
-function check(condition,message) { if (!condition) throw new Invalid(message); }
+function check(condition,message,details) {
+  if (!condition) throw Object.assign(new Invalid(message),{details});
+}
 function object(x,keys,label) {
   check(x && typeof x==='object' && !Array.isArray(x),label+'应为对象');
   for (const k of Object.keys(x)) check(keys.includes(k),label+'含未知字段 '+k.slice(0,48));
   return x;
 }
-function int(x,min,max,label) {
-  check(Number.isInteger(x)&&x>=min&&x<=max,`${label}须为 ${min}~${max} 的整数`);
+function int(x,min,max,label,details) {
+  check(Number.isInteger(x)&&x>=min&&x<=max,`${label}须为 ${min}~${max} 的整数`,details);
   return x;
 }
 function array(x,min,max,label) {
@@ -136,12 +138,15 @@ function hero(input,level,peak,ctx,usedItems,label) {
   const limit=ctx.api.budget(h,{stars,tier},peak);
   const attrs=['武力','智力','统率','先攻'];
   const who=`${label}【${h.name}】`;
-  check(Array.isArray(points)&&points.length===4,`${who} 加点 ${JSON.stringify(points).slice(0,80)}，请按武力、智力、统率、先攻填写四项整数，总上限 ${limit} 点。`);
+  // Only numeric inputs and catalog IDs may accompany a validation error across questions.
+  const budget={side:label,hero:id,field:'points',maxTotal:limit,
+    value:Array.isArray(points)&&points.length===4?points.map(n=>Number.isFinite(n)?n:null):null};
+  check(Array.isArray(points)&&points.length===4,`${who} 加点 ${JSON.stringify(points).slice(0,80)}，请按武力、智力、统率、先攻填写四项整数，总上限 ${limit} 点。`,budget);
   const allocation=points.map((v,i)=>attrs[i]+JSON.stringify(v).slice(0,22)).join('、');
   const invalid=points.findIndex(v=>!Number.isInteger(v)||v<0);
-  check(invalid<0,`${who} 加点 ${allocation}。${attrs[invalid]}须为 0~${limit} 的整数，总上限 ${limit} 点。`);
+  check(invalid<0,`${who} 加点 ${allocation}。${attrs[invalid]}须为 0~${limit} 的整数，总上限 ${limit} 点。`,budget);
   const total=points.reduce((a,b)=>a+b,0);
-  check(total<=limit,`${who} 加点 ${allocation}，合计 ${total} 点，可用 ${limit} 点，超出 ${total-limit} 点。`);
+  check(total<=limit,`${who} 加点 ${allocation}，合计 ${total} 点，可用 ${limit} 点，超出 ${total-limit} 点。`,budget);
   const slots=array(items,0,2,'宝物').map(v=>v===null?null:idFor(ctx.byItem,v,'宝物'));
   // Model calls may key the per-item settings by either catalog name or ID.
   const equipped=slots.filter(Boolean);
@@ -162,7 +167,9 @@ function hero(input,level,peak,ctx,usedItems,label) {
     if(Object.hasOwn(itemLevels,i))int(itemLevels[i],1,ctx.treasureLevels[i].length,'宝物等级');
     const base=Number(rules.items[i].quality),q=itemQuality[i]===undefined?base:itemQuality[i];
     check(q===base||q===4&&rules.orangeLevels[i]||q===3&&rules.purpleLevels[i],'宝物品质无效');
-    if(Object.hasOwn(itemStars,i))int(itemStars[i],0,q+1,'宝物星级');
+    if(Object.hasOwn(itemStars,i))int(itemStars[i],0,q+1,
+      `${who}【${ctx.byItem.get(i).name}】itemStars[${i}]=${JSON.stringify(itemStars[i]).slice(0,22)}，宝物星级`,
+      {side:label,hero:id,item:i,field:'itemStars',value:Number.isFinite(itemStars[i])?itemStars[i]:null,min:0,max:q+1});
   }
   const codes=array(tactics,0,3,'战法').map(v=>v===null?null:idFor(ctx.byTactic,v,'战法'));
   const chosen=codes.filter(Boolean);
@@ -296,7 +303,12 @@ function batchRun(ctx,input){
     const {name=`方案 ${i+1}`,left=input.left,right=input.right}=plan;
     check(typeof name==='string'&&name.trim()&&name.length<=48,`方案 ${i+1} 名称须为 1~48 个字符`);
     try{return {name,...run(ctx,{left,right,seed},seeds)}}
-    catch(e){if(e instanceof Invalid)throw new Invalid(`第 ${i+1} 组（${name}）· ${e.message}`);throw e}
+    catch(e){
+      if(!(e instanceof Invalid))throw e;
+      e.message=`第 ${i+1} 组（${name}）· ${e.message}`;
+      if(e.details)e.details.group=i+1;
+      throw e;
+    }
   });
   return {ok:true,mode:'batch',seed,count,groups};
 }
@@ -349,8 +361,9 @@ function request(buffer) {
   try {input=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buffer))}
   catch{return {ok:false,error:'请求须为 UTF-8 JSON'}}
   try{return simulate(input)}catch(e){
-    if(!(e instanceof Invalid))console.error(e.message);
-    return {ok:false,error:e instanceof Invalid?e.message:e.code==='ERR_SCRIPT_EXECUTION_TIMEOUT'?'演练超时，请指定兵种或阵型':'对战演练失败，请检查引擎版本'};
+    if(e instanceof Invalid)return {ok:false,validation:true,error:e.message,details:e.details};
+    console.error(e.message);
+    return {ok:false,error:e.code==='ERR_SCRIPT_EXECUTION_TIMEOUT'?'演练超时，请指定兵种或阵型':'对战演练失败，请检查引擎版本'};
   }
 }
 module.exports={simulate,request};

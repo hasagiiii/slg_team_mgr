@@ -16,6 +16,13 @@ DESCRIPTION = ('实战演练。单场传 left、right。批量加 count（每组
                '明确给定的配置优先，未指定的字段请省略。英雄按顺序传姓名或编号，可传详细配置。')
 
 
+class InvalidArguments(ValueError):
+    """A rejected tool input. Operational errors must never trigger another run."""
+    def __init__(self, message, details=None):
+        super().__init__(message)
+        self.details=details
+
+
 def integer(low, high):
     return {'type': 'integer', 'minimum': low, 'maximum': high}
 
@@ -93,6 +100,46 @@ def mirror_side(pool, index):
     return side
 
 
+def fixed_lineup(arguments, pool, index):
+    """Apply only requested point and treasure changes to a copy of the selected team."""
+    base = mirror_side(pool,index)
+    def variant(side):
+        if not isinstance(side,dict) or set(side)-{'heroes','team','troop','level','peak','formation'}:
+            raise InvalidArguments('我方仅可调整加点和宝物，请省略其他配置。')
+        if 'team' in side and ('heroes' in side or type(side['team']) is not int or side['team']!=index+1):
+            raise InvalidArguments('请保留当前队伍，team 和 heroes 不能同时指定。')
+        if any(k in side and (type(side[k]) is not int or side[k]!=base[k]) for k in ('troop','level','peak','formation')):
+            raise InvalidArguments('请省略我方兵种、阵型、等级和最高等级，沿用当前队伍。')
+        if 'heroes' not in side:return base
+        changes=side['heroes']
+        if not isinstance(changes,list) or len(changes)!=len(base['heroes']):
+            raise InvalidArguments('请按我方原阵位依次传入武将，空位填 null。')
+        heroes=[]
+        for h,delta in zip(base['heroes'],changes):
+            if h is None and delta is None:
+                heroes.append(None)
+                continue
+            if type(delta) in (int,str):
+                delta={'id':delta} if str(delta).isdigit() else {'name':delta}
+            if not h or not isinstance(delta,dict) or str(delta.get('id',h['id']))!=str(h['id']):
+                raise InvalidArguments('不能更换我方武将或阵位。')
+            if set(delta)-{'id','name','points','items','itemStars','itemLevels','itemQuality'}:
+                raise InvalidArguments('我方武将只传 id、加点和宝物配置，其他字段沿用原队。')
+            hero={**h,**delta,'id':h['id']}
+            if 'items' in delta and isinstance(delta['items'],list):
+                keep={str(treasure_names().get(str(t),t)) for t in delta['items']}
+                for field in ('itemStars','itemLevels','itemQuality'):
+                    if field not in delta:
+                        hero[field]={k:v for k,v in h[field].items() if k in keep}
+            heroes.append(hero)
+        return {**base,'heroes':heroes}
+    result={**arguments,'left':variant(arguments.get('left',{}))}
+    if isinstance(arguments.get('plans'),list):
+        result['plans']=[{**plan,'left':variant(plan['left'])} if isinstance(plan,dict) and 'left' in plan else plan
+                         for plan in arguments['plans']]
+    return result
+
+
 def compare_treasures(pool, index, original, candidates, count=100, *, settings=None):
     """Only the current account's selected team can be the control in this tool."""
     names = treasure_names()
@@ -101,7 +148,7 @@ def compare_treasures(pool, index, original, candidates, count=100, *, settings=
     if type(count) is not int or not 1 <= count <= 100:
         raise ValueError('每件宝物的演练场数应为 1～100。')
     if not isinstance(candidates, list) or not 1 <= len(candidates) <= 12:
-        raise ValueError('请指定 1～12 件要分别试用的候选宝物。')
+        raise InvalidArguments('请指定 1～12 件要分别试用的候选宝物。')
     base = mirror_side(pool, index)
     worn = {item for h in base['heroes'] if h for item in h['items'] if item}
     if names[original] not in worn:
@@ -109,7 +156,7 @@ def compare_treasures(pool, index, original, candidates, count=100, *, settings=
     variants = []
     for name in candidates:
         if not isinstance(name, str) or name not in names:
-            raise ValueError('候选宝物名称未匹配图鉴，请核对宝物全名。')
+            raise InvalidArguments('候选宝物名称未匹配图鉴，请核对宝物全名。')
         item = names[name]
         if item in worn:
             raise ValueError(f'{name}已在本队佩戴，不能只换一件后重复装备。')
@@ -130,17 +177,17 @@ def compare_treasures(pool, index, original, candidates, count=100, *, settings=
 
 def resolve(arguments, pool=None, index=None):
     if not isinstance(arguments,dict) or set(arguments)-{'left','right','seed','plans','count'}:
-        raise ValueError('请提供 left 和 right 两方配置。')
+        raise InvalidArguments('请提供 left 和 right 两方配置。')
     if 'plans' in arguments:
         plans=arguments['plans']
-        if not isinstance(plans,list) or not 1<=len(plans)<=12:raise ValueError('请提供 1～12 个演练方案。')
+        if not isinstance(plans,list) or not 1<=len(plans)<=12:raise InvalidArguments('请提供 1～12 个演练方案。')
         payload={'plans':[], 'count':arguments.get('count',100),'seed':arguments.get('seed',12345)}
         common={k:arguments[k] for k in ('left','right') if k in arguments}
         for i,plan in enumerate(plans,1):
-            if not isinstance(plan,dict) or set(plan)-{'name','left','right'}:raise ValueError(f'方案 {i} 配置无效。')
+            if not isinstance(plan,dict) or set(plan)-{'name','left','right'}:raise InvalidArguments(f'方案 {i} 配置无效。')
             try:
                 pair=resolve({**common,**{k:v for k,v in plan.items() if k!='name'}},pool,index)
-            except ValueError as exc:raise ValueError(f'方案 {i} · {exc}') from None
+            except InvalidArguments as exc:raise InvalidArguments(f'方案 {i} · {exc}') from None
             payload['plans'].append(dict(pair,name=plan.get('name',f'方案 {i}')))
         return payload
     payload = {}
@@ -150,15 +197,15 @@ def resolve(arguments, pool=None, index=None):
     for key in ('left','right'):
         side = arguments.get(key, {})
         if not isinstance(side, dict):
-            raise ValueError('阵容必须是包含 heroes 的对象。')
+            raise InvalidArguments('阵容必须是包含 heroes 的对象。')
         if 'heroes' in side:
             if 'team' in side:
-                raise ValueError('队号和自定义武将不能同时指定。')
+                raise InvalidArguments('队号和自定义武将不能同时指定。')
             payload[key] = side
         elif pool is not None and ((key=='left' and index is not None) or 'team' in side):
             number = side['team'] if 'team' in side else index+1
             if type(number) is not int:
-                raise ValueError('请提供数字队号。')
+                raise InvalidArguments('请提供数字队号。')
             payload[key] = {**personal_side(pool, number-1), **{k:v for k,v in side.items() if k!='team'}}
             if 'peak' not in side and type(side.get('level')) is int:
                 payload[key]['peak'] = max(side['level'], payload[key]['peak'])
@@ -194,7 +241,9 @@ def _execute(payload, batch=False):
     except ValueError:
         raise ValueError('演练引擎没有返回有效战报。') from None
     if proc.returncode or not data.get('ok'):
-        raise ValueError(str(data.get('error') or '演练失败。')[:300])
+        if data.get('validation') is True:
+            raise InvalidArguments(str(data['error'])[:300],data.get('details'))
+        raise ValueError('演练引擎未完成，请检查本机服务或稍后重试。')
     return data
 
 

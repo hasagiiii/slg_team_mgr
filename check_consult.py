@@ -131,6 +131,55 @@ class ConsultTest(unittest.TestCase):
                 self.assertEqual(action('active')['state'],'missing')
             finally:release.set();finish.set()
 
+    def test_failed_battle_resume_retry_and_scope(self):
+        from battle_mcp import InvalidArguments,NAME
+        question='对第1队实战演练'
+        session=dict(key='lineup',thread='one',members='team',at=1)
+        source=uuid.uuid4().hex
+        def send(uid=17,rid=None,**changes):
+            rid=rid or uuid.uuid4().hex
+            self.data=dict(dict(account='owner',team=1,members=[None,11],question=question,
+                                session=session,requestId=rid,retryFrom=source),**changes)
+            player=(uid,'owner',None)
+            code,events=self.request(player)
+            self.assertEqual(code,200)
+            result=events[0]
+            if result['state']=='running':
+                with patch.object(self,'data',dict(account='owner',requestId=rid,action='resume',offset=0)):
+                    result=self.request(player)[1][0]
+            return result
+        def call(i):
+            item=dict(type='function_call',call_id=str(i),name=NAME,arguments=json.dumps(dict(right=dict(team=1))))
+            return io.BytesIO(app.encode(dict(output=[item])))
+        error='第 1 组左方【孙权】统率50，可用 40 点，超出 10 点。'
+        with patch('urllib.request.build_opener') as opener,patch('battle_mcp.simulate',side_effect=InvalidArguments(error,dict(field='points',maxTotal=40,value=[0,0,50,0]))) as simulate:
+            provider=opener.return_value.open
+            provider.side_effect=[call(1),call(2)]
+            first=send(rid=source,retryFrom=None)
+            self.assertEqual(first['state'],'error')
+            self.assertTrue(first['hasBattleFeedback'])
+            self.assertEqual(first,send(rid=source))
+            self.assertEqual(simulate.call_count,1)
+            self.assertEqual(provider.call_count,2)
+            for changes in [dict(uid=18),dict(session={**session,'thread':'two'}),dict(session={**session,'key':'other'}),
+                            dict(question='其他问题'),dict(retryFrom=None)]:
+                provider.side_effect=[io.BytesIO(app.encode(dict(output_text='无战报')))]
+                send(**changes)
+                self.assertNotIn(error,json.loads(provider.call_args.args[0].data)['input'])
+            simulate.side_effect=None
+            simulate.return_value={'ok':True,'outcome':'平局'}
+            provider.side_effect=[call(3),io.BytesIO(app.encode(dict(output_text='完成')))]
+            self.assertEqual(send(question='继续')['state'],'done')
+            req=json.loads(provider.call_args_list[-2].args[0].data)
+            ctx=json.loads(req['input'])
+            self.assertEqual(ctx['上次未完成的演练'],dict(question=question,tool=NAME,errors=[dict(error=error,details=dict(field='points',maxTotal=40,value=[0,0,50,0]))]))
+            self.assertNotIn('private',req['input'])
+            self.assertNotIn(source,req['input'])
+            self.assertEqual(req['tool_choice'],'required')
+            provider.side_effect=[io.BytesIO(app.encode(dict(output_text='无战报')))]
+            send()
+            self.assertNotIn(error,json.loads(provider.call_args.args[0].data)['input'])
+
     def test_stop_provider_wait(self):
         waiting,closed=threading.Event(),threading.Event()
         class Handler(BaseHTTPRequestHandler):
@@ -164,6 +213,7 @@ class ConsultTest(unittest.TestCase):
             self.assertEqual(ctx['历史问答'], self.data['history'])
             self.assertEqual(ctx['本次问题'], self.data['question'])
             first, hero, last = ctx['阵位']
+            self.assertEqual(hero['点数上限'],30)
             self.assertIsNone(first)
             self.assertIsNone(last)
             self.assertEqual(hero['专属效果'], '当前等级')
