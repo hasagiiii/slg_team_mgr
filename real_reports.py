@@ -1,5 +1,6 @@
 """Account-scoped local archives. No game I/O on import or when browsing reports."""
 import json
+import hashlib
 import math
 import importlib
 import re
@@ -22,6 +23,8 @@ LEGACY = TOOL / 'results'
 STORE = BASE / '.pg-local' / 'battle-reports'
 LIMIT = 100
 MAX_ROWS = 12000
+LEDGER_VERSION = 2
+ROSTER_VERSION = 2
 LOCK = threading.RLock()
 JOBS = {}
 
@@ -114,7 +117,8 @@ def resolve_overview(folder,panels):
 
 
 def needs_roster_repair(report):
-    return not report.get('rosterIconsChecked') and any(len(report.get(side,[]))<3 for side in ('attack','defense'))
+    return (not report.get('overview') and report.get('rosterVersion')!=ROSTER_VERSION
+            and any(len(report.get(side,[]))<3 for side in ('attack','defense')))
 
 
 def restore_detail(report):
@@ -122,6 +126,26 @@ def restore_detail(report):
     parsed=parse_report([{**line,'text':line.get('raw') or line['text']} for line in report['lines']])
     parsed['warnings'].extend(w for w in report.get('warnings',[]) if w.startswith('战果面板'))
     report.update(parsed)
+    return parsed
+
+
+def refresh_archive(report):
+    if not report.get('lines'):return
+    if (report.get('checkedResultTroops') or report.get('ledgerVersion')!=LEDGER_VERSION
+            or any('netLoss' not in row for row in report.get('stats',[]))):
+        restore_detail(report)
+        return
+    if needs_roster_repair(report):
+        # A current ledger may describe a real one- or two-person team. Only
+        # upgrade it when OCR adds members without displacing a known one.
+        candidate=report.copy()
+        restore_detail(candidate)
+        sides=('attack','defense')
+        if (any(len(candidate[k])>len(report[k]) for k in sides)
+                and all(len(candidate[k])<=3 and all(h in candidate[k] for h in report[k]) for k in sides)):
+            report.update(candidate)
+            return
+    annotate_flow(report)
 
 
 def order_rosters(report,inferred):
@@ -137,7 +161,7 @@ def legacy_orders(folder,report_time,image_time):
     # Cache only the ordered rosters, never the full combat log or user calibration.
     from real_infer import infer
     report=load(folder/'report.json',32*1024*1024)
-    if report.get('lines') and (report.get('checkedResultTroops') or needs_roster_repair(report)):restore_detail(report)
+    refresh_archive(report)
     resolve_overview(folder,report.get('panels'))
     inferred=infer({**report,'lines':[]})
     order_rosters(report,inferred)
@@ -151,7 +175,9 @@ def history(uid):
             continue
         try:
             summary=load(path,65536)
-            if summary.get('checkedResultTroops') or needs_roster_repair(summary) or (summary.get('panelCount') and not summary.get('orderedByResult')):
+            if (summary.get('checkedResultTroops') or needs_roster_repair(summary)
+                    or (summary.get('panelCount') and not summary.get('orderedByResult'))
+                    or (summary.get('winner')=='unknown' and summary.get('ledgerVersion')!=LEDGER_VERSION)):
                 try:
                     image=path.parent/'panel-result.webp'
                     orders=legacy_orders(path.parent,(path.parent/'report.json').stat().st_mtime_ns,
@@ -314,6 +340,32 @@ def recognize_copy(folder,temp,progress,cancel):
     return rows,shifts,width,height,top,panels
 
 
+def verify_wegame(parsed, folder):
+    """Never attach a kit on the basis of the position alone."""
+    result=load(folder/'result.json',65536)
+    panels=parsed.get('panels') or {}
+    sides=[[m['name'] for m in side['members']] for side in result['sides']]
+    rosters=[[h['name'] for h in parsed[k]] for k in ('attack','defense')]
+    if sorted(map(sorted,sides))!=sorted(map(sorted,rosters)):
+        raise Problem('战果与详情的武将不符，未保存。请重新打开同一场战报。')
+    labels=sum(sides,[])
+    required={'result'}|{f'{i}-{kind}' for i in range(6) for kind in ('hero','gear')}
+    if len(labels)!=6 or not required.issubset(panels.get('images',[])):
+        raise Problem('战果或装备截图不完整，请回到详情重新采集。')
+    by_index={card['index']:card for card in panels['cards']}
+    if set(by_index)!=set(range(6)):
+        raise Problem('武将卡位不完整，未保存。请回到详情重新采集。')
+    for index,name in enumerate(labels):
+        card=by_index[index]
+        if card.get('name') and card['name']!=name:
+            raise Problem('武将面板与战果卡位不符，未关联坐骑。请回到详情重新采集。')
+    panels['overview']=labels
+    panels['result']=result
+    # Exclude page boundaries and OCR line breaks from duplicate detection.
+    evidence=[result,rosters,parsed['rounds'],''.join(line['text'] for line in parsed['lines'])]
+    return hashlib.sha256(json.dumps(evidence,sort_keys=True).encode()).hexdigest()
+
+
 def publish(uid, title, source, *, folder=None, rows=None, progress=None, cancel=None, retry=None, overview=None):
     key=uuid.uuid4().hex
     dest=archive(uid,key)
@@ -357,7 +409,7 @@ def publish(uid, title, source, *, folder=None, rows=None, progress=None, cancel
         if overview is not None:
             parsed.update(overview=overview,warnings=[],panels={'images':['result'],'cards':[],'warnings':[],
                           'overview':[m['name'] for side in overview['sides'] for m in side['members']]})
-        if source=='wegame-detail':
+        if source in ('wegame','wegame-detail'):
             if (any(len(parsed[k])!=3 for k in ('attack','defense')) or not parsed['rounds']
                     or not any(r['phase']=='战斗结束' for r in parsed['lines'])):
                 raise Problem('未识别到双方六将、回合或战斗结束标记，未保存。请核对详情模式和滚动幅度。')
@@ -372,8 +424,12 @@ def publish(uid, title, source, *, folder=None, rows=None, progress=None, cancel
                 if cancel and cancel.is_set():raise Problem('已取消。')
                 parsed['warnings'].append('战果面板处理失败，已保留战斗详情。')
         summary={k:parsed[k] for k in ('attack','defense','winner','rounds')}
+        if source=='wegame':
+            summary['wegameKey']=verify_wegame(parsed,folder)
         if overview is not None:summary.update(overview=overview,orderedByResult=True)
+        summary['ledgerVersion']=LEDGER_VERSION
         summary['rosterIconsChecked']=True
+        summary['rosterVersion']=ROSTER_VERSION
         if 'panels' in parsed:
             resolve_overview(temp,parsed['panels'])
             summary['panelCount']=len(parsed['panels']['images'])
@@ -388,6 +444,9 @@ def publish(uid, title, source, *, folder=None, rows=None, progress=None, cancel
         with LOCK:
             if cancel and cancel.is_set():raise Problem('已取消。')
             existing=history(uid)
+            if source=='wegame':
+                old=next((x for x in existing if x.get('wegameKey')==summary['wegameKey']),None)
+                if old:return {**old,'duplicate':True}
             if source.startswith('legacy:') and any(x['source']==source for x in existing):
                 raise Problem('该采集已在历史战报中。')
             if len(existing)>=LIMIT:raise Problem('已达 100 份存档上限，请先移除旧战报。')
@@ -416,7 +475,7 @@ def start(uid, source, *, retry=None, wegame=None):
         logfile=folder_runs/(now.strftime('%Y%m%d%H%M%S%f')+'-'+uuid.uuid4().hex+'.json')
         job=JOBS[uid]=dict(running=True,stage='starting',count=0,message='准备中',cancel=event,
                            started=now.isoformat(),source='legacy' if source else 'capture',tokens=0)
-        if wegame:job.update(source=wegame,message='请在 30 秒内将对应游戏战报切到前台，保持无遮挡。')
+        if wegame:job.update(source=wegame,message='请在 30 秒内切回游戏战报，保持前台且无遮挡。')
         if retry is not None:job.update(source='retry',retryId=retry.name,message='准备重新识别存档截图…')
         def progress(stage,count,message):
             with LOCK:job.update(stage=stage,count=count,message=message)
@@ -438,12 +497,13 @@ def start(uid, source, *, retry=None, wegame=None):
                             collector().collect(folder,progress,event)
                     if retry is None:
                         if event.is_set():raise Problem('已取消。')
-                        label={'wegame-result':'WeGame 战果','wegame-detail':'WeGame 详情'}.get(wegame,'采集战报')
+                        label={'wegame':'WeGame 战报','wegame-result':'WeGame 战果','wegame-detail':'WeGame 详情'}.get(wegame,'采集战报')
                         origin='legacy:'+source if source else wegame or 'capture'
                         summary=publish(uid,label,origin,folder=folder,progress=progress,cancel=event,overview=overview)
                     extra=f"、{summary['panelCount']} 张战果图" if 'panelCount' in summary else ''
                     message=('已另存副本，原战报未改动。' if retry is not None else '')+f"已保存 {summary['pages']} 张详情图{extra}"
                     message+=f"、{summary['count']} 行文字" if summary['count'] else '，文字识别未完成，无法反推阵型和兵种'
+                    if summary.get('duplicate'):message='该场战报已在历史记录中，已打开原记录'
                     if overview is not None:message='已保存战果总图，双方六将及兵力已核对'
                     with LOCK:job.update(id=summary['id'],stage='done',count=summary['pages'],message=message+' · 本地采集 0 Token。')
             except Exception as exc:
@@ -497,12 +557,14 @@ def dispatch(uid,data,admin):
         folder=archive(uid,data['id'])
         report=load(folder/'report.json',32*1024*1024)
         if not report.get('lines'):raise Problem('没有存档文字，请先重新识别战报截图。')
-        # Both columns are needed to disambiguate names and effects. Return only the requested team.
-        restore_detail(report)
+        # Rebuild the shared log and stats, but only propose changes to one editor.
+        parsed=restore_detail(report)
         if not report[side]:raise Problem('详情开头未解析出该方武将，请核对首张战报截图。')
         result_panels.recover_panels(folder,report)
         resolve_overview(folder,report.get('panels'))
-        return {'lineup':infer(report)[side]}
+        inferred=infer(report)
+        order_rosters(parsed,inferred)
+        return {'lineup':inferred[side],'parsed':parsed}
     if action=='detail':
         from real_infer import infer
         folder=archive(uid,data['id'])
@@ -510,13 +572,17 @@ def dispatch(uid,data,admin):
         if 'overview' in report:
             report['tokens']=usage(folder)
             return report
-        # Older archives missed directed healing and splash hits. Rebuild in memory only.
-        if report.get('lines') and (report.get('checkedResultTroops') or needs_roster_repair(report) or any('netLoss' not in s for s in report.get('stats', []))):
-            restore_detail(report)
-        else:
-            annotate_flow(report)
+        original={k:report[k] for k in ('attack','defense')}
+        refresh_archive(report)
         profile=folder/'calibration.json'
         resolve_overview(folder,report.get('panels'))
+        if any(original[k]!=report[k] for k in original):
+            # Legacy browser drafts used slot numbers. Bind them to the old
+            # identities before a recovered hero can occupy a former slot.
+            prior=infer({**report,**original,'lines':[]})
+            report['priorRoster']={k:{**{f:s[f] for f in ('sourceSlots','previousSlots') if f in s},
+                                      'heroes':[{'name':h['name']} for h in s['heroes']]}
+                                   for k,s in prior.items()}
         report.update(inferred=infer(report),tokens=usage(folder),calibration=load(profile,16384) if profile.is_file() else {})
         order_rosters(report,report['inferred'])
         return report
@@ -533,8 +599,8 @@ def dispatch(uid,data,admin):
     if action=='retry':return start(uid,None,retry=archive(uid,data.get('id')))
     if action=='sources':return {'items':legacy_sources()}
     if action=='wegame':
-        mode=data.get('mode')
-        if mode not in ('wegame-result','wegame-detail'):raise Problem('采集方式无效。')
+        mode=data.get('mode','wegame')
+        if mode not in ('wegame','wegame-result','wegame-detail'):raise Problem('采集方式无效。')
         return start(uid,None,wegame=mode)
     if action in ('probe','wegameProbe'):
         with LOCK:

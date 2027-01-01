@@ -13,6 +13,45 @@ TEAM = ['【攻击阵容】', '【孙权】44级兵力1000。', '【防守阵容
 
 
 class ReportTest(unittest.TestCase):
+    def test_icons_only_on_complete_opening_members(self):
+        for headings in itertools.permutations([dict(text='防守阵容',x=1000),dict(text='进攻阵容',x=150)]):
+            rows=[*headings,dict(text='、【孙权】44级兵力1000。',x=206,y=347.5,page=0),
+                  dict(text='参【张辽】46级兵力800。',x=1064),dict(text='、【孙权】44级兵力1000。',x=206)]
+            r=parse_report(rows)
+            self.assertEqual([r['attack'],r['defense']], [parse_report(TEAM)[side] for side in ('attack','defense')])
+            line=r['lines'][2]
+            self.assertEqual((line['raw'],line['text'],line['x'],line['y'],line['page']),
+                             (rows[2]['text'],TEAM[1],206,347.5,0))
+        member='参【黄盖】47级兵力3000。'
+        for boundary in ('第一回合','兵种克制','阵营加成','武将战法','战斗结束','【孙权】损失兵力1(999)。',
+                         '【孙权】对【张辽】发动攻击。','【孙权】为【张辽】施加【内讧】。'):
+            self.assertNotIn('side',parse_report(TEAM+[boundary,member])['lines'][-1])
+        for invalid in ('参【黄盖47级兵力3000。','参【黄盖】47级兵力','参与【黄盖】47级兵力3000。','、【孙权】恢复兵力5。'):
+            self.assertEqual(parse_report(TEAM+[invalid])['lines'][-1]['text'],invalid)
+        for rows in ([member],['进攻阵容','防守阵容',member]):
+            self.assertNotIn('side',parse_report(rows)['lines'][-1])
+
+    def test_lethal_suffix_needs_exact_ledger_and_unique_name(self):
+        def parsed(amount,extra=()):
+            return parse_report(TEAM+list(extra)+['第一回合',f'【辽】损失兵力{amount}M。(已溃灭)','战斗结束'])
+        self.assertEqual(parsed(800)['winner'],'attack')
+        self.assertEqual(parsed(799)['winner'],'unknown')
+        self.assertEqual(parsed(800,['【王辽】46级兵力700。'])['winner'],'unknown')
+
+    def test_conversion_and_secondary_loss(self):
+        rows=TEAM+['第一回合','【孙权】对这【张辽】发动武力攻击。','【孙权】为这【孙权】恢复兵力0(1000)。',
+                   '【张辽】的盾甲抵挡了12兵力损失。','【张辽】损失兵力83(717)。',
+                   '洛【张辽】由于受伤影响,损失兵力20(697)。','【孙权】受到反刃损失兵力4(996)。',
+                   '(张辽】损失兵力12(685)。','战斗结束']
+        report=parse_report(rows)
+        a,b=report['stats']
+        self.assertEqual((a['attacks'],a['damage'],a['remaining'],b['remaining']),(1,83,996,685))
+        self.assertEqual([l.get('cause') for l in report['lines'][-4:-2]],['受伤','反刃'])
+        self.assertEqual([l['raw'] for l in report['lines']],rows)
+        other=parse_report(TEAM+['【孙权】对【张辽】发动普通攻击。','【张辽】为【张辽】恢复兵力0(800)。',
+                                 '【张辽】损失兵力45(755)。'])
+        self.assertEqual(other['stats'][0]['damage'],0)
+
     def test_divine_arrow(self):
         rows=parse_report(TEAM+['第一回合','【孙权】的神射破谋触发成功。','【张辽】将【智力降低】效果转移给【孙权】。','【孙权】的智力降低20%(263.4)。'])['lines']
         trigger,transfer,bonus=[r['event'] for r in rows[-3:]]

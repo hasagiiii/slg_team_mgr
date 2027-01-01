@@ -804,7 +804,7 @@ def catalog(db,player):
     result=db.execute('SELECT body FROM catalog_meta WHERE id=1').fetchone()[0]
     result['armyRules']=ARMY
     result['personalTeamCount']=TEAM_COUNT
-    result['realReportVersion']=5
+    result['realReportVersion']=7
     result['consultSkillsVersion']=7
     result['heroGear']=hero_kit.CATALOG
     result['media'].update(hero_kit.IMAGES)

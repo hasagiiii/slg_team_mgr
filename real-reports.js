@@ -6,8 +6,7 @@
    <button id="rrDrill">前往对战演练</button>
    <button id="rrImport">导入战报</button><button id="rrLocal" hidden>导入本机采集</button><select id="rrMode" aria-label="采集来源" hidden>
     <option value="mumu">MuMu · 自动采集</option>
-    <option value="wegame-result">WeGame · 战果</option>
-    <option value="wegame-detail">WeGame · 详情</option>
+    <option value="wegame">WeGame</option>
    </select><button id="rrProbe" hidden>检查连接</button>
    <button id="rrStart" class="primary" aria-describedby="rrCaptureRequirement" hidden>一键采集战报</button><input type="file" id="rrFile" accept=".txt,.json" hidden></div></div>
   <p id="rrCaptureRequirement" role="note">支持 MuMu 自动采集和 WeGame 窗口采集。</p>
@@ -66,7 +65,7 @@
   return `<div class="rrHead"><strong class="rrBadge ${r.winner}">${winner[r.winner]}</strong><span>${r.rounds||'—'} 回合</span><small>${time(r.created)} · ${esc(reportTitle(r))} · ${r.pages} 张图 · ${r.count} 行</small><small class="rrTokens">${tokens(r)}</small></div>`}
  function runs(rows){
   $('rrRunCount').textContent=`最近 ${rows.length} 次`;
-  $('rrRuns').innerHTML=rows.length?rows.map(j=>`<div class="rrRun"><time>${time(j.started)}</time><b>${j.source==='wegame-result'?'WeGame 战果':j.source==='wegame-detail'?'WeGame 详情':j.source==='retry'?'重新识别':j.source==='legacy'?'本机导入':'自动采集'}</b><span>${j.count} 张 · ${j.seconds} 秒 · ${j.tokens} Token</span><span>${esc(j.message)}</span>${items.some(r=>r.id===j.id)?`<button data-run="${j.id}">打开</button>`:''}</div>`).join(''):'<p>这里会记录采集、本机导入和重新识别任务，包括取消及失败原因。旧战报仍可在历史列表查看。</p>';
+  $('rrRuns').innerHTML=rows.length?rows.map(j=>`<div class="rrRun"><time>${time(j.started)}</time><b>${j.source==='wegame'?'WeGame':j.source==='wegame-result'?'WeGame 战果':j.source==='wegame-detail'?'WeGame 详情':j.source==='retry'?'重新识别':j.source==='legacy'?'本机导入':'自动采集'}</b><span>${j.count} 张 · ${j.seconds} 秒 · ${j.tokens} Token</span><span>${esc(j.message)}</span>${items.some(r=>r.id===j.id)?`<button data-run="${j.id}">打开</button>`:''}</div>`).join(''):'<p>这里会记录采集、本机导入和重新识别任务，包括取消及失败原因。旧战报仍可在历史列表查看。</p>';
  }
  $('rrRuns').onclick=handle(e=>{const id=e.target.closest('[data-run]')?.dataset.run;if(id){$('rrRuns').parentElement.open=false;return open(id)}});
  $('rrDrill').onclick=openDrill;
@@ -81,21 +80,22 @@
   for(const id of ['rrStart','rrLocal','rrProbe','rrMode']){$(id).hidden=!local;$(id).disabled=busy}
   if($('rrRetry'))$('rrRetry').disabled=busy;
  }
+ function captureMode(value){
+  return ['wegame','wegame-detail','wegame-result'].includes(value)?'wegame':'mumu';
+ }
  function modeHelp(){
-  const mode=$('rrMode').value;
-  const wegame=mode.startsWith('wegame-');
-  $('rrStart').textContent=wegame?(mode==='wegame-result'?'采集战果':'采集详情'):'一键采集战报';
+  const wegame=captureMode($('rrMode').value)==='wegame';
   $('rrCaptureRequirement').textContent=!local?'本机管理员可使用 MuMu 或 WeGame 采集。':!wegame?
    '在 MuMu 打开「战报 → 详情」。工具会自动翻页、采集战果与装备并切回详情。请等采集结束再切换页面。':
-   (mode==='wegame-result'?'在游戏打开「战报 → 战果」。仅保存战果图、双方武将和兵力，不含回合流水。':
-   '打开「战报 → 详情」详细模式，回到「队伍信息」。切回游戏后先停 2 秒，再手动向下滚动，每次约三分之一屏、停 1 秒，到「战斗结束」停下。')+
-   ' 点击采集后在 30 秒内将游戏切到前台。保持 16:9 窗口完整可见、无遮挡，建议 1600×900 或更高。';
+   '在 WeGame 打开「战报 → 详情」。点一键采集后，30 秒内切回游戏，保持 16:9 窗口完整可见。工具会自动滚动、打开战果、逐将查看宝物、战具和坐骑，然后返回详情。请勿操作游戏或切换窗口，失焦或遮挡将停止。';
  }
- $('rrMode').onchange=()=>{modeHelp();message('')};
+ const modeKey=key+'.captureMode';
+ $('rrMode').value=captureMode(sessionStorage.getItem(modeKey));
+ $('rrMode').onchange=()=>{sessionStorage.setItem(modeKey,captureMode($('rrMode').value));modeHelp();message('')};
  function update(job){
   clearTimeout(timer);
   const busy=!!job.running;
-  if(job.running&&job.source?.startsWith('wegame-'))$('rrMode').value=job.source;
+  if(job.running&&job.source?.startsWith('wegame'))$('rrMode').value='wegame';
   setBusy(busy);modeHelp();
   $('rrCancel').hidden=!busy;$('rrProgress').hidden=!busy;
   if(job.message)message(job.message,job.stage==='error');
@@ -121,7 +121,7 @@
   try{const job=await api(action,body);if(!root.hidden)update(job)}catch(e){setBusy(false);throw e}
  }
  $('rrStart').onclick=handle(()=>{
-  const mode=$('rrMode').value;
+  const mode=captureMode($('rrMode').value);
   return mode==='mumu'?begin('start'):begin('wegame',{mode});
  });
  $('rrCancel').onclick=handle(async()=>{await api('cancel');message('正在取消…')});
@@ -669,9 +669,10 @@
       if(validHP(n))hp[hpSlot(i,id,h)]=n;
      });
     }
-    const capture={...cardValues(r,r.calibration),...cardValues(r,old?.values)};
+    const prior=r.priorRoster?{inferred:r.priorRoster}:r;
+    const capture={...cardValues(prior,r.calibration),...cardValues(prior,old?.values)};
     wings.forEach((key,i)=>{
-     migrate(i,'',r.inferred?.[key]?.heroes,capture);
+     migrate(i,'',prior.inferred?.[key]?.heroes,capture);
      const drafts=old?.sources?.[i]?.drafts;
      if(Array.isArray(drafts))for(const pair of drafts){
       if(!Array.isArray(pair))continue;
@@ -1119,6 +1120,30 @@
   showFlowDiff(box.querySelector('[data-report-panel="4"]'),r,result,prior);
   if(active&&active!=='0')box.querySelector(`[data-report-page="${active}"]`).click();
  }
+ // Refresh the captured evidence without recreating either side's form or discarding drafts.
+ function prepareParsed(r,parsed){
+  const {attack,defense,winner,rounds,lines:rows,stats:records,warnings,statsNote,unattributedLoss}=parsed;
+  if(![attack,defense,rows,records,warnings].every(Array.isArray)||!rows.length||
+     rows.length!==r.lines.length||rows.some((row,j)=>row.raw!==(r.lines[j].raw||r.lines[j].text)))
+   throw Error('战报原文已变化或解析结果不完整，请刷新后重试。');
+  const summary={attack,defense,winner,rounds};
+  const changes={...summary,lines:rows,stats:records,warnings,statsNote,unattributedLoss};
+  const item=items.find(item=>item.id===r.id);
+  const same=(fields,previous)=>Object.entries(fields).every(([key,value])=>JSON.stringify(value)===JSON.stringify(previous[key]));
+  if(same(changes,r)&&(!item||same(summary,item)))return ()=>{};
+  const next={...r,...changes},flow=flowRows(next,rows);
+  const match=team(attack,'attack')+team(defense,'defense'),table=stats(next),heading=title(next);
+  return ()=>{
+   Object.assign(r,changes);
+   if(item)Object.assign(item,summary);
+   list();
+   detail.querySelector('.rrHead').outerHTML=heading;
+   $('rrCaptured').innerHTML=match;
+   $('rrWarnings').textContent=warnings.join(' ');
+   $('rrStats').innerHTML=table;
+   actualFlow=flow;lines();
+  };
+ }
  // Keep manual levels separate from the evidence. Calibration keys must be ASCII.
  function researchEditor(base,i,saved){
   const research={...base},keys=new Map();
@@ -1163,7 +1188,7 @@
  function bindLab(r,hp=loadHP(r)){
   const f=$('rrSim');if(!f)return;
   window.reportDeckUI.bindReport($('rrCompared'));
-  let timeout;
+  let timeout,revision=0;
   const activeSides=wings.map(key=>r.inferred[key]);
   const initial={},overrides={};
   const pointSource=h=>({manual:'手动加点',panel:'面板推算',approx:'近似加点（待校验）',personal:'配队加点'})[h.pointsSource]||'战报加点';
@@ -1350,7 +1375,7 @@
      for(const k of Object.keys(overrides))if(k.startsWith('u'+i))delete overrides[k];
      activeSides[i]=side;selected=next;original=row;before=snapshot;
      picker.value=next;
-     if(!parsed)restoreHP();
+     if(parsed)r.inferred={...r.inferred,[key]:side};else restoreHP();
      editors[i]=researchEditor(side.research||{},i,{});
      layouts[i]=layoutPicker(f,{...side,research:editors[i].research},i,{});
      update.hidden=!next;update.textContent=row?'更新临时队伍':'保存到我的配队';
@@ -1370,30 +1395,37 @@
    const reparse=box.querySelector('[data-rr-reparse]');
    reparse.onclick=async()=>{
     if(reparse.disabled||update.disabled)return;
-    const label=i?'防守方':'进攻方';
-    reparse.disabled=picker.disabled=update.disabled=true;status.textContent=`正在重新解析${label}…`;
+    const label=i?'防守方':'进攻方',start=revision;
+    reparse.disabled=picker.disabled=update.disabled=true;
+    reparse.textContent='解析中…';status.textContent=`正在重新解析${label}的存档文字与战果面板…`;
     try{
-     const {lineup}=await api('reparseSide',{id:r.id,side:key});
+     const {lineup,parsed}=await api('reparseSide',{id:r.id,side:key});
      if(current!==r||$('rrSim')!==f||root.hidden)return;
+     if(start!==revision)throw Error('处理中配置已更改，已保留调整，请重试。');
+     if(!parsed)throw Error('请重启点将台服务并刷新页面。');
      const heroes=lineup.heroes;
      if(!heroes.length||heroes.length>3||heroes.some(h=>!heroesByName.has(h.name)||h.level!==heroes[0].level||!validHP(h.troops)))throw Error('武将、等级或兵力不完整，请核对详情首图。');
      ui.snapshot({...lineup,heroes:heroes.map(h=>({...h,id:heroesByName.get(h.name).id}))});
+     const apply=prepareParsed(r,parsed);
+     const changed=JSON.stringify(lineup)!==JSON.stringify(r.inferred[key]);
+     const result=`${label}反推配置${changed?'有变动':'未变'} · ${heroes.length} 人（${names(heroes)}）· 开场兵力 ${num(heroes.reduce((n,h)=>n+h.troops,0))}`;
      const summary=heroes.map(h=>`${h.name} ${h.level}级 · ${h.troops}兵\n${h.points?pointSummary(h):'面板信息不足，加点待核对'}`).join('\n\n');
-     if(!confirm(`${label}解析结果（${heroes.length} 人）\n${summary}\n\n切回采集反推阵容，恢复该方采集兵力并放弃该方未保存的调整？另一方和已保存的队伍不受影响。`)){
+     if(!confirm(`${result}\n${summary}\n\n切回采集反推阵容，恢复该方采集兵力并放弃该方未保存的调整？另一方和已保存的队伍不受影响。`)){
       status.textContent='已取消，保留原配置。';return;
      }
-     r.inferred={...r.inferred,[key]:lineup};
+     const proof=`<summary>采集反推依据 · ${lineup.facts?.length||0} 条</summary>${evidence(lineup)}`;
      activate('',lineup,null,true);
-     box.querySelector('[data-rr-evidence]').innerHTML=`<summary>采集反推依据 · ${lineup.facts?.length||0} 条</summary>${evidence(lineup)}`;
+     apply();
+     box.querySelector('[data-rr-evidence]').innerHTML=proof;
      const assigned=heroes.filter(h=>h.points).length,approx=heroes.filter(h=>h.pointsSource==='approx').length;
-     status.textContent=`已重新解析${label} · 已填入 ${assigned}/${heroes.length} 人加点${approx?`，其中 ${approx} 人为近似加点，待校验`:''}`;
+     status.textContent=`${result} · 已填入 ${assigned}/${heroes.length} 人加点${approx?`，其中 ${approx} 人为近似加点，待校验`:''}`;
      for(const h of heroes)delete hp[hpSlot(i,'',h)];
      try{localStorage.setItem(hpKeyFor(r),JSON.stringify(hp))}catch{status.textContent+='。本机兵力缓存未能清除。'}
     }catch(err){
      const reason=err.message.includes('不支持的战报操作')?'当前点将台服务版本过旧，请重启点将台服务并刷新页面。':err.message;
      status.textContent=`${label}重新解析失败。${reason}`;
     }
-    finally{reparse.disabled=picker.disabled=update.disabled=false}
+    finally{reparse.textContent='重新解析';reparse.disabled=picker.disabled=update.disabled=false}
    };
    update.onclick=async()=>{
     if(!selected||update.disabled)return;
@@ -1497,7 +1529,7 @@
   }
   f.onsubmit=e=>{e.preventDefault();compare(true);$('rrCompared').scrollIntoView({block:'start'})};
   f.oninput=e=>{
-   clearBatch();
+   revision++;clearBatch();
    const hpKey=e?.target.dataset.rrHp;
    if(hpKey){
     // Rebuilding the card on every keystroke would remove the focused input.
@@ -1698,19 +1730,20 @@
    actualFlow=[];
    detail.innerHTML=`<div class="rrCard"><div class="rrActions"><button id="rrBack">← 历史战报</button>${title(r)}<button id="rrRemove">移除</button></div>
     <div class="rrMatch">${overviewTeams(r.overview)}</div>
-    <p>仅采集了战果。左右按截图排列，攻守未判定。要查看回合流水和演练校验，请选择「WeGame · 详情」另行采集。</p>
+    <p>仅采集了战果。左右按截图排列，攻守未判定。如需流水和装备，请在游戏打开「战报 → 详情」，选择 WeGame 重新采集。</p>
     <a href="/api/real-reports/${id}/panel-result.webp" target="_blank" rel="noopener"><img class="rrOverview" src="/api/real-reports/${id}/panel-result.webp" alt="查看战果大图"></a></div>`;
    $('rrBack').onclick=showList;bindRemove(r,id);return;
   }
   const rounds=[...new Set(r.lines.map(l=>l.round))],cache=loadHP(r),shots=panelShots(r);
   const retry=local&&r.pages>0?'<button id="rrRetry" title="用已保存的截图重新识别正文，另存为新战报">重新识别</button>':'';
   detail.innerHTML=`<div class="rrCard"><div class="rrActions"><button id="rrBack">← 历史战报</button>${title(r)}${retry}<button id="rrExport" ${r.count?'':'disabled'}>导出文字 JSON</button><button id="rrRemove">移除</button></div>
-   <div class="rrMatch" ${r.inferred?'hidden':''}>${team(r.attack,'attack')}${team(r.defense,'defense')}</div>
-   <p class="rrWarning">${esc((r.warnings||[]).join(' '))}</p>
+   <div class="rrMatch" id="rrCaptured" ${r.inferred?'hidden':''}>${team(r.attack,'attack')}${team(r.defense,'defense')}</div>
+   <p class="rrWarning" id="rrWarnings">${esc((r.warnings||[]).join(' '))}</p>
    <details open class="rrLab"><summary>双方配置反推与演练校验</summary>${compareForm(r,cache)}</details>
+    ${r.panels?.result?`<h3>战果 · ${esc(r.panels.result.outcome)}</h3><div class="rrMatch">${overviewTeams(r.panels.result)}</div>`:''}
     ${captureGallery(r)}
     ${resultPanels(r)}
-   <details><summary>武将统计</summary>${stats(r)}</details>
+   <details><summary>武将统计</summary><div id="rrStats">${stats(r)}</div></details>
    <details><summary>AI 复盘与 Token 明细</summary><div class="rrActions"><button id="rrAI" class="primary" ${r.count?'':'disabled'}>在 AI 咨询中新建复盘会话</button><span id="rrAIStatus" role="status"></span></div>
     <p>每次打开都会新建会话，发送时附上本场采集流水、阵容、统计和图鉴资料。可在咨询历史中继续追问。发送可能产生模型费用。</p><div id="rrUsage">${usageTable(r)}</div>
     <div id="rrHistoryStatus" role="status"></div>

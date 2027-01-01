@@ -38,6 +38,39 @@ class Reports(unittest.TestCase):
         rr.dispatch(8,dict(action='remove',id=a['id'],confirm=True),False)
         self.assertEqual(rr.history(8),[])
 
+    def test_checked_archive_rebuild_and_side_reparse(self):
+        text='进攻阵容\n【刘备】49级兵力9821。\n、【黄盖】49级兵力9821。\n防守阵容\n参【甘宁】50级兵力8000。'
+        item=rr.dispatch(8,dict(action='import',text=text),False)
+        self.assertEqual(item['rosterVersion'],rr.ROSTER_VERSION)
+        folder=rr.archive(8,item['id'])
+        for filename in ('summary.json','report.json'):
+            path=folder/filename
+            old=rr.load(path)
+            del old['rosterVersion']
+            old['attack'].pop()
+            old['defense']=[]
+            old['winner']='attack'
+            if 'lines' in old:old['lines'][2]['text']='旧文字'
+            rr.dump(path,old)
+        rr.save_calibration(8,item['id'],{'u00hp':1234})
+        saved={f:f.read_bytes() for f in folder.iterdir()}
+        req=dict(action='reparseSide',side='attack',id=item['id'])
+        with self.assertRaises(Problem):rr.dispatch(9,req,True)
+        for _ in range(2):
+            summary=rr.history(8)[0]
+            detail=rr.dispatch(8,dict(action='detail',id=item['id']),False)
+            result=rr.dispatch(8,req,False)
+            self.assertEqual(detail['calibration'],{'u00hp':1234})
+            self.assertEqual(detail['priorRoster']['attack']['heroes'],[{'name':'刘备'}])
+            self.assertEqual(result['lineup'],detail['inferred']['attack'])
+            self.assertNotIn('inferred',result['parsed'])
+            for data in (summary,detail,result['parsed']):
+                self.assertEqual([h['name'] for h in data['attack']],['刘备','黄盖'])
+                self.assertEqual(data['defense'][0]['name'],'甘宁')
+            self.assertEqual(result['parsed']['lines'][2]['raw'],text.splitlines()[2])
+            self.assertEqual(len(result['parsed']['stats']),3)
+            self.assertEqual(saved,{f:f.read_bytes() for f in folder.iterdir()})
+
     def test_legacy_troop_stats_refresh_in_memory(self):
         text='\n'.join(['【攻击阵容】','【黄盖】47级兵力9700。','【防守阵容】','【甘宁】48级兵力6838。',
                         '第一回合','【黄盖】损失兵力582(9118)。','【马超】为【黄盖】恢复兵力504(9622)。',

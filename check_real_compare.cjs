@@ -57,7 +57,7 @@ async function run(){
   FormData:class{constructor(){return Object.entries(params)}},layoutPicker:()=>({read:()=>({}),save(){}}),
   handle:fn=>fn,openDrill(){},renderCompare(){},clearTimeout,setTimeout,structuredClone,heroGear:{items:{}},
   byHero:ctx.byHero,budget:ctx.budget,spent:ctx.spent,names:heroes=>heroes.map(h=>h.name).join('、'),
-  api:assert.fail,confirm:()=>true,
+  api:assert.fail,confirm:()=>true,prepareParsed:()=>()=>{},
   window:{realRuleDefs:[],reportDeckUI:{...ctx.window.reportDeckUI,bindReport(){}},
    simulateRealReport:(teams,seed)=>{lineups=teams;replay=ctx.window.simulateRealReport(teams,seed,{},[]);return replay}}};
  vm.runInNewContext(lab,env);env.bindLab(r);
@@ -265,22 +265,25 @@ async function run(){
   const lineup=structuredClone(inferred.attack);
   Object.assign(lineup.heroes[0],{points:[0,9,0,1],pointsSource:'approx'});
   Object.assign(lineup.heroes[1],{points:[0,0,10,0],pointsSource:'panel'});
-  return {lineup};
+  return {lineup,parsed:{}};
  };
  let preview;
  env.confirm=message=>{preview=message;return false};await reparse.onclick();assert.equal($('rrSide0').querySelector('[data-rr-source]').value,'1');
  assert.match(preview,/近似加点（待校验） · 武\+0 · 智\+9 · 统\+0 · 先\+1/);
  assert.match(preview,/面板推算/);assert.match(preview,/面板信息不足/);
  env.confirm=()=>true;await reparse.onclick();form.onsubmit({preventDefault(){}});
+ assert.match($('rrSide0').querySelector('[data-rr-status]').textContent,/反推配置有变动/);
  assert.equal(lineups[0].heroes[0].troops,8100,$('rrSide0').querySelector('[data-rr-status]').textContent);
  assert.deepEqual(Array.from(lineups[0].heroes[0].points),[0,9,0,1]);
  assert.deepEqual(Array.from(lineups[0].heroes[1].points),[0,0,10,0]);
  assert.equal(lineups[1].heroes[0].troops,6001);
  assert.deepEqual(Object.values(env.loadHP(r)),[8765,4123,6001]);
  // Reparse the original fixture again so subsequent isolation checks use the initial report.
- env.api=async()=>({lineup:structuredClone(originalAttack)});
+ env.api=async()=>({lineup:structuredClone(originalAttack),parsed:{}});
  await reparse.onclick();
  assert.equal(r.inferred.attack.heroes[0].points,undefined);
+ await reparse.onclick();
+ assert.match($('rrSide0').querySelector('[data-rr-status]').textContent,/反推配置未变/);
  env.api=async()=>{throw Error('缺少原文')};
  await $('rrSide1').querySelector('[data-rr-reparse]').onclick();
  assert.match($('rrSide1').querySelector('[data-rr-status]').textContent,/缺少原文/);
@@ -306,6 +309,8 @@ async function run(){
  assert.equal(lineups[1].heroes[0].points,undefined);
  choose(0,'1');choose(1,'0');assert.equal(lineups[0].heroes[0].troops,4123);assert.equal(lineups[1].heroes[0].troops,6001);
  await $('rrResetDraft').onclick();form.onsubmit({preventDefault(){}});assert.equal(lineups[0].heroes[0].troops,7143);
+ const recovered={...r,id:'recovered',priorRoster:{attack:{heroes:inferred.attack.heroes.slice(1)}},calibration:{u00hp:4356}};
+ assert.deepEqual(Object.entries(env.loadHP(recovered)),[[JSON.stringify([0,'',inferred.attack.heroes[1].id]),4356]]);
  const legacy={...r,id:'legacy',calibration:{u10hp:2222,tech0_1:10}};
  storage.set(env.draftKey(legacy),JSON.stringify({values:{u00hp:3210,seed:41},sources:[{drafts:[['1',{side:copy,values:{u00hp:5678}}]]}]}));
  assert.deepEqual(Object.values(env.loadHP(legacy)),[3210,5678,2222]);assert(!storage.has(env.draftKey(legacy)));

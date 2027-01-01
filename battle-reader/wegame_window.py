@@ -1,4 +1,4 @@
-"""Read-only Windows capture. No input, window activation or full-desktop bitmap."""
+"""Windows client capture and foreground-only, window-addressed report gestures."""
 import ctypes as c
 from ctypes import wintypes as w
 from contextlib import contextmanager
@@ -8,6 +8,7 @@ import sys
 from PIL import Image
 
 from .auto import CaptureError
+from .reader import check_cancel
 
 TITLE = '新三国：荣耀再起'
 CLASS = 'UnityWndClass'
@@ -144,6 +145,42 @@ class Window:
                 if not u.MonitorFromPoint(point, 0) or u.WindowFromPoint(point) != h:
                     raise NotVisible('请让完整游戏窗口显示在屏幕内，且无遮挡。')
         return x, y, width, height
+
+    def gesture(self, coords, cancel, duration=0):
+        """Use only the verified HWND, never global clicks or keyboard events."""
+        u, h = self.u, self.h
+        start = self.bounds()
+        x0, y0, width, height = start
+        if len(coords) not in (2,4) or bool(duration) != (len(coords)==4):
+            raise CaptureError('无效的战报操作。')
+        def send(message, flags, x, y):
+            check_cancel(cancel)
+            point = w.POINT(x0+x, y0+y)
+            if (not 0 <= x < width or not 0 <= y < height or self.bounds()!=start
+                    or u.WindowFromPoint(point)!=h or u.GetForegroundWindow()!=h):
+                raise CaptureError('操作目标已变化，已停止。')
+            if not u.SendMessageTimeoutW(h,message,flags,(y<<16)|x,0x22,400,None):
+                raise CaptureError('Windows 未允许游戏窗口响应操作，已停止。')
+        x,y = coords[:2]
+        send(0x200,0,x,y)  # WM_MOUSEMOVE
+        send(0x201,1,x,y)  # WM_LBUTTONDOWN
+        try:
+            if duration:
+                end_x,end_y = coords[2:]
+                steps=max(4, duration//25)
+                for i in range(1,steps+1):
+                    cancel.wait(duration/steps/1000)
+                    x=round(coords[0]+(end_x-coords[0])*i/steps)
+                    y=round(coords[1]+(end_y-coords[1])*i/steps)
+                    send(0x200,1,x,y)
+            else:
+                cancel.wait(.065)
+            send(0x202,0,x,y)  # WM_LBUTTONUP
+        except Exception:
+            # Cancel the window's active mouse operation without completing a click.
+            if self.pid(h)==self.process:
+                u.SendMessageTimeoutW(h,0x1f,0,0,0x22,200,None)  # WM_CANCELMODE
+            raise
 
     def frame(self):
         box = self.bounds()

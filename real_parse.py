@@ -20,7 +20,7 @@ _MEMBER = re.compile(rf'【?({_HERO})】?(\d{{1,3}})级[，,]?兵力:?(\d{{1,7}}
 _STRIKE = re.compile(rf'^【?({_HERO})】?对【?({_HERO})】?发动(普通|武力|智力|谋略|兵刃)?攻击')
 _CONTROL = re.compile(rf'^【?({_HERO})】?为【?({_HERO})】?施加【({_HERO})】(?:效果)?[。.]?$')
 _HEALER = r'(?:【[^】]{0,12}】为(?=【[^】]{0,12}】恢复兵力))?'
-_CAUSE = r'(?:的兵力策反|的兵力招降|受到(?:【[^】]{1,12}】|溅射)伤害,?)'
+_CAUSE = r'(?:的兵力策反|的兵力招降|由于受伤影响,?|受到反刃|受到(?:【[^】]{1,12}】|溅射)伤害,?)'
 _CHANGE = re.compile(
     rf'^{_HEALER}【?({_HERO}?)】?({_CAUSE})?(损失|恢复)兵力:?'
     r'(\d{1,7})(暴击)?(?:\((\d{1,7})\)|M(?=.*已溃灭)|(?=[。.,]|$))'
@@ -43,6 +43,9 @@ def _clean(raw):
     value = value.replace('岖刂鱼】', '【刈鱼】').replace('已溃火', '已溃灭')
     # OCR can turn the troop icon into punctuation before a hero's name.
     value=re.sub(r'^[这※《〈«≪<]{1,2}(?=【)', '', value)
+    # Troop icons also precede the second hero in attacks, heals and status rows.
+    value=re.sub(r'(?<=[对为朝向自,])[这※《〈«≪<]{1,2}(?=【)', '', value)
+    value=re.sub(r'^[洛(](?=【[^】]+】(?:由于|受到|为|对|的|损失|恢复|统率|武力|智力|先攻))', '', value)
     return re.sub(r'槿(?=【)', '', value)
 
 
@@ -91,7 +94,9 @@ def _identify(lines, warnings):
     for line in lines:
         text = line['text']
         label = text.strip('【】:。')
-        if _round_number(label) or label in ('被动阶段', '阵营加成', '战斗开始', '战斗结束'):
+        if (_round_number(label) or label in _SECTIONS or label == '兵种克制'
+                or (label in _PHASES and label != '队伍信息')
+                or _STRIKE.match(text) or _CHANGE.match(text) or _CONTROL.match(text)):
             break
         if label in _HEADINGS:
             current = _HEADINGS[label]
@@ -100,9 +105,12 @@ def _identify(lines, warnings):
                 warnings.append('攻守阵容标题并列且无分栏坐标，无法可靠区分武将所属队伍。')
                 break
             continue
-        match = _MEMBER.fullmatch(text.rstrip('。.,;'))
+        # Only strip a misread troop icon on a complete, bracketed opening row.
+        candidate = re.sub(r'^[、参](?=【[^【】]+】)', '', text)
+        match = _MEMBER.fullmatch(candidate.rstrip('。.,;'))
         if not (current and match):
             continue
+        line['text'] = candidate
         side = current
         # The game renders two columns. Sorting by y interleaves their rows.
         if len(set(anchors.values())) == 2:
@@ -124,6 +132,8 @@ def _correct_names(text, roster):
             return match[0]
         guess = {'刈鱼':'刘备', '禾羽':'关羽', '苤羽':'关羽', '诸葛壳':'诸葛亮'}.get(original)
         return f'【{guess}】' if guess in roster else match[0]
+    damaged=re.match(r'^\(([^】]{1,12})】(?=(?:损失|恢复)兵力)',text)
+    if damaged and damaged[1] in roster:text='【'+text[1:]
     return _NAMES.sub(correct, text)
 
 
@@ -137,6 +147,14 @@ def _repair_change(line, neighbors, roster, shared):
     text = line['text']
     if '恢复兵力' not in text and '损失兵力' not in text:
         return text
+    # An old OCR model fused (0) into M and sometimes clipped the first
+    # character. Require both an unambiguous suffix and the exact lethal loss.
+    fatal=re.fullmatch(r'【([^】]{1,11})】损失兵力(\d{1,7})(?:暴击)?M。?\(已溃灭\)。?',text)
+    if fatal and not shared and fatal[1] not in roster:
+        matches=[n for n in roster if n.endswith(fatal[1])]
+        if len(matches)==1 and int(fatal[2])>0 and roster[matches[0]]['remaining']==int(fatal[2]):
+            line['inferred']=True
+            return f'【{matches[0]}】'+text[fatal.end(1)+1:]
     # OCR can lose a name or fuse the final zero and opening parenthesis into 巛.
     # Never override a known target or guess between matching troop balances.
     match = _BALANCE.fullmatch(text)
@@ -196,7 +214,7 @@ def annotate_flow(report):
     fragments={}
     def bonus(target,stat,amount,unit,scope='',**extra):
         return dict(kind='bonus',target=target,stat=stat,amount=amount,unit=unit,scope=scope,**extra)
-    for line in lines:
+    for index,line in enumerate(lines):
         text=line['text']
         # Archived OCR can include a troop icon between the verb and its target.
         if line.get('round'):
@@ -225,6 +243,17 @@ def annotate_flow(report):
         if (previous and previous.get('page')==line.get('page') and line.get('x',0)>previous.get('x',0)
                 and abs(previous.get('y',0)-line.get('y',0))<=10 and not text.startswith('【')):
             text=previous['text']+text
+        # OCR sometimes sorts the effect before its name because its top edge
+        # is one pixel higher. Require a left-hand roster box on this same row.
+        if (section=='阵营加成' and re.fullmatch(r'(武力|智力|统率|先攻)提高(?:3|10)%。?',text)
+                and index+1<len(lines) and line.get('page') is not None):
+            nxt=lines[index+1]
+            name=nxt['text'].strip('【】')
+            if (name in names and nxt['text']==f'【{name}】' and nxt.get('page')==line['page']
+                    and all(box.get(k) is not None for box in (line,nxt) for k in ('x','y'))
+                    and 0<line['x']-nxt['x']<=220 and abs(line['y']-nxt['y'])<=10
+                    and (split is None or (nxt['x']<split)==(line['x']<split))):
+                text=nxt['text']+text
         if re.fullmatch(r'【[^】]+】',text):fragments[side]=line
         m=re.search(r'战意值\s*[:：]?\s*(\d{1,3})(?!\d)',text)
         if m:
@@ -355,6 +384,15 @@ def parse_report(rows):
             if text.startswith(f'【{actor}】获得效果') and '当次伤害降低' in text:
                 continue
         hit, pending = pending, None
+        # Damage conversion can insert one directed heal before the matching loss.
+        # Count that heal normally, but keep the attacker for the next row only.
+        if hit and text.startswith(f'【{hit[0]}】为【') and index+1<len(lines):
+            heal=_CHANGE.match(text)
+            following=lines[index+1]['text']
+            if (heal and heal[3]=='恢复' and heal[1] in by_name
+                    and by_name[heal[1]]['side']==by_name[hit[0]]['side']
+                    and following.startswith((f'【{hit[1]}】损失兵力',f'【{hit[1]}】的盾甲抵挡了'))):
+                pending=hit
         attack = _STRIKE.match(text)
         if attack:
             actor, target, attack_type = attack.groups()
@@ -388,7 +426,7 @@ def parse_report(rows):
             last_change[name] = signature
         line.update(kind=field, target=name, amount=amount, critical=bool(critical))
         if cause:
-            line['cause'] = cause[1:] if cause.startswith('的') else cause[2:].rstrip(',').removesuffix('伤害').strip('【】')
+            line['cause'] = '受伤' if cause.startswith('由于受伤') else cause[1:] if cause.startswith('的') else cause[2:].rstrip(',').removesuffix('伤害').strip('【】')
         if remaining is not None:
             line['remaining'] = int(remaining)
         if '已溃灭' in text:

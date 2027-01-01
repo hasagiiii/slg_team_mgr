@@ -15,6 +15,45 @@ TEAM=['【攻击阵容】','【郭嘉】47级兵力8643。','【防守阵容】'
 
 
 class Infer(unittest.TestCase):
+    def test_recover_detached_treasure_with_corroboration(self):
+        report=parse_report(TEAM+['【武将宝物】','【错】的【游侠双戟】效果已施加。',
+            '【郭嘉】的连击率增加25%(25%)。','【错】的【奇策集】效果已施加。',
+            '战斗阶段一第一回合','【郭嘉】的奇策集触发失败。'])
+        saved=copy.deepcopy(report)
+        side=infer(report)['attack']
+        self.assertEqual(report,saved)
+        self.assertEqual(side['heroes'][0]['items'],[11007,11017])
+        facts=[f for f in side['facts'] if '自由' in f['label']]
+        self.assertEqual([(f['line'],f['estimated']) for f in facts],[(6,True),(8,True)])
+        report['lines'].append(dict(round=2,text='【刘备】的奇策集触发成功。'))
+        report['lines'][6]['text']='【郭嘉】的施疗增加5%。'
+        self.assertEqual(infer(report)['attack']['heroes'][0]['items'],[])
+
+    def test_banner_requires_two_matching_self_effects(self):
+        for alias in ('使宝物【白聒兵符】','使用宝物【白兵符】。'):
+            report=parse_report(TEAM+['【武将宝物】','【郭嘉】'+alias,
+                '【郭嘉】的反刃增加24.3%(24.3%)。','【郭嘉】的承疗增加24.3%(24.3%)。'])
+            saved=copy.deepcopy(report)
+            side=infer(report)['attack']
+            self.assertEqual(report,saved)
+            self.assertEqual(side['heroes'][0]['items'],[11109])
+            self.assertTrue(next(f['estimated'] for f in side['facts'] if '自由' in f['label']))
+            for text in ('【刘备】的承疗增加24.3%。','【郭嘉】的承疗增加25%。'):
+                report['lines'][-1]['text']=text
+                self.assertEqual(infer(report)['attack']['heroes'][0]['items'],[])
+
+    def test_camp_effect_box_may_precede_name(self):
+        report=parse_report(TEAM)
+        report['lines'].extend([dict(text='【阵营加成】'),dict(text='先攻提高10%。',page=0,x=205,y=201),
+                                dict(text='【郭嘉】',page=0,x=92,y=202)])
+        from real_parse import annotate_flow
+        annotate_flow(report)
+        self.assertEqual(report['lines'][-2]['event']['target'],'郭嘉')
+        report['lines'][-2].pop('event')
+        report['lines'][-1]['page']=1
+        annotate_flow(report)
+        self.assertNotIn('event',report['lines'][-2])
+
     def test_camp_icon_prefix(self):
         lines=['【攻击阵容】','【周泰】47级兵力9700。','【甘宁】47级兵力9800。',*TEAM[2:],'【阵营加成】',
                '《 【周泰】先攻提高10%。','※【周泰】统率提高10%。','※ 【甘宁】统率提高9%。']
@@ -33,6 +72,40 @@ class Infer(unittest.TestCase):
         report['lines'][-1]['event']['value']='枪戟兵'
         report['lines'][-1]['text']='【枪戟兵】枪兵系加成生效。'
         self.assertEqual(infer(report)['attack']['troop'],1001)
+
+    def test_opening_panel_inverts_technology_and_camp(self):
+        report=parse_report(TEAM+['【阵营加成】','【郭嘉】先攻提高10%。','【兵种特性】',
+                                  '【攻击阵容】','【盾兵】盾兵系加成生效。','【技术加成】',
+                                  '【兵机】效果生效,我方所有武将先攻增加20。',
+                                  '【韬锋】效果生效,我方所有武将统率增加20。',
+                                  '【卓策】效果生效,我方所有武将智力增加20。',
+                                  '【雄杰】效果生效,我方所有武将武力增加20。',
+                                  '【盾坚】效果生效,【盾兵系】队伍武将统率提高10%。'])
+        # Naked stats 97.04 / 228.18 / 150.54 / 214.2, plus 20 INT and 20 speed.
+        report['panels']=dict(cards=[dict(index=0,name='郭嘉',stars=0,
+            stats=dict(武力=140,智力=321,统率=204,先攻=305))],warnings=[])
+        side=infer(report)['attack']
+        self.assertEqual(side['heroes'][0]['points'],[0,20,0,20])
+
+    def test_opening_estimates_only_fill_absent_panels(self):
+        prefix=TEAM+['【阵营加成】','【郭嘉】先攻提高10%。','【兵种特性】','【攻击阵容】',
+                     '【盾兵】盾兵系加成生效。','【技术加成】',
+                     *[f'【{name}】效果生效,我方所有武将{attr}增加20。'
+                       for name,attr in zip(('兵机','韬锋','卓策','雄杰'),('先攻','统率','智力','武力'))],
+                     '【盾坚】效果生效,【盾兵系】队伍武将统率提高10%。','【阵型阵石】']
+        pair=['【郭嘉】的【圭臬】效果已施加。','【】的统率增加4(208.7)。','【】的智力增加4(325.4)。']
+        report=parse_report(prefix+pair)
+        saved=copy.deepcopy(report)
+        side=infer(report)['attack']
+        hero=side['heroes'][0]
+        self.assertEqual(hero['points'],[0,20,0,0])
+        self.assertEqual(hero['pointsSource'],'approx')
+        self.assertNotIn('panelStats',hero)
+        self.assertEqual(report,saved)
+        for tail in (pair[:2],pair[:2]+[pair[2].replace('【】','【刘备】')],['战斗阶段一第一回合']+pair):
+            self.assertIsNone(infer(parse_report(prefix+tail))['attack']['heroes'][0]['points'])
+        report['panels']=dict(cards=[dict(index=0,name='郭嘉',stats={'智力':310})],warnings=[])
+        self.assertEqual(infer(report)['attack']['heroes'][0]['points'],[0,11,0,0])
 
     def test_panel_points_and_missing_evidence(self):
         report=parse_report(TEAM)

@@ -19,7 +19,7 @@ def current(url):
             return (response.geturl()==url+'api/catalog' and data.get('heroGear')==CATALOG
                     and data.get('personalTeamCount')==TEAM_COUNT
                     and data.get('foeArchiveVersion')==2
-                    and data.get('realReportVersion')==5
+                    and data.get('realReportVersion')==7
                     and data.get('consultSkillsVersion')==7
                     and data.get('formationCellsVersion')==1
                     and bool(data.get('armyRules',{}).get('treasureRules',{}).get('purpleLevels',{}).get('11511')))

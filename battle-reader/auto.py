@@ -220,8 +220,9 @@ def _realign(guest, prev, box, count, progress, cancel):
     raise CaptureError(f'第 {count} 张之后已重截并尝试 4 次回滚校正，仍无法对齐。请检查战报是否被遮挡。')
 
 
-def _walk(cap, progress, cancel, one=False):
-    guest = Guest(cancel)
+def _walk(cap, progress, cancel, one=False, *, guest=None):
+    if guest is None:
+        guest = Guest(cancel)
     img = guest.top()
     layout = guest.layout
     box = layout.coords(*RECT)

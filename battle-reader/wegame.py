@@ -1,4 +1,4 @@
-"""Manual WeGame reports. The player controls scrolling and page selection."""
+"""WeGame report capture. The unified mode reuses the MuMu walk and panel order."""
 import json
 import re
 import time
@@ -7,8 +7,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from .auto import CaptureError, Layout, RECT, _save, offset
-from .panels import Panels, XS
+from .auto import CaptureError, Layout, RECT, _save, offset, Guest, _walk
+from .panels import Panels, PanelError, XS
 from .reader import Capture, Cancelled, check_cancel, export, recognize_battle
 from .wegame_window import NotVisible, windows
 
@@ -37,9 +37,10 @@ def parse_result(rows, known):
             raise CaptureError('战果兵力无效，已停止保存。')
         return dict(remaining=a, total=b)
 
-    outcome = one(803, 1050, 60, 171, '惨败|战败|失败|惜败|大败|小败|完败|胜利|大胜|完胜|险胜|小胜|平局|战平|平手')[0]
+    outcome = one(803, 1050, 60, 171, '败北|惨胜|惨败|战败|失败|惜败|大败|小败|完败|胜利|大胜|完胜|险胜|小胜|平局|战平|平手')[0]
     pattern = r'(\d{1,5})/(\d{1,5})'
-    sides = [hp(0, 170, 144, '兵力'+pattern), hp(1570, 1850, 144, pattern+'兵力')]
+    total = r'(?=兵力|[0-9]+/[0-9]+兵力)(?:兵力)?'+pattern+'(?:兵力)?'
+    sides = [hp(0, 170, 144, total), hp(1570, 1850, 144, total)]
     for i, side in enumerate(sides):
         members = []
         for x in XS[i*3:i*3+3]:
@@ -131,7 +132,7 @@ def details(root, window, first, progress, cancel):
 
 
 def collect(root, progress, cancel, mode):
-    if mode not in ('wegame-result','wegame-detail'):
+    if mode not in ('wegame','wegame-result','wegame-detail'):
         raise CaptureError('请选择战果或详情。')
     root = Path(root)
     root.mkdir(parents=True, exist_ok=False)
@@ -141,8 +142,161 @@ def collect(root, progress, cancel, mode):
             frame = next_frame(window, cancel, progress, 0)
             if mode == 'wegame-result':
                 return result(root, frame, progress, cancel)
-            details(root, window, frame, progress, cancel)
+            if mode == 'wegame':
+                capture_all(root, window, frame, progress, cancel)
+            else:
+                details(root, window, frame, progress, cancel)
+    except NotVisible as exc:
+        raise CaptureError(str(exc)+' 已停止，请回到同一战报详情重新采集。') from None
+    except PanelError as exc:
+        raise CaptureError(str(exc)+'，请返回原战报详情重新采集。') from None
     except (Cancelled, CaptureError):
         raise
     except Exception as exc:
         raise CaptureError('WeGame 采集失败，请检查游戏窗口、RapidOCR 和磁盘空间。') from exc
+
+
+def signature(image, box):
+    return np.float32(image.crop(box).convert('L').resize((160,48)))
+
+
+class DesktopGuest:
+    """The shared walk can only issue the two detail controls and vertical drags."""
+    top = Guest.top
+    at_top = Guest.at_top
+
+    def __init__(self, window, first, cancel):
+        self.window, self.cancel = window, cancel
+        self.layout = Layout()
+        self.layout.mode(first)
+        self.footer = self.marker(first)
+        self.last = first
+
+    def marker(self, image):
+        return signature(image,self.layout.coords(0,1061,200,1080))
+
+    def frame(self):
+        check_cancel(self.cancel)
+        image = self.window.frame()
+        if image.size != self.layout.size:
+            raise CaptureError('分辨率已变化，采集停止。')
+        return image
+
+    def page(self, allow_simple=False):
+        image = self.frame()
+        mode = self.layout.mode(image)
+        if (not allow_simple and mode!='detail') or np.abs(self.footer-self.marker(image)).mean()>1.5:
+            raise CaptureError('战报或详情模式已切换，未保存。')
+        self.last = image
+        return image,mode
+
+    def act(self, coords, delay, duration=0):
+        check_cancel(self.cancel)
+        self.window.gesture(self.layout.coords(*coords),self.cancel,duration)
+        self.cancel.wait(delay)
+        check_cancel(self.cancel)
+
+    def gesture(self, action, coords, delay, duration=420):
+        prev = self.last
+        current,mode = self.page(allow_simple=True)
+        if action=='tap':
+            if coords != ((1770,55) if mode=='simple' else (1838,259)):
+                raise CaptureError('详情按钮位置异常。')
+            self.act(coords,delay)
+            return
+        if (mode!='detail' or action!='swipe' or len(coords)!=4 or coords[0]!=coords[2]
+                or coords[0]!=802 or not 300<=min(coords[1::2])<=max(coords[1::2])<=850):
+            raise CaptureError('战报滚动区域异常。')
+        box = self.layout.coords(*RECT)
+        if np.abs(signature(prev,box)-signature(current,box)).mean()>4:
+            raise CaptureError('正文仍在移动，请勿自行滚动或切换战报。')
+        self.act(coords,delay,duration)
+
+
+class DesktopPanels(Panels):
+    def __init__(self, guest):
+        super().__init__(guest)
+        self.stage = 'result'
+        self.baseline = None
+        self.portrait = None
+        self.layout = Layout()
+
+    def snap(self):
+        image = self.guest.frame().resize((1920,1080))
+        kind = self.kind(image)
+        if kind=='result':
+            if not self.layout.matches(image,'title'):
+                raise PanelError('未确认战报标题')
+            cards = [signature(image,(x-95,205,x+95,970)) for x in XS]
+            if self.baseline is None:
+                self.baseline = cards
+                self.overview = image.copy()
+            elif any(np.abs(a-b).mean()>5 for a,b in zip(cards,self.baseline)):
+                raise PanelError('战果或卡位发生变化')
+        if kind in ('attributes','gear'):
+            portrait = signature(image,(80,100,900,940))
+            if self.portrait is not None:
+                a,b = portrait-portrait.mean(),self.portrait-self.portrait.mean()
+                if ((a*b).mean() < .30*max(1,portrait.std()*b.std())):
+                    raise PanelError('武将画面不一致，无法归属坐骑')
+        return image
+
+    def checked(self, expected):
+        image = self.snap()
+        if self.kind(image)!=expected:
+            raise PanelError('战报页面发生变化')
+        return image
+
+    def tap(self,x,y,expected,delay=.32):
+        # The shared six-card sequence determines the only allowed transition.
+        source = self.stage
+        allowed = {
+            ('result','attributes'): {(cx,334) for cx in XS},
+            ('attributes','item'): {(1212,618)},
+            ('item','item'): {(282,445),(282,568)},
+            ('item','attributes'): {(1668,134)},
+            ('attributes','gear'): {(1856,392)},
+            ('gear','result'): {(97,40)},
+        }
+        if (x,y) not in allowed.get((source,expected),()):
+            raise PanelError('战果页面顺序异常')
+        self.checked(source)
+        if source=='result':
+            self.portrait = None
+        self.guest.act((x,y),delay)
+        for wait in (0,.3,.55):
+            if wait:self.guest.cancel.wait(wait)
+            image = self.snap()
+            if self.kind(image)==expected:
+                if source=='result':
+                    self.portrait=signature(image,(80,100,900,940))
+                if expected=='gear' and not self.match(image,'mount'):
+                    raise PanelError('未确认坐骑栏')
+                self.stage=expected
+                return image
+        raise PanelError('游戏未切换至预期战果面板')
+
+
+def capture_all(root, window, first, progress, cancel):
+    guest=DesktopGuest(window,first,cancel)
+    cap=Capture(root)
+    _walk(cap,progress,cancel,guest=guest)
+    count=len(cap.shifts)
+    progress('panels',count,'详情已录完，正在打开战果。')
+    last,_=guest.page()
+    if not guest.layout.matches(last,'end'):
+        raise CaptureError('已离开战斗结束页。')
+    guest.act((139,1035),.65)
+    panels=DesktopPanels(guest)
+    panels.run(root/'panels',lambda i,msg:progress('panels',count,f'战果 {i+1}/6 · {msg}'))
+    panels.checked('result')
+    progress('panels',count,'已查看六将装备和坐骑，正在返回详情。')
+    guest.act((698,1032),.65)
+    guest.page(allow_simple=True)
+    check_cancel(cancel)
+    progress('ocr',count,'正在本机核对战果、阵容和战斗流水。')
+    sub=root/'overview'
+    sub.mkdir()
+    overview=result(sub,panels.overview,progress,cancel)
+    (root/'result.json').write_text(json.dumps(overview,ensure_ascii=False),encoding='utf-8')
+    export(cap,cancel,progress)

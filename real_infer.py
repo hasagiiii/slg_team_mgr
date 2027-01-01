@@ -205,10 +205,65 @@ def _fit_points(gaps,limit):
     return points
 
 
-def _panel_points(side,hero,db):
+def _opening_estimates(lines, roster):
+    """Only reversible preparation bonuses, never later combat observations."""
+    found={}
+    section=None
+    anchor=None
+    for i,row in enumerate(lines,1):
+        text=row['text']
+        if row.get('round') or '战斗阶段' in text:break
+        label=text.strip('【】。:')
+        if label in SECTIONS:
+            section=SECTIONS[label]
+            if section=='宝物':break
+            anchor=None
+            continue
+        if section not in ('阵石','战法'):continue
+        effect=re.fullmatch(r'【([^】]+)】的【([^】]+)】效果已施加。?',text)
+        if effect:
+            anchor=(*effect.groups(),i)
+            continue
+        if not anchor:continue
+        name,source,start=anchor
+        if i-start>2:continue
+        # A detached second stat is usable only in a complete two-line stone pair.
+        m=re.fullmatch(r'(?:【([^】]*)】)?的(武力|智力|统率|先攻)(增加|提高)(\d+(?:\.\d+)?)(%?)\((\d+(?:\.\d+)?)\)。?',text)
+        if section=='阵石' and name not in roster and m and m[1]:
+            name=m[1]
+            anchor=(name,source,start)
+        if not m or (m[1] and m[1]!=name) or len(roster.get(name,{}))!=1:
+            anchor=None
+            continue
+        stat,amount,total=m[2],float(m[4]),float(m[6])
+        estimates={}
+        if section=='战法' and i==start+1:
+            if source=='趁火打劫' and stat=='武力' and m[5] and amount==3:
+                estimates[stat]=total/1.03
+            if source=='观星知命' and stat=='统率' and not m[5] and 30<=amount<=165:
+                estimates.update(统率=total-amount,智力=amount/.33)
+        if section=='阵石' and not m[5]:
+            pair={'将威':('统率','武力'),'圭臬':('统率','智力'),'圭臭':('统率','智力')}.get(source)
+            if pair and amount==4 and stat==pair[i-start-1]:
+                if i==start+1:
+                    first=total-amount
+                    continue
+                estimates={pair[0]:first,stat:total-amount}
+            elif source=='威武' and m[1]==name and amount==6 and i==start+1:
+                estimates[stat]=total-amount
+        anchor=None
+        for key,value in estimates.items():
+            if 70<=value<=500:
+                found.setdefault(name,{}).setdefault(key,(int(value),i))
+    return found
+
+
+def _panel_points(side,hero,db,camp_rates,opening=None):
     """Fit the integer hero panel using the same defaults as the replay."""
     if hero['points'] is not None:return
     panel=hero.get('panelStats') or {}
+    inferred=not panel and opening
+    if inferred:panel={key:v for key,(v,_) in opening.items()}
     level=hero.get('level')
     qualities=db['heroes'].get(hero['name'],{}).get('byQuality',[])
     attrs=hero_kit.ATTRS[:4]
@@ -227,11 +282,33 @@ def _panel_points(side,hero,db):
             stats=hero['heroKit'].get(kind,{}).get('stats')
             if not stats:notes.append(label+'属性按零')
             else:equipment.append(stats)
-    baseline={}
+    # Result panels display opening stats (before tactics and the max-level
+    # bow passive). Invert the same flat + additive percentage stages as drill.js.
+    research=side['research']
+    arm=str((side.get('troop') or 0)//1000)
+    camp=camp_rates.get(hero['name'],set())
+    boosted=(len(camp)==1 and arm in db['arms'] and arm in research
+             and stat_tech.RULES.keys()<=research.keys())
+    if boosted:
+        tech=stat_tech.bonuses(research)
+        family=db['arms'][arm]['rates'][research[arm]]
+        camp_rate=next(iter(camp))
+    if inferred:
+        if not boosted:return
+        notes.append('缺面板，按战前属性回推，可能包含其他加成')
+        for key,(value,line) in opening.items():
+            _fact(side,'战前属性',hero['name'],f'{key}约{value}',line,True)
+    estimates={}
     for name,base,growth in quality['stats']:
         fixed=round(base*10000)+round(growth*10000)*(level-1)+100*sum(s.get(name,0) for s in equipment)
-        baseline[name]=fixed//10000
-    gaps=[panel[k]-baseline[k] if k in known else 0 for k in attrs]
+        if name not in known:continue
+        if boosted:
+            rate=100+camp_rate+(10 if name=='先攻' else family)
+            # Use the center of the integer panel's truncation interval.
+            estimate=(panel[name]+.5)*100/rate-tech[name]-fixed/10000
+            estimates[name]=round(estimate)
+        else:estimates[name]=panel[name]-fixed//10000
+    gaps=[estimates.get(k,0) for k in attrs]
     promotions=sum(q+2 for q in range(qualities[0]['quality'],quality['quality']))
     limit=10*(level//10+promotions+(hero.get('stars') or 0))
     points=_fit_points(gaps,limit)
@@ -240,7 +317,30 @@ def _panel_points(side,hero,db):
     hero['pointsSource']='approx' if notes else 'panel'
     label='近似加点' if notes else '面板推算'
     allocation='、'.join(f'{k}+{v}' for k,v in zip(attrs,points))
-    _fact(side,'加点',hero['name'],'。'.join([f'{label} {sum(points)}/{limit} 点，{allocation}',*notes]),0,True)
+    if boosted:allocation+='（已反推阵营、兵种与科技加成）'
+    proof=min(line for _,line in opening.values()) if inferred else 0
+    _fact(side,'加点',hero['name'],'。'.join([f'{label} {sum(points)}/{limit} 点，{allocation}',*notes]),proof,True)
+
+
+def _treasure_owner(lines,index,roster,db,triggers):
+    # A damaged name alone never selects a unit. Accept only named trigger
+    # evidence or the item's own distinctive, immediately following buff.
+    m=re.fullmatch(r'[^】]{1,14}】的【([^】]+)】效果已施加。?',lines[index]['text'])
+    if not m or m[1] not in db['treasures']:return
+    name=m[1]
+    candidates=set(triggers.get(name,()))
+    nxt=lines[index+1] if index+1<len(lines) else {}
+    effect=db['treasures_by_id'][db['treasures'][name]]['effect']
+    if not nxt.get('round'):
+        for prefix,pattern in [('连击增加',r'的连击率增加'),
+                               ('普攻系数增加',r'获得效果[:.]普攻系数增加'),
+                               ('受到技能伤害时当次伤害降低',r'获得效果[:.]受到技能伤害降低')]:
+            if effect.startswith(prefix):
+                owner=re.match(r'【([^】]+)】'+pattern+r'[0-9.]+%',nxt.get('text',''))
+                if owner:candidates.add(owner[1])
+    if len(candidates)==1:
+        owner=candidates.pop()
+        if len(roster.get(owner,{}))==1:return owner,name
 
 
 def infer(report):
@@ -279,6 +379,18 @@ def infer(report):
         if name in db['troops']:
             result[key]['troop']=db['troops'][name]
             _fact(result[key],'队伍','兵种',name,i)
+    camp_rates={}
+    triggers={}
+    for row in lines:
+        if row.get('round'):
+            hit=re.match(r'^【([^】]+)】的([^【】]+)触发(?:成功|失败)',row['text'])
+            if hit and hit[2] in db['treasures']:
+                triggers.setdefault(hit[2],set()).add(hit[1])
+        event=row.get('event') or {}
+        name=event.get('target')
+        if (not row.get('round') and event.get('scope')=='阵营加成' and event.get('unit')=='%'
+                and event.get('amount') in (3,10) and len(roster.get(name,{}))==1):
+            camp_rates.setdefault(name,set()).add(event['amount'])
     section=active=None
     for index,row in enumerate(lines):
         i=index+1
@@ -301,6 +413,13 @@ def infer(report):
         if (text.startswith('的【') and re.fullmatch(r'【[^】]+】',last) and previous.get('page')==row.get('page')
                 and abs(previous.get('y',0)-row.get('y',0))<=12):text=last+text
         actor=re.match(r'^【([^【】]{1,12}?)(?:】|(?=的【))',text)
+        if section=='宝物' and (not actor or actor[1] not in roster):
+            recovered=_treasure_owner(lines,index,roster,db,triggers)
+            if recovered:
+                owner,name=recovered
+                key,hero=next(iter(roster[owner].items()))
+                _equipment(result[key],hero,f'的【{name}】效果已施加','宝物',i,True,db)
+                continue
         if not actor:continue
         owners=roster.get(actor[1],{})
         estimated='】' not in actor[0] or actor[1] not in re.sub(r'\s','',row.get('raw',text))
@@ -316,6 +435,17 @@ def infer(report):
         if not key:continue
         hero=owners[key]
         side=result[key]
+        # 毦 is often omitted or misread. Accept only a unique owner and
+        # two matching opening effects. Never infer a level from the bonus.
+        if (section=='宝物' and len(owners)==1 and not row.get('round')
+                and re.fullmatch(r'使(?:用)?宝物【白(?:聒)?兵符】。?',tail)
+                and '白毦兵符' in db['treasures'] and index+2<len(lines)):
+            effects=[re.match(rf'^【{re.escape(actor[1])}】的{kind}增加([0-9]+(?:\.[0-9]+)?)%',following['text'])
+                     if not following.get('round') else None
+                     for kind,following in zip(('反刃','承疗'),lines[index+1:index+3])]
+            if all(effects) and effects[0][1]==effects[1][1]:
+                tail='使用宝物【白毦兵符】'
+                estimated=True
         if section=='宝物' and '鹦鹉战衤刨效果' in tail:
             tail=tail.replace('鹦鹉战衤刨效果','鹦鹉战袍】效果')
             estimated=True
@@ -327,6 +457,7 @@ def infer(report):
         if not any(tag in tail for tag in ('来自','施加给','发动普通攻击','发动武力攻击','发动智力攻击','对【','为【')):
             _equipment(side,hero,tail,section,i,estimated,db)
         _infer_level(side,hero,text,i,db,last)
+    opening=_opening_estimates(lines,roster)
     from result_panels import merge, overview_orders
     merge(report.get('panels'),result,db)
     overview=overview_orders(report.get('panels') or {},report)
@@ -343,7 +474,7 @@ def infer(report):
             side['sourceSlots']=order
             side['heroes']=[heroes[j] for j in order]
         for hero in side['heroes']:
-            _panel_points(side,hero,db)
+            _panel_points(side,hero,db,camp_rates,opening.get(hero['name']))
             for kind,piece in hero['heroKit'].items():
                 model=hero_kit.CATALOG['items'][str(piece['id'])]
                 for skill in hero['traits'][kind]:

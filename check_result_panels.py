@@ -45,7 +45,9 @@ class TestPanels(unittest.TestCase):
         original=reports.load(folder/'report.json')
         for side in ('attack','defense'):
             result=reports.dispatch(7,dict(action='reparseSide',id=key,side=side),False)
-            self.assertEqual(result,{'lineup':detail['inferred'][side]})
+            self.assertEqual(result['lineup'],detail['inferred'][side])
+            self.assertEqual(result['parsed']['stats'],detail['stats'])
+            self.assertEqual(result['parsed']['lines'][2]['raw'],rows[2][1])
         self.assertEqual(reports.load(folder/'report.json'),original)
         with self.assertRaises(reports.Problem):reports.dispatch(7,dict(action='reparseSide',id=key,side='both'),False)
 

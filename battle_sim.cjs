@@ -366,7 +366,7 @@ function request(buffer) {
     return {ok:false,error:e.code==='ERR_SCRIPT_EXECUTION_TIMEOUT'?'演练超时，请指定兵种或阵型':'对战演练失败，请检查引擎版本'};
   }
 }
-module.exports={simulate,request};
+module.exports={simulate,request,catalog};
 if(require.main===module) {
   const send=(payload,code)=>{process.exitCode=code;process.stdout.write(JSON.stringify(payload)+'\n')};
   const timer=setTimeout(()=>{send({ok:false,error:'等待输入超时'},1);process.stdin.destroy()},3000);
